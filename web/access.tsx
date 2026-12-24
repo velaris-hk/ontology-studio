@@ -56,7 +56,7 @@ export function AccessCenter({ d, changed, switchSpace }: Props) {
     [query, search] = useState('')
   const cfg = draft ?? board?.policy
   const dirty = !!draft || !!note || !!key || !!name
-  useUnsaved(busy || dirty)
+  useUnsaved(dirty)
   const call = (path: string, x: object = {}) => api('/api/' + path, d.space.id, x)
   const load = async (publish = false) => {
     if (busy || (!publish && dirty && !confirmDiscard())) return

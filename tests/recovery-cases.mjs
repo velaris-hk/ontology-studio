@@ -7,7 +7,8 @@ import { existsSync } from 'node:fs'
 import { reviewFixture } from './reviewer.mjs'
 const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 import { assignment } from './org-fixture.mjs'
-const center = process.argv.includes('--center')
+const guided = process.argv.includes('--guided')
+const center = guided || process.argv.includes('--center')
 const implementation = process.argv.includes('--implementation')
 const access = implementation || center || process.argv.includes('--access')
 const org = access || process.argv.includes('--org')
@@ -16,25 +17,27 @@ const ops = org || dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers')
-const prefix = implementation
-  ? '.local/implementation-'
-  : center
-    ? '.local/center-'
-    : access
-      ? '.local/iam-'
-      : org
-        ? '.local/org-'
-        : dispatch
-          ? '.local/dispatch-'
-          : ops
-            ? '.local/ops-'
-            : feed
-              ? '.local/feeds-'
-              : policy
-                ? '.local/policy-'
-                : proof
-                  ? '.local/voucher-'
-                  : '.local/'
+const prefix = guided
+  ? '.local/guided-'
+  : implementation
+    ? '.local/implementation-'
+    : center
+      ? '.local/center-'
+      : access
+        ? '.local/iam-'
+        : org
+          ? '.local/org-'
+          : dispatch
+            ? '.local/dispatch-'
+            : ops
+              ? '.local/ops-'
+              : feed
+                ? '.local/feeds-'
+                : policy
+                  ? '.local/policy-'
+                  : proof
+                    ? '.local/voucher-'
+                    : '.local/'
 const plans = JSON.parse(
   await readFile(ops && !implementation && !center ? '.local/feeds-plans.json' : prefix + 'plans.json'),
 )
@@ -77,21 +80,23 @@ const snap = async (name) => {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (implementation
-        ? 'implementation-case-'
-        : center
-          ? 'center-case-'
-          : access
-            ? 'iam-'
-            : ops
-              ? 'v10-'
-              : feed
-                ? 'v9-'
-                : policy
-                  ? 'v8-'
-                  : proof
-                    ? 'proof-'
-                    : 'case-') +
+      (guided
+        ? 'guided-case-'
+        : implementation
+          ? 'implementation-case-'
+          : center
+            ? 'center-case-'
+            : access
+              ? 'iam-'
+              : ops
+                ? 'v10-'
+                : feed
+                  ? 'v9-'
+                  : policy
+                    ? 'v8-'
+                    : proof
+                      ? 'proof-'
+                      : 'case-') +
       name +
       '.png',
     fullPage: true,

@@ -74,7 +74,8 @@ export function checkRequest(p: Profile, path: string, input: Input = {}) {
   const route = path.slice(5)
   if (route.startsWith('center/')) {
     guard(!restricted(p) && !p.post && p.menus.includes('center'))
-    if (p.key === 'reviewer') guard(can(p, 'check') && ['center/overview', 'center/review'].includes(route))
+    if (p.key === 'reviewer')
+      guard(can(p, 'check') && ['center/overview', 'center/tasks', 'center/review'].includes(route))
     else
       guard(
         p.key === 'owner' &&

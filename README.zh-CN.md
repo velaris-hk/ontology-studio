@@ -2,15 +2,15 @@
 
 [English](README.md) · **简体中文** · [项目导读](docs/项目导读.md) · [通知与工单](docs/通知与工单.md) · [开发与 AI 指南](AGENTS.md) · [版本说明](https://github.com/velaris-hk/ontology-studio/releases)
 
-Ontology Studio 把一次业务决定与它用到的对象、凭证、规则和经办人关联起来。你可以在图谱上编辑本体，审核文档中提取的建模建议，并在发布前模拟业务规则。
+Ontology Studio 把业务决定与所用的数据、规则、凭证和审核人关联起来。用自然语言描述需求，上传业务资料，核对影响后再审核发布。
 
 **如果退款后承运商更正了退货记录，哪些案件需要复查？** 工作台能找到依赖这条记录的案件，按岗位派单，并把重算结果与原签收记录逐项对照。皓湖样例覆盖退货物流、退款到账和成本分摊，分别从智脉原生工作流与 Agent 进入。
 
-**0.15.1 更新 · [AI 自主实施与历史回放](docs/AI自主实施.md)**
+**0.16.0 更新 · [AI 配置首页与两级菜单](docs/工作台导航.md)**
 
-上传制度和 Excel，工作台自动匹配智脉节点与授权字段，生成跨场景方案。每个场景只占一行，先看审核岗位和补证变化，需要时按名称或字段查找连接。[皓湖示例工作簿](examples/implementation/returns.xlsx)包含实施规则和 8 行合成历史订单。
+打开首页就能描述需求、上传[示例工作簿](examples/implementation/returns-10.xlsx)，最近方案只展示 3 份。待办直达需要处理的方案和模拟结果。日常工作、本体与规则、数据与运维、组织与平台按需展开。按 **⌘K** 或 **Ctrl K** 搜索已授权功能。
 
-![皓湖制度、流程发现和两组历史回放结果](docs/v0.15/implementation.png)
+![皓湖电商 AI 配置中心与日常工作菜单](docs/v0.16/workspace.png)
 
 ## 在本机运行
 
@@ -22,6 +22,8 @@ cd ontology-studio
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm start
 ```
+
+打开 [AI 配置中心](http://127.0.0.1:39850/) 描述业务需求。生成方案需要[配置模型](docs/AI配置中心.md)，解析资料可参阅[自主实施指南](docs/AI自主实施.md)。未接入模型时，也能按下面的步骤完成一次本地演练。
 
 1. 在皓湖电商工作区打开[验真数据源](http://127.0.0.1:39850/#feeds)，选择 O04 和 HTTP API，使用「演练数据」。
 2. 核对字段映射，点击「试查连接」和「保存并同步」。不需要外部数据账号。
@@ -84,6 +86,7 @@ pnpm test:iam
 pnpm test:iam:ui
 pnpm test:center
 pnpm test:center:ui
+pnpm test:workspace:ui
 pnpm test:implementation
 pnpm test:implementation:ui
 ```

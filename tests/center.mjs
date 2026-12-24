@@ -76,11 +76,11 @@ const focus = async (p) => {
 try {
   await mkdir('.local/screens', { recursive: true })
   await page.goto(base + '/#center')
-  await panel.getByText('需求对话', { exact: true }).waitFor()
+  await label('业务需求').waitFor()
   const initial = await state()
   assert.equal(initial.access.mode, pilot ? 'local_implicit' : 'demo')
   if (!pilot) {
-    await button('新建方案').click()
+    if (await button('新建方案').isVisible()) await button('新建方案').click()
     await button('新增对象和规则').click()
     assert.match(await label('业务需求').inputValue(), /Supplier/)
     await capture('compose')
@@ -88,12 +88,14 @@ try {
     assert.equal(await button('生成方案').isEnabled(), configured)
     if (configured && process.argv.includes('--model')) {
       await fire('describe', '生成方案')
-      await fire('simulate', '模拟并送审')
+      await fire('simulate', '确认并送审')
+      const submitted = await label('配置方案').inputValue()
       await capture('simulation')
       await login('reviewer')
       await label('审核意见').fill('核对示例供应商对象与规则正反例')
       await fire('review', '审核通过')
       await login('owner')
+      await label('配置方案').selectOption(submitted)
       await fire('publish', '发布整套配置')
       await panel.getByText(/配置已生效/).waitFor()
       assert.equal((await state()).space.model_rev, initial.space.model_rev + 1)
@@ -115,7 +117,7 @@ try {
     assert.ok(initial.integration.online && initial.integration.name === '皓湖电商 · 本体隔离联调')
     assert.ok((await (await page.request.get(base + '/api/health')).json()).local)
     if (!existsSync(key)) {
-      await button('新建方案').click()
+      if (await button('新建方案').isVisible()) await button('新建方案').click()
       await label('业务需求').fill(
         '为皓湖电商配置退货物流、退款到账和成本分摊差异的异常补证，复用原有本体，绑定智脉原生工作流和 Agent 双入口。希望补证审核后自动续办并重算，按限定的订单范围给业务经办授权。',
       )
@@ -151,7 +153,7 @@ try {
       if (node === 'R12') assert.equal(t.thresholdFen, 1000)
     }
     if (p.stage === 'draft') {
-      await fire('simulate', '模拟并送审')
+      await fire('simulate', '确认并送审')
       p = await read()
     }
     const { report: r, base: prev } = p.body

@@ -1,3 +1,4 @@
+import { navigate, prepareReviewers } from './navigation.mjs'
 // Run only on a dedicated standalone test service. No writes to the demo workspace.
 import { chromium } from 'playwright-core'
 import { register, disable } from '../src/apps.ts'
@@ -36,14 +37,18 @@ const save = async (name) => {
   await p.locator('dialog').getByRole('button', { name, exact: true }).click()
   await p.locator('dialog').waitFor({ state: 'detached' })
 }
-const nav = (label) => p.locator('nav button[title="' + label + '"]').click()
+const nav = (name) => navigate(p, name)
 try {
   assert.equal((await (await fetch(url + '/api/health')).json()).plugin, false)
   await p.goto(url)
-  await nav('新建工作区')
+  await p.getByLabel('切换工作区').selectOption('+')
   await fill({ title: '访谈研究', id })
   await save('新建工作区')
-  await click('定义本体模型')
+  await p.waitForFunction((s) => sessionStorage.getItem('workspace') === s, id)
+  await prepareReviewers(p, url, id)
+  await p.getByLabel('刷新数据').click()
+  await p.locator('select[aria-label="切换演练身份"] option[value=reviewer]').waitFor({ state: 'attached' })
+  await nav('本体模型')
   await click('新增类型')
   await fill({ key: 'Interview', label: '访谈记录', field: 'topic', fieldLabel: '主题' })
   await save('添加到草稿')
@@ -127,6 +132,7 @@ try {
   assert.match(await p.locator('.inspector').innerText(), /物流时效/)
   await p.reload()
   await p.getByLabel('切换工作区').selectOption(id)
+  await nav('对象图谱')
   await p.locator('.node').filter({ hasText: 'I-2' }).click()
   assert.match(await p.locator('.inspector').innerText(), /物流时效/)
   assert.equal(await p.locator('.node').count(), 3)
@@ -144,7 +150,7 @@ try {
   await p.locator('.node').filter({ hasText: 'I-2' }).click()
   assert.doesNotMatch(await p.locator('.inspector').innerText(), /物流时效/)
   assert.deepEqual(issues, [])
-  console.log('Independent UI passed: draft, release, objects, link, evidence, dual review, reload, revocation')
+  console.log('PASS independent UI, draft, release, objects, link, evidence, dual review, reload, revocation')
 } catch (err) {
   console.error((await p.locator('body').innerText()).slice(-440), issues)
   throw err

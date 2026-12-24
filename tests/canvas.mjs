@@ -1,3 +1,4 @@
+import { navigate, prepareReviewers } from './navigation.mjs'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
@@ -23,7 +24,7 @@ const api = async (path, body, s = space, status = 200) => {
   return v
 }
 const btn = (name) => p.getByRole('button', { name, exact: true })
-const nav = (name) => p.locator('nav button[title="' + name + '"]').click()
+const nav = (name) => navigate(p, name)
 const node = (k) => p.locator('[data-cv-id="' + k + '"]')
 const select = (k) => node(k).locator('.cv-title').click()
 const panel = p.locator('.cv-side')
@@ -48,6 +49,7 @@ try {
   await p.getByLabel('切换工作区').waitFor()
   const base = (await api('state', undefined, 'haohu')).releases[0].definition
   await api('workspaces', { id: space, title: '皓湖本体编辑验收' }, 'haohu')
+  await prepareReviewers(p, url, space)
   await api('model/publish', { definition: base, seq: 0, note: '皓湖合成基线' })
   await p.getByLabel('刷新数据').click()
   await p.locator('option[value="' + space + '"]').waitFor({ state: 'attached' })
@@ -192,12 +194,14 @@ try {
   await p.locator('header strong').filter({ hasText: '资料审核员' }).first().waitFor()
   await p.locator('.app[aria-busy=false]').waitFor()
   await p.locator('.rs-header strong').filter({ hasText: '已发布' }).waitFor()
-  await nav('图谱编辑')
-  await panel.getByLabel('显示名称').waitFor()
-  assert.ok(await panel.getByLabel('显示名称').isDisabled())
+  assert.equal(await p.locator('nav [title="图谱编辑"]').count(), 0)
+  await api('model/publish', { definition: base, seq: 0, note: '审核员不能编辑' }, space, 403)
+  await nav('本体模型')
   assert.equal(await btn('保存草稿').count(), 0)
   await p.getByLabel('切换演练身份').selectOption('viewer')
-  await p.locator('nav [title="图谱编辑"]').waitFor({ state: 'detached' })
+  await p.waitForFunction(() => document.querySelector('[aria-label="切换演练身份"]').value === 'viewer')
+  await p.locator('.app[aria-busy=false]').waitFor()
+  assert.equal(await p.locator('nav [title="图谱编辑"]').count(), 0)
   await api('rules/state', undefined, space, 403)
   assert.deepEqual(issues, [])
   console.log(

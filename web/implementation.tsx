@@ -36,24 +36,7 @@ export function Materials({ busy, run }: { busy: boolean; run: (params: object) 
     }
   }
   return (
-    <div className="impl-start">
-      <div className="cc-line">
-        <h3>自主实施</h3>
-        <label>
-          回放最近{' '}
-          <input
-            type="number"
-            min={1}
-            max={200}
-            value={limit}
-            disabled={busy}
-            aria-label="回放案卷数"
-            onChange={(e) => set(e.target.value)}
-          />{' '}
-          份案卷
-        </label>
-      </div>
-      <p>上传制度和工作簿，自动匹配流程节点与授权字段。</p>
+    <div className="impl-tools">
       <input
         hidden
         ref={input}
@@ -67,39 +50,59 @@ export function Materials({ busy, run }: { busy: boolean; run: (params: object) 
           void upload(files)
         }}
       />
-      <div className="cc-actions">
-        <button disabled={disabled} onClick={() => input.current?.click()}>
-          <FolderUp size={16} />
-          上传资料
-        </button>
-        <button
-          disabled={disabled}
-          onClick={() => {
-            warn('')
-            run({ demo: true, limit: +limit })
-          }}
-        >
-          载入皓湖示例
-        </button>
-        <button
-          disabled={disabled}
-          onClick={() => {
-            warn('')
-            run({ limit: +limit })
-          }}
-        >
-          仅读取目录
-        </button>
-      </div>
-      {invalid || error ? (
-        <p role="alert">{invalid ? '请选择 1 至 200 份案卷' : error}</p>
-      ) : (
-        <small>本地解析 · 支持 Word、PDF、文本和 Excel · 合计 8 MB</small>
-      )}
+
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => input.current?.click()}
+        title="Word、PDF、文本和 Excel，最多 6 个文件，合计 8 MB"
+      >
+        <FolderUp size={16} />
+        上传资料
+      </button>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          warn('')
+          run({ demo: true, limit: +limit })
+        }}
+      >
+        载入皓湖示例
+      </button>
+      <details>
+        <summary>更多选项</summary>
+        <div className="impl-options">
+          <label>
+            回放最近{' '}
+            <input
+              type="number"
+              min={1}
+              max={200}
+              value={limit}
+              disabled={busy}
+              aria-label="回放案卷数"
+              onChange={(e) => set(e.target.value)}
+            />{' '}
+            份案卷
+          </label>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              warn('')
+              run({ limit: +limit })
+            }}
+          >
+            仅读取目录
+          </button>
+          <small>支持 Word、PDF、文本和 Excel，最多 6 个文件，合计 8 MB。</small>
+        </div>
+      </details>
+      {(invalid || error) && <p role="alert">{invalid ? '请选择 1 至 200 份案卷' : error}</p>}
     </div>
   )
 }
-
 type Feed = Discovery['feeds'][number]
 const kind = (f: Feed) => feedKinds[f.kind as keyof typeof feedKinds] ?? f.kind
 const size = 5

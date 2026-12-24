@@ -4,6 +4,10 @@
 
 Start with a question a refund reviewer might ask. **Which return record justified this refund, which rule used it and what happens if the record changes?** The graph describes the order and return. A published source supplies the facts. A versioned rule decides what to check. A case records which facts and approvals were used. If a verification feed fails, the operator can find and recheck the affected cases.
 
+## Locate a task
+
+[Navigation](../web/navigation.tsx) groups existing menu keys and computes the first available page. [The shell](../web/main.tsx) handles deep links, identity changes and unsaved input. The inbox uses `POST /api/center/tasks` for scoped summaries and passes `selected` to `overview` to fetch a permitted plan outside the recent window. [Server grants](../src/permissions.ts) and [the plan lifecycle](../src/config-center.ts) enforce the workspace, author, stage and independent reviewer. See the [operator path](workspace.md).
+
 ## Trace a policy through replay
 
 The [implementation panel](../web/implementation.tsx) reads the [bounded document parser](../integrations/modeling/implementation.py) through [discovery](../src/implementation.ts). The [workspace snapshot](../db/016-implementation.sql) separates model-visible metadata from local history. The [replay service](../src/history-replay.ts) uses the same rule evaluator as the workflow. It compares archived requests for evidence and imported cases independently. See the [input contract and example](implementation.md).

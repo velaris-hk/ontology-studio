@@ -1,3 +1,4 @@
+import { navigate, prepareReviewers } from './navigation.mjs'
 // Only use the isolated local studio_test service. Never publish in the demo workspace.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
@@ -58,12 +59,13 @@ try {
   const root = await api('state', undefined, 200, 'haohu')
   const base = root.releases[0].definition
   await api('workspaces', { id: space, title: '皓湖电商 · 建模验收' }, 200, 'haohu')
+  await prepareReviewers(p, url, space)
   await api('model/publish', { definition: base, seq: 0, note: '皓湖模型基线' })
   await p.getByLabel('刷新数据').click()
   await p.locator('option[value="' + space + '"]').waitFor({ state: 'attached' })
   await p.getByLabel('切换工作区').selectOption(space)
   await p.waitForFunction((s) => sessionStorage.getItem('workspace') === s, space)
-  await p.locator('nav [title="自动建模"]').click()
+  await navigate(p, '自动建模')
   await btn('开始提取').waitFor()
   await shot('intake')
   await p.getByLabel('选择建模资料').setInputFiles(paths)

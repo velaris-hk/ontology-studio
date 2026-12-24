@@ -40,10 +40,17 @@ export async function center(
   const actor = a.actor.id,
     owner = a.view.current.key === 'owner'
   if (verb === 'discover') return discover(db, s, a, c, await context(db, s, a, c), input)
+  if (verb === 'tasks') {
+    return db`select id,stage,coalesce(body->'value'->>'title',left(body->'turns'->0->>'text',60)) as title
+      from configuration_plans where space=${s}
+      and ${owner ? db`author=${actor} and stage in ('approved','rejected','clarifying','draft')` : db`stage='pending' and author<>${actor}`}
+      order by (stage='approved') desc,changed_at desc`
+  }
   if (verb === 'overview') {
+    const { selected } = z.object({ selected: z.uuid().optional() }).parse(input)
     const rows = await db`select * from configuration_plans where space=${s}
       and ${owner ? db`author=${actor}` : db`stage in ('pending','approved','rejected','published')`}
-      order by (stage='pending') desc,changed_at desc limit 40`
+      order by (id=${selected ?? null}::uuid) desc,(stage='pending') desc,changed_at desc limit 40`
     const { base, catalog } = await context(db, s, a, c)
     return {
       provider: provider(),

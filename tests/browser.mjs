@@ -1,3 +1,4 @@
+import { navigate } from './navigation.mjs'
 import { chromium } from 'playwright-core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -22,7 +23,7 @@ const snap = async (name) => {
   await p.screenshot({ path: path + name + '.png', fullPage: true })
 }
 const open = async () => {
-  await p.goto(url)
+  await p.goto(url + '/#graph')
   await p.locator('.node').first().waitFor()
 }
 try {
@@ -38,14 +39,14 @@ try {
   await p.getByLabel('搜索全部对象').fill('D1007-L2')
   assert.equal(await p.locator('tbody tr').count(), 1)
   await button('图谱').click()
-  await p.locator('nav button[title="本体模型"]').click()
+  await navigate(p, '本体模型')
   await p.getByText('新增类型').waitFor()
   await snap('model')
-  await p.locator('nav button[title="资料审核"]').click()
+  await navigate(p, '资料审核')
   await p.locator('tbody button').first().click()
   await snap('review')
   await button('关闭').click()
-  await p.locator('nav button[title="对象图谱"]').click()
+  await navigate(p, '对象图谱')
   const checks = []
   await p.setViewportSize({ width: 1280, height: 800 })
   await p.getByLabel('选择联调订单').selectOption('D1008-L1')
@@ -131,7 +132,7 @@ try {
     }
     console.log(id, status, file)
     checks.push({ scenario: id, status, caseId: file, entry, gates })
-    await p.locator('nav button[title="对象图谱"]').click()
+    await navigate(p, '对象图谱')
   }
   await p.reload()
   await p.locator('.result').waitFor()
@@ -153,6 +154,8 @@ try {
   await p.locator('.node').filter({ hasText: '商品毛利' }).click()
   assert.doesNotMatch(await p.locator('.inspector').innerText(), /1,000|510.00/)
   await p.getByLabel('切换演练身份').selectOption('owner')
+  await p.locator('.cc').waitFor()
+  await navigate(p, '对象图谱')
   await p.locator('.result').waitFor()
   assert.deepEqual(issues, [])
   await writeFile(path + 'browser.json', JSON.stringify(checks, null, 2))

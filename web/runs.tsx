@@ -1,3 +1,4 @@
+import { usePage } from './page-list.tsx'
 import { RecoveryPanel } from './recovery.tsx'
 import { ReceiptPanel } from './supplement.tsx'
 import { CallTrace } from './rules.tsx'
@@ -126,6 +127,14 @@ export function Runs({
   const rows = d.runs.filter((r) => all || r.scenario === sc?.code)
   const r = rows.find((r) => r.id === selected) ?? rows[0],
     summary = r?.summary
+  const cases = usePage(
+    rows,
+    '近期案件',
+    (x) => [x.scenario, x.case_id, entryLabel[x.entry], 'R' + x.rule_rev, stamp(x.created_at)].join(' '),
+    6,
+    all ? 'all' : sc?.code,
+    rows.findIndex((x) => x.id === selected),
+  )
   const actions: Record<string, string> = {
     rule_need: '规则补证',
     awaiting: '待裁定',
@@ -159,7 +168,8 @@ export function Runs({
             <input type="checkbox" checked={all} onChange={(e) => filter(e.target.checked)} />
             显示全部订单
           </label>
-          {rows.map((x) => (
+          {cases.controls}
+          {cases.rows.map((x) => (
             <button key={x.id} className="pick" aria-pressed={x.id === r?.id} onClick={() => pick(x.id)}>
               <span>
                 {x.scenario}

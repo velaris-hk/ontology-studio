@@ -2,15 +2,15 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Project map](docs/architecture.md) · [Operator guide](docs/dispatch.md) · [Contributor and AI guide](AGENTS.md) · [Release notes](https://github.com/velaris-hk/ontology-studio/releases)
 
-Ontology Studio connects a business decision to the objects, evidence, rules and people behind it. Define a model on a graph, review proposals extracted from documents and test a rule before it reaches a workflow.
+Ontology Studio connects a business decision to its data, rules, evidence and reviewers. Describe a change and attach source materials. Review its expected impact before publishing it to a workflow.
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-**New in 0.15.1 · [AI-assisted implementation and historical replay](docs/implementation.md)**
+**New in 0.16.0 · [AI configuration and two-level navigation](docs/workspace.md)**
 
-Upload a policy and the [sample workbook](examples/implementation/returns.xlsx). Review the proposed rules, assigned reviewers and expected impact together. Each workflow step occupies one row, even with dozens of connections. Search by name or field when you need the underlying mapping. The workbench UI is in Simplified Chinese.
+Start from a request or an [example workbook](examples/implementation/returns-10.xlsx). The home page shows three recent proposals. Review tasks open the exact proposal and its simulation report. Four collapsible groups organize daily work, modeling, operations and administration. Search authorized tools with **⌘K** or **Ctrl K**. The workbench UI is in Simplified Chinese.
 
-![Haohu policy, workflow discovery and separate replay results for archived and imported samples](docs/v0.15/implementation.png)
+![Haohu AI configuration home with the daily work group expanded](docs/v0.16/workspace.png)
 
 ## Try it locally
 
@@ -22,6 +22,8 @@ cd ontology-studio
 pnpm install --frozen-lockfile --ignore-scripts
 pnpm start
 ```
+
+Open the [AI configuration center](http://127.0.0.1:39850/) to describe a request. See [provider setup](docs/ai-center.md#choose-a-provider) for generation and [materials and replay](docs/implementation.md) for document readers. For a local exercise that needs no model, try the following steps.
 
 1. Open [Verification feeds](http://127.0.0.1:39850/#feeds) in the **皓湖电商** demo workspace. Select **O04** and **HTTP API**. Keep **演练数据** (demo data).
 2. Review the mapping, select **试查连接** (preview), then **保存并同步** (save and sync). No external account is required.
@@ -84,6 +86,7 @@ pnpm test:iam
 pnpm test:iam:ui
 pnpm test:center
 pnpm test:center:ui
+pnpm test:workspace:ui
 pnpm test:implementation
 pnpm test:implementation:ui
 ```

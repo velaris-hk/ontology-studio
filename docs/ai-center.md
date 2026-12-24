@@ -23,12 +23,12 @@ For [document-driven implementation](implementation.md), generation also sends p
 
 ## Try it on a standalone instance
 
-Start with the [local setup](../README.md#try-it-locally). With a Gemini key already available to the launcher, use `STUDIO_AI_PROVIDER=gemini pnpm start`. For an existing integrated workspace keep its normal integrated launch command. Open **AI 配置中心 → 新建方案** as the modeling administrator. Select **新增对象和规则** and send the example.
+Start with the [local setup](../README.md#try-it-locally). With a Gemini key already available to the launcher, use `STUDIO_AI_PROVIDER=gemini pnpm start`. For an existing integrated workspace keep its normal integrated launch command. Open [**AI 配置中心**](workspace.md) as the modeling administrator. Select **新增对象和规则** and send the example.
 
 > 新增供应商对象 Supplier，包含必填的供应商名称 name 和合作天数 days。建立准入规则，合作满 30 天才可通过。保留现有模型。
 
 1. Check the object fields, expression and positive and negative examples. Reply to clarify or refine the proposal.
-2. Choose **模拟并送审**. The engine runs inside a savepoint. Only the plan, its audit event and the simulation report persist.
+2. Choose **确认并送审**. The engine runs inside a savepoint. Only the plan, its audit event and the simulation report persist.
 3. A separate authorized reviewer opens the plan, checks changes and leaves a reason with **审核通过** or **退回修改**. The local fixture can simulate different people. A signed-in user keeps the same audit identity across profiles.
 4. The author chooses **发布整套配置**. The server rechecks the original dependencies, simulates again and compares the result with the reviewed report. A mismatch rolls back the transaction. Revisions prevent replay. Rewriting a plan invalidates prior approval.
 

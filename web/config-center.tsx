@@ -3,6 +3,8 @@ import type { Discovery } from '../src/implementation.ts'
 import { useEffect, useState } from 'react'
 import {
   ArrowUpRight,
+  ChevronRight,
+  X,
   Check,
   Boxes,
   Network,
@@ -25,7 +27,7 @@ import './config-center.css'
 
 const stages = {
   clarifying: '待补充',
-  draft: '待模拟',
+  draft: '待确认',
   pending: '待审核',
   rejected: '已退回',
   approved: '待发布',
@@ -57,6 +59,7 @@ type Board = {
 const roles = { care: '售后', ops: '运营', finance: '财务', logistics: '物流' }
 const nodes = { O04: '退货物流', O09: '退款到账', R12: '成本分摊' }
 const name = (p: Plan) => ('title' in p.body.value ? p.body.value.title : p.body.turns[0].text.slice(0, 28))
+const autoPrompt = '按制度和规则表配置全部场景，保留现有权限，用历史记录评估补证影响。'
 const prompts = [
   [
     '退款与经营贡献',
@@ -341,7 +344,15 @@ function PlanDetails({ p, intent: v }: { p: Plan; intent: Intent }) {
   )
 }
 
-export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => void }) {
+export function ConfigurationCenter({
+  d,
+  changed,
+  initialPlan,
+}: {
+  d: Data
+  changed: () => void
+  initialPlan: string
+}) {
   const [board, setBoard] = useState<Board>(),
     [editing, setEditing] = useState(false),
     [loaded, setLoaded] = useState<Discovery>(),
@@ -352,6 +363,8 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
     [error, warn] = useState('')
   const owner = d.access.current.key === 'owner',
     p = board?.plans.find((t) => t.id === id)
+  const reviewable = (item: Plan) => item.stage === 'pending' && item.author !== d.actor.id
+  const recent = owner ? board?.plans : board?.plans.filter(reviewable)
   const dirty = !!(loaded || text.trim() || note.trim())
   useUnsaved(dirty || !!busy)
   const move = (key: string) => {
@@ -365,12 +378,12 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
   }
   const call = (action: string, body: object) => api('/api/center/' + action, d.space.id, body)
   async function load(next?: string) {
-    const b: Board = await call('overview', {})
+    const b: Board = await call('overview', next ? { selected: next } : {})
     setBoard(b)
-    select(next ?? b.plans[0]?.id ?? '')
+    select(next ?? (owner ? '' : (b.plans.find(reviewable)?.id ?? '')))
   }
   useEffect(() => {
-    void load().catch((e) => warn(e.message))
+    void load(initialPlan || undefined).catch((e) => warn(e.message))
   }, [])
   async function act(action: string, extra: object = {}) {
     if (busy) return
@@ -384,8 +397,7 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
       if (action === 'discover') {
         const next = await call('discover', extra)
         setLoaded(next)
-        if (!text.trim() && next.files.length)
-          edit('按制度和规则表配置全部场景，保留现有权限，用历史记录评估补证影响。')
+        if (!text.trim() && next.files.length) edit(autoPrompt)
         return
       }
       const x = await call(action, { ...(p ? { id: p.id, revision: p.revision } : {}), ...extra })
@@ -403,10 +415,61 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
   }
   const step = p ? phase[p.stage] : 0
   const canEdit = owner && p?.stage !== 'published'
-  const showEditor = canEdit && (!p || editing || p.stage === 'clarifying' || p.stage === 'rejected')
+  const showEditor = canEdit && (editing || p?.stage === 'clarifying' || p?.stage === 'rejected')
   const v = p?.body.value,
     r = p?.body.report,
     counts = board?.counts
+  const status = busy && (
+    <div role="status" className="cc-busy">
+      <Orbit size={18} />
+      {busy === 'discover'
+        ? '正在读取资料与授权结构…'
+        : busy === 'describe'
+          ? '模型正在核对需求与目录…'
+          : busy === 'simulate'
+            ? '正在验证规则、凭证和权限…'
+            : '正在核对版本…'}
+    </div>
+  )
+  const composer = (
+    <>
+      <form
+        className="cc-compose"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void act('describe', { text, ...(loaded ? { discovery: loaded.id } : {}) })
+        }}
+      >
+        <textarea
+          aria-label="业务需求"
+          placeholder={
+            p
+              ? '补充条件，或说明要调整的内容…'
+              : '例如，退款到账金额与核准金额不一致时，由财务审核回单，补证通过后自动重算经营贡献。'
+          }
+          maxLength={2500}
+          value={text}
+          disabled={!!busy}
+          onChange={(e) => edit(e.target.value)}
+        />
+        <div className="cc-line">
+          <Materials busy={!!busy} run={(params) => void act('discover', params)} />
+          <button className="primary" disabled={!board?.provider || !!busy || text.trim().length < 3}>
+            <Send size={15} />
+            {loaded ? '生成实施方案' : !p ? '生成方案' : p.stage === 'clarifying' ? '继续回答' : '重新生成'}
+          </button>
+        </div>
+      </form>
+      <div className="cc-policy">
+        <small>{board?.provider?.model ?? '模型未启用'}</small>
+        <small>
+          生成时发送需求、制度、规则和字段信息。历史明细留在本地。
+          {p && step > 1 ? '重新生成会撤回当前审核。' : ''}
+        </small>
+      </div>
+      {!board?.provider && board && <p>请在服务端选择模型并配置凭据，再重启工作台。</p>}
+    </>
+  )
   return (
     <div className="cc" aria-busy={!!busy}>
       <div className="cc-top">
@@ -423,7 +486,16 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
             <RefreshCw size={15} />
             刷新
           </button>
-          {owner && (
+          <select aria-label="配置方案" disabled={!!busy} value={id} onChange={(e) => move(e.target.value)}>
+            <option value="">{owner ? '方案记录' : '全部方案'}</option>
+            {board?.plans.map((q) => (
+              <option key={q.id} value={q.id}>
+                {stages[q.stage]} · {name(q)} · {q.id.slice(0, 6)}
+              </option>
+            ))}
+          </select>
+
+          {owner && p && (
             <button disabled={!!busy} onClick={() => move('')}>
               <Plus size={16} />
               新建方案
@@ -431,260 +503,256 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
           )}
         </div>
       </div>
-      <div className="cc-bar">
-        <select aria-label="配置方案" disabled={!!busy} value={id} onChange={(e) => move(e.target.value)}>
-          <option value="">{owner ? '新需求' : '选择待审核方案'}</option>
-          {board?.plans.map((q) => (
-            <option key={q.id} value={q.id}>
-              {stages[q.stage]} · {name(q)} · {q.id.slice(0, 6)}
-            </option>
-          ))}
-        </select>
-        <ol>
-          {['澄清需求', '生成与模拟', '独立审核', '发布'].map((t, i) => (
-            <li key={t} aria-current={step === i ? 'step' : undefined} className={step > i ? 'done' : ''}>
-              <span>{step > i ? <Check size={14} /> : i + 1}</span>
-              {t}
-            </li>
-          ))}
-        </ol>
-      </div>
+      {p && (
+        <div className="cc-bar">
+          {' '}
+          <ol>
+            {['描述需求', '确认方案', '独立审核', '发布'].map((t, i) => (
+              <li key={t} aria-current={step === i ? 'step' : undefined} className={step > i ? 'done' : ''}>
+                <span>{step > i ? <Check size={14} /> : i + 1}</span>
+                {t}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       {error && (
         <div role="alert" className="cc-warning">
           {error}
         </div>
       )}
-      <div className={p && v && 'title' in v && !showEditor && !loaded ? 'cc-grid cc-decide' : 'cc-grid'}>
-        <section>
-          <div className="cc-line">
-            <h2>需求对话</h2>
-            <small>{board?.provider?.model ?? '模型未启用'}</small>
-          </div>
-          {p ? (
+      {!p ? (
+        <div className="cc-home">
+          {owner ? (
             <>
-              {p.stage !== 'clarifying' && (
-                <p className="cc-brief">{p.body.turns.filter((t) => t.who === 'user').at(-1)?.text}</p>
-              )}
-              <details key={p.id + p.revision} className="cc-dialogue" open={p.stage === 'clarifying'}>
-                <summary>
-                  {p.stage === 'clarifying' ? '待确认的问题' : '查看对话 · ' + p.body.receipts.length + ' 轮'}
-                </summary>
-                <div className="cc-chat">
-                  {p.body.turns.map((t, i) => (
-                    <div className={t.who} key={i}>
-                      <b>{t.who === 'user' ? p.author : '配置助手'}</b>
-                      <p>{t.text}</p>
-                    </div>
-                  ))}
-                  <small>
-                    {p.body.receipts.length} 次模型调用 ·{' '}
-                    {p.body.receipts.reduce((sum, t) => sum + t.tokens, 0).toLocaleString()} tokens
-                  </small>
+              <div className="home-heading">
+                <h2>你想解决什么业务问题？</h2>
+                <p>描述目标或上传业务资料。AI 会追问缺失条件，生成方案供你确认。</p>
+              </div>
+              {composer}
+              {status}
+              {loaded ? (
+                <div className="cc-selected">
+                  <details key={loaded.id}>
+                    <summary>
+                      <span>实施依据</span>
+                      <small>
+                        {loaded.files.length ? loaded.files.map((f) => f.name).join('、') : '已授权目录'}
+                      </small>
+                    </summary>
+                    <Evidence data={loaded} compact />
+                  </details>
+                  <button
+                    aria-label="移除本次资料"
+                    type="button"
+                    disabled={!!busy}
+                    onClick={() => {
+                      setLoaded(undefined)
+                      if (text === autoPrompt) edit('')
+                    }}
+                  >
+                    <X size={15} />
+                  </button>
                 </div>
-              </details>
-            </>
-          ) : owner ? (
-            loaded ? null : (
-              <>
+              ) : (
                 <div className="cc-prompts">
                   {prompts
                     .filter((_, i) => counts?.linked || i === 1)
                     .map(([label, t]) => (
                       <button key={label} disabled={!!busy} onClick={() => edit(t)}>
                         {label}
-                        <ArrowUpRight size={15} />
+                        <ArrowUpRight size={14} />
                       </button>
                     ))}
                 </div>
-              </>
-            )
+              )}
+            </>
           ) : (
-            <p>选择由建模管理员提交的方案，核对需求与实际变更。</p>
-          )}
-          {canEdit && !showEditor && (
-            <button className="cc-revise" disabled={!!busy} onClick={() => setEditing(true)}>
-              修改需求
-            </button>
-          )}
-          {showEditor && <Materials busy={!!busy} run={(params) => void act('discover', params)} />}
-          {p?.body.discovery && !loaded && <Evidence data={p.body.discovery} />}
-          {showEditor && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                void act('describe', { text, ...(loaded ? { discovery: loaded.id } : {}) })
-              }}
-            >
-              <textarea
-                aria-label="业务需求"
-                placeholder={
-                  p ? '补充条件，或说明要调整的内容…' : '例如，退款到账金额有差异时，请财务审核补证…'
-                }
-                maxLength={2500}
-                value={text}
-                disabled={!!busy}
-                onChange={(e) => edit(e.target.value)}
-              />
-              <div className="cc-line">
-                <small>{text.length} / 2500</small>
-                <button className="primary" disabled={!board?.provider || !!busy || text.trim().length < 3}>
-                  <Send size={15} />
-                  {loaded
-                    ? '生成实施方案'
-                    : !p
-                      ? '生成方案'
-                      : p.stage === 'clarifying'
-                        ? '继续回答'
-                        : '重新生成'}
-                </button>
-              </div>
-              <small>
-                生成时发送对话、配置目录及所选制度、规则行和表头，历史订单行留在本地。请先脱敏。
-                {p && step > 1 ? '重新生成会撤回当前审核。' : ''}
-              </small>
-              {!board?.provider && board && <p>请在服务端选择模型并配置凭据，再重启工作台。</p>}
-            </form>
-          )}
-          {editing && p && (
-            <button
-              disabled={!!busy}
-              onClick={() => {
-                if (!dirty || confirmDiscard()) {
-                  setEditing(false)
-                  edit('')
-                  setLoaded(undefined)
-                  warn('')
-                }
-              }}
-            >
-              取消修改
-            </button>
-          )}
-          {busy && (
-            <div role="status" className="cc-busy">
-              <Orbit size={18} />
-              {busy === 'discover'
-                ? '正在读取资料与授权结构…'
-                : busy === 'describe'
-                  ? '模型正在核对需求与目录…'
-                  : busy === 'simulate'
-                    ? '正在验证规则、凭证和权限…'
-                    : '正在核对版本…'}
+            <div className="home-heading">
+              <h2>{!board ? '正在读取方案…' : recent?.length ? '选择待审核的方案' : '暂无待审核的方案'}</h2>
+              <p>管理员送审后，你可以在「日常工作 → 待办审核」查看需要复核的方案。</p>
             </div>
           )}
-        </section>
-        <section key={(p?.id ?? 'new') + p?.revision} className="cc-preview">
-          <div className="cc-line">
-            <h2>{loaded ? '实施依据' : p?.stage === 'published' ? '生效方案' : '变更预览'}</h2>
-            <strong>
-              {loaded ? '回放最近 ' + loaded.limit + ' 份案卷' : p ? stages[p.stage] : '等待需求'}
-            </strong>
-          </div>
-          {loaded ? (
-            <Evidence data={loaded} compact />
-          ) : p && v && 'title' in v ? (
-            <Proposal p={p} intent={v} />
-          ) : (
-            <div className="cc-empty">
-              <svg viewBox="0 0 280 112" aria-hidden="true">
-                <g stroke="currentColor" fill="none" strokeWidth="1.6">
-                  {[14, 35, 56, 77, 98].map((y) => (
-                    <path
+          {!loaded && !text && !!recent?.length && (
+            <div className="cc-recent">
+              {owner && <h3>最近方案</h3>}
+              {recent.slice(0, 3).map((q) => (
+                <button disabled={!!busy} key={q.id} onClick={() => move(q.id)}>
+                  <span>{name(q)}</span>
+                  <strong>{stages[q.stage]}</strong>
+                  <ChevronRight size={16} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className={p && v && 'title' in v && !showEditor && !loaded ? 'cc-grid cc-decide' : 'cc-grid'}>
+          <section>
+            <div className="cc-line">
+              <h2>需求对话</h2>
+              <small>{board?.provider?.model ?? '模型未启用'}</small>
+            </div>
+            {p.stage !== 'clarifying' && (
+              <p className="cc-brief">{p.body.turns.filter((t) => t.who === 'user').at(-1)?.text}</p>
+            )}
+            <details key={p.id + p.revision} className="cc-dialogue" open={p.stage === 'clarifying'}>
+              <summary>
+                {p.stage === 'clarifying' ? '待确认的问题' : '查看对话 · ' + p.body.receipts.length + ' 轮'}
+              </summary>
+              <div className="cc-chat">
+                {p.body.turns.map((t, i) => (
+                  <div className={t.who} key={i}>
+                    <b>{t.who === 'user' ? p.author : '配置助手'}</b>
+                    <p>{t.text}</p>
+                  </div>
+                ))}
+                <small>
+                  {p.body.receipts.length} 次模型调用 ·{' '}
+                  {p.body.receipts.reduce((sum, t) => sum + t.tokens, 0).toLocaleString()} tokens
+                </small>
+              </div>
+            </details>
+
+            {canEdit && !showEditor && (
+              <button className="cc-revise" disabled={!!busy} onClick={() => setEditing(true)}>
+                修改需求
+              </button>
+            )}
+            {p?.body.discovery && !loaded && <Evidence data={p.body.discovery} />}
+            {showEditor && composer}
+            {editing && p && (
+              <button
+                disabled={!!busy}
+                onClick={() => {
+                  if (!dirty || confirmDiscard()) {
+                    setEditing(false)
+                    edit('')
+                    setLoaded(undefined)
+                    warn('')
+                  }
+                }}
+              >
+                取消修改
+              </button>
+            )}
+            {status}
+          </section>
+          <section key={(p?.id ?? 'new') + p?.revision} className="cc-preview">
+            <div className="cc-line">
+              <h2>{loaded ? '实施依据' : p?.stage === 'published' ? '生效方案' : '变更预览'}</h2>
+              <strong>
+                {loaded ? '回放最近 ' + loaded.limit + ' 份案卷' : p ? stages[p.stage] : '等待需求'}
+              </strong>
+            </div>
+            {loaded ? (
+              <Evidence data={loaded} compact />
+            ) : p && v && 'title' in v ? (
+              <Proposal p={p} intent={v} />
+            ) : (
+              <div className="cc-empty">
+                <svg viewBox="0 0 280 112" aria-hidden="true">
+                  <g stroke="currentColor" fill="none" strokeWidth="1.6">
+                    {[14, 35, 56, 77, 98].map((y) => (
+                      <path
+                        key={y}
+                        d={
+                          'M24 56 H66 C104 56 96 ' + y + ' 138 ' + y + ' H165 C205 ' + y + ' 196 56 233 56 H256'
+                        }
+                      />
+                    ))}
+                  </g>
+                  {[14, 35, 56, 77, 98].map((y, i) => (
+                    <rect
                       key={y}
-                      d={'M24 56 H66 C104 56 96 ' + y + ' 138 ' + y + ' H165 C205 ' + y + ' 196 56 233 56 H256'}
+                      x="135"
+                      y={y - 6}
+                      width="32"
+                      height="12"
+                      rx="4"
+                      fill={i === 2 ? '#1c6856' : '#d0e5db'}
+                      stroke="currentColor"
                     />
                   ))}
-                </g>
-                {[14, 35, 56, 77, 98].map((y, i) => (
-                  <rect
-                    key={y}
-                    x="135"
-                    y={y - 6}
-                    width="32"
-                    height="12"
-                    rx="4"
-                    fill={i === 2 ? '#1c6856' : '#d0e5db'}
-                    stroke="currentColor"
-                  />
-                ))}
-                <circle cx="24" cy="56" r="6" />
-                <circle cx="256" cy="56" r="6" />
-              </svg>
-              <h3>{p ? '等待补充条件' : '一次审核，整套发布'}</h3>
-              <p>
-                本体、规则、流程绑定、验真连接和访问权限
-                <br />
-                会在这里逐项显示变更与模拟结果。
-              </p>
-            </div>
-          )}
-          {!loaded && p && (
-            <div className="cc-gate">
-              {p.review_note && p.stage === 'published' ? (
-                <details className="cc-note">
-                  <summary>审核记录</summary>
-                  <p>
-                    {p.reviewer} · {p.review_note}
-                  </p>
-                </details>
-              ) : (
-                p.review_note && (
-                  <p>
-                    {p.reviewer} · {p.review_note}
-                  </p>
-                )
-              )}
-              {owner && p.stage === 'draft' && (
-                <button className="primary" disabled={dirty || !!busy} onClick={() => void act('simulate')}>
-                  <Play size={15} />
-                  模拟并送审
-                </button>
-              )}
-              {p.stage === 'pending' &&
-                (owner ? (
-                  <p>等待资料审核员复核，暂未生效。</p>
+                  <circle cx="24" cy="56" r="6" />
+                  <circle cx="256" cy="56" r="6" />
+                </svg>
+                <h3>等待补充条件</h3>
+                <p>
+                  本体、规则、流程绑定、验真连接和访问权限
+                  <br />
+                  会在这里逐项显示变更与模拟结果。
+                </p>
+              </div>
+            )}
+            {!loaded && p && (
+              <div className="cc-gate">
+                {p.review_note && p.stage === 'published' ? (
+                  <details className="cc-note">
+                    <summary>审核记录</summary>
+                    <p>
+                      {p.reviewer} · {p.review_note}
+                    </p>
+                  </details>
                 ) : (
-                  <>
-                    <textarea
-                      aria-label="审核意见"
-                      maxLength={180}
-                      placeholder="填写核对结果或退回原因"
-                      value={note}
-                      onChange={(e) => comment(e.target.value)}
-                    />
-                    <div className="cc-actions">
-                      {[false, true].map((accept) => (
-                        <button
-                          key={String(accept)}
-                          className={accept ? 'primary' : ''}
-                          disabled={!!busy || note.trim().length < 3}
-                          onClick={() => void act('review', { accept, note })}
-                        >
-                          {accept ? <Check size={16} /> : <Undo2 size={16} />}
-                          {accept ? '审核通过' : '退回修改'}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                ))}
-              {p.stage === 'approved' &&
-                (owner ? (
-                  <button className="primary" disabled={dirty || !!busy} onClick={() => void act('publish')}>
-                    <Check size={16} />
-                    发布整套配置
+                  p.review_note && (
+                    <p>
+                      {p.reviewer} · {p.review_note}
+                    </p>
+                  )
+                )}
+                {owner && p.stage === 'draft' && (
+                  <button className="primary" disabled={dirty || !!busy} onClick={() => void act('simulate')}>
+                    <Play size={15} />
+                    确认并送审
                   </button>
-                ) : (
-                  <p>审核通过，等待方案作者发布。</p>
-                ))}
-              {p.stage === 'published' && r && (
-                <strong>
-                  配置已生效 · 本体 V{r.modelRev} · 规则 R{r.ruleRev ?? 0} · 权限 V{r.accessRev}
-                </strong>
-              )}
-            </div>
-          )}
-        </section>
-      </div>
+                )}
+                {p.stage === 'pending' &&
+                  (owner || p.author === d.actor.id ? (
+                    <p>等待资料审核员复核，暂未生效。</p>
+                  ) : (
+                    <>
+                      <textarea
+                        aria-label="审核意见"
+                        maxLength={180}
+                        placeholder="填写核对结果或退回原因"
+                        value={note}
+                        onChange={(e) => comment(e.target.value)}
+                      />
+                      <div className="cc-actions">
+                        {[false, true].map((accept) => (
+                          <button
+                            key={String(accept)}
+                            className={accept ? 'primary' : ''}
+                            disabled={!!busy || note.trim().length < 3}
+                            onClick={() => void act('review', { accept, note })}
+                          >
+                            {accept ? <Check size={16} /> : <Undo2 size={16} />}
+                            {accept ? '审核通过' : '退回修改'}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ))}
+                {p.stage === 'approved' &&
+                  (owner ? (
+                    <button className="primary" disabled={dirty || !!busy} onClick={() => void act('publish')}>
+                      <Check size={16} />
+                      发布整套配置
+                    </button>
+                  ) : (
+                    <p>审核通过，等待方案作者发布。</p>
+                  ))}
+                {p.stage === 'published' && r && (
+                  <strong>
+                    配置已生效 · 本体 V{r.modelRev} · 规则 R{r.ruleRev ?? 0} · 权限 V{r.accessRev}
+                  </strong>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   )
 }

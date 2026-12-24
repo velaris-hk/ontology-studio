@@ -1,3 +1,4 @@
+import { usePage } from './page-list.tsx'
 import { useEffect, useRef, useState } from 'react'
 import {
   Activity,
@@ -287,6 +288,12 @@ export function OpsCenter({
     }
     requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'start' }))
   }
+  const streams = usePage(
+    board?.feeds ?? [],
+    '同步连接',
+    (f) => [f.title, f.node, feedKinds[f.kind], health(f)].join(' '),
+    8,
+  )
   if (!board)
     return (
       <div className="op">
@@ -387,6 +394,7 @@ export function OpsCenter({
                 <option value="1440">近 24 小时</option>
               </select>
             </div>
+            {streams.controls}
             <div className="op-axis">
               <b>数据源</b>
               <span>状态</span>
@@ -405,7 +413,7 @@ export function OpsCenter({
               <span>同步计划</span>
               <span>操作</span>
             </div>
-            {feeds.map((f) => {
+            {streams.rows.map((f) => {
               const Icon = icons[f.kind],
                 alert = active.find((a) => a.feed === f.id),
                 series = buckets.filter((b) => b.feed === f.id)

@@ -1,35 +1,8 @@
-.impl-start,
 .impl-evidence,
 .impl-replay {
   margin: 18px 0 8px;
   border-top: 1px solid var(--line);
   padding-top: 16px;
-}
-.cc .impl-start label {
-  display: inline-flex;
-  flex-direction: row;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  font-size: 12px;
-  color: #536277;
-}
-.impl-start input[type='number'] {
-  padding: 5px;
-  width: 60px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.impl-start .cc-actions {
-  margin: 10px 0;
-  gap: 6px;
-}
-.impl-start button {
-  font-size: 13px;
-  padding: 8px 10px;
-}
-.impl-start [role='alert'] {
-  color: #933618;
 }
 .impl-replay h2,
 .impl-evidence h3 {
@@ -272,7 +245,6 @@
     padding: 12px;
   }
 }
-.cc-grid section > .cc-line + .impl-start,
 .cc .impl-compact {
   border: 0;
   margin: 0;

@@ -20,6 +20,8 @@ export function FeedCenter({ d, bindings, monitor }: { d: Data; bindings: () => 
     [error, warn] = useState('')
   const seq = useRef(0)
   const items = all[node] ?? []
+  const [search, query] = useState('')
+  const matches = items.filter((t) => t.title.toLowerCase().includes(search.trim().toLowerCase()))
   const selected = items.find((f) => f.id === id) ?? items[0]
   const owner = d.actor.role === 'owner'
   const locked = busy || editing
@@ -99,6 +101,7 @@ export function FeedCenter({ d, bindings, monitor }: { d: Data; bindings: () => 
                 aria-pressed={node === n}
                 disabled={locked}
                 onClick={() => {
+                  query('')
                   pick(n)
                   choose('')
                   say('')
@@ -129,6 +132,19 @@ export function FeedCenter({ d, bindings, monitor }: { d: Data; bindings: () => 
                 ? '保存后立即同步。到「规则绑定」选用连接，完成试识别和审核发布后，新案件即可使用。'
                 : '独立模式可试查和同步签发记录。接入智脉后，可在「规则绑定」中为案件选用连接。'}
             </p>
+            {items.length > 8 && (
+              <div className="list-page">
+                <input
+                  type="search"
+                  aria-label="搜索当前节点的连接"
+                  placeholder="按连接名称搜索"
+                  disabled={locked}
+                  value={search}
+                  onChange={(e) => query(e.target.value)}
+                />
+                <span role="status">{matches.length ? matches.length + ' 个匹配' : '没有匹配的连接'}</span>
+              </div>
+            )}
             {items.length > 0 && (
               <label>
                 当前连接
@@ -137,12 +153,16 @@ export function FeedCenter({ d, bindings, monitor }: { d: Data; bindings: () => 
                   disabled={locked}
                   value={selected.id}
                   onChange={(e) => {
+                    query('')
                     choose(e.target.value)
                     say('')
                     warn('')
                   }}
                 >
-                  {items.map((t) => (
+                  {search && !matches.includes(selected) && (
+                    <option value={selected.id}>当前 · {selected.title}</option>
+                  )}
+                  {matches.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.title}
                     </option>

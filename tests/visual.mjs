@@ -1,3 +1,4 @@
+import { navigate } from './navigation.mjs'
 import { chromium } from 'playwright-core'
 import { mkdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -22,7 +23,7 @@ const snap = async (name) => {
   await p.screenshot({ path: path + name + '.png', fullPage: true })
 }
 const open = async () => {
-  await p.goto(url)
+  await p.goto(url + '/#graph')
   await p.locator('.node').first().waitFor()
 }
 try {
@@ -43,7 +44,7 @@ try {
   await snap('records')
   await p.getByLabel('下一步记录').click()
   await p.locator('tr[aria-current=step]').filter({ hasText: 'N10' }).waitFor()
-  await p.locator('nav button[title="数据接入"]').click()
+  await navigate(p, '数据接入')
   await snap('sources')
   for (const detail of await p.locator('.sources details').all())
     await detail.evaluate((el) => (el.open = true))
@@ -63,7 +64,7 @@ try {
   await p.getByText('预检通过', { exact: false }).waitFor()
   await snap('preflight')
   await p.locator('dialog footer').getByText('关闭').click()
-  await p.locator('nav button[title="对象图谱"]').click()
+  await navigate(p, '对象图谱')
   await p.getByLabel('选择联调订单').selectOption('D1008-L1')
   for (const width of [1280, 1024, 768, 390, 360]) {
     await p.setViewportSize({ width, height: 800 })

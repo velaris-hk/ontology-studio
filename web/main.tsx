@@ -1,39 +1,23 @@
 import { ConfigurationCenter } from './config-center.tsx'
-import { Orbit } from 'lucide-react'
+import { WorkspaceNav, Inbox, accessible, known, label, needsAction, resolvePage } from './navigation.tsx'
 import { AccessCenter } from './access.tsx'
 import { KeyRound, LogOut } from 'lucide-react'
-import type { Menu as AccessMenu } from '../examples/access.ts'
 import { OrganizationCenter } from './organization.tsx'
 import { DispatchCenter } from './dispatch.tsx'
 import { useEffect, useRef, useState } from 'react'
-import { OpsCenter, OpsBadge } from './ops-center.tsx'
+import { OpsCenter } from './ops-center.tsx'
 import { FeedCenter } from './feed-center.tsx'
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import {
-  BellRing,
-  Activity,
-  ShieldCheck as FeedIcon,
   Waypoints,
-  Cable,
-  ScanText,
-  Braces,
   Network,
-  Database,
-  Box,
-  ClipboardCheck,
-  History,
-  Layers,
-  Workflow,
   RefreshCw,
   ChevronsUpDown,
   Plus,
   Menu,
   List,
   Search,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Monitor,
   ChevronDown,
   Building2,
   ChevronRight,
@@ -58,42 +42,9 @@ import './rules.css'
 import { Unsaved, confirmDiscard } from './edit-guard.ts'
 import { CanvasEditor } from './canvas-editor.tsx'
 import './canvas-editor.css'
-const firstPage = [
-  '#center',
-  '#access',
-  '#organization',
-  '#dispatch',
-  '#ops',
-  '#feeds',
-  '#modeling',
-  '#rules',
-  '#bindings',
-  '#canvas',
-  '#runs',
-].includes(location.hash)
-  ? location.hash.slice(1)
-  : 'graph'
-
-const pages = [
-  { key: 'center', label: 'AI 配置中心', icon: Orbit },
-  { key: 'graph', label: '对象图谱', icon: Network },
-  { key: 'model', label: '本体模型', icon: Box },
-  { key: 'canvas', label: '图谱编辑', icon: Waypoints },
-  { key: 'modeling', label: '自动建模', icon: ScanText },
-  { key: 'rules', label: '规则中心', icon: Braces },
-  { key: 'review', label: '资料审核', icon: ClipboardCheck },
-  { key: 'sources', label: '数据接入', icon: Database },
-  { key: 'feeds', label: '验真数据源', icon: FeedIcon },
-  { key: 'ops', label: '同步运维', icon: Activity },
-  { key: 'access', label: '身份与数据权限', icon: KeyRound },
-  { key: 'organization', label: '组织与权限', icon: Building2 },
-  { key: 'dispatch', label: '通知与工单', icon: BellRing },
-  { key: 'audit', label: '变更记录', icon: History },
-  { key: 'platform', label: '平台能力', icon: Layers },
-  { key: 'bindings', label: '规则绑定', icon: Cable },
-  { key: 'runs', label: '智脉联调', icon: Workflow },
-]
+const firstPage = known(location.hash.slice(1)) ? location.hash.slice(1) : 'center'
 function App() {
+  const [focusPlan, focus] = useState('')
   const [loginUrl, showLogin] = useState('')
   const [linkedAlert, linkAlert] = useState('')
   const [d, set] = useState<Data>(),
@@ -116,8 +67,7 @@ function App() {
     seq = useRef(0),
     runKey = useRef('')
   const space = d?.space.id ?? 'haohu'
-  const permitted = (key: string) => !!d?.access.current.menus.includes(key as AccessMenu)
-  const page = d && !permitted(requested) ? d.access.current.menus[0] : requested
+  const page = d ? resolvePage(d, requested) : requested
   const lockSession = () => {
     seq.current++
     set(undefined)
@@ -144,23 +94,13 @@ function App() {
   }
   useEffect(() => {
     const onHash = () => {
-      const target = location.hash.slice(1)
-      if (!['center', 'access', 'organization', 'dispatch', 'ops', 'feeds'].includes(target) || target === page)
-        return
-      if (
-        !d ||
-        !permitted(target) ||
-        (['organization', 'access'].includes(target)
-          ? d.actor.role !== 'owner'
-          : target !== 'center' && space !== 'haohu') ||
-        (d.actor.post && target !== 'dispatch') ||
-        d.actor.role === 'viewer' ||
-        pending.current ||
-        !leave()
-      ) {
+      const target = location.hash.slice(1) || 'center'
+      if (!d || target === page) return
+      if (!known(target) || !accessible(d, target) || pending.current || !leave()) {
         history.replaceState(null, '', location.pathname + '#' + page)
         return
       }
+      focus('')
       setPage(target)
       expand(false)
       window.scrollTo(0, 0)
@@ -168,6 +108,17 @@ function App() {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [page, d, space])
+  useEffect(() => {
+    if (!drawer) return
+    const close = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        expand(false)
+        document.querySelector<HTMLButtonElement>('[aria-label="导航菜单"]')?.focus()
+      }
+    }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [drawer])
   const reload = async (s = space) => {
     const id = ++seq.current
     try {
@@ -183,15 +134,7 @@ function App() {
           } else missing = true
           firstCase.current = null
         }
-        if (next.actor.role !== 'owner') setPage((p) => (p === 'organization' ? 'graph' : p))
-        if (next.actor.post) setPage((p) => (p === 'dispatch' ? p : 'runs'))
-        if (next.space.id !== 'haohu') setPage((p) => (['dispatch', 'ops', 'feeds'].includes(p) ? 'graph' : p))
-        if (next.actor.role === 'viewer')
-          setPage((p) =>
-            ['dispatch', 'ops', 'feeds', 'modeling', 'rules', 'bindings', 'canvas', 'runs'].includes(p)
-              ? 'graph'
-              : p,
-          )
+        setPage((p) => resolvePage(next, p))
         sessionStorage.setItem('workspace', s)
         problem(missing ? '未在当前工作区找到指定案件，请核对案号。' : '')
       }
@@ -206,7 +149,7 @@ function App() {
   useEffect(() => {
     if (firstPage === 'bindings') sessionStorage.removeItem('ruleRev:haohu')
     void reload(
-      !['graph', 'access', 'center'].includes(firstPage)
+      ['runs', 'bindings', 'ops', 'dispatch', 'feeds'].includes(firstPage)
         ? 'haohu'
         : sessionStorage.getItem('workspace') || 'haohu',
     )
@@ -319,19 +262,17 @@ function App() {
   const current =
     items.find((o) => o.id === cur) ?? items.find((o) => o.id === sc?.object_ids.OrderLine) ?? items[0]
   const latest = d.runs.find((r) => r.scenario === sc?.code)
-  const count = d.sources.filter((s) => s.state === 'pending').length
   const go = (to: string, source = '') => {
     setClause(source)
-    if (location.hash && to !== location.hash.slice(1)) history.replaceState(null, '', location.pathname)
-    if (['center', 'ops', 'dispatch', 'organization', 'access'].includes(to))
-      history.replaceState(null, '', location.pathname + '#' + to)
+    focus('')
+    history.replaceState(null, '', location.pathname + '#' + to)
     setPage(to)
     expand(false)
     problem('')
     window.scrollTo(0, 0)
   }
   const reset = (id: string) => {
-    go('graph')
+    go('center')
     change('graph')
     select('')
     order('')
@@ -382,10 +323,9 @@ function App() {
       go('runs')
     } else ask('run')
   }
-  const needsAction = (r: Data['runs'][number]) => r.state === 'waiting' || (r.state === 'need' && r.resumable)
   const openPage = (key: string, alert = '') => {
     if (
-      key !== page &&
+      (key !== page || (key === 'center' && !!focusPlan)) &&
       !(['rules', 'bindings'].includes(page) && ['rules', 'bindings'].includes(key)) &&
       !leave()
     )
@@ -409,7 +349,7 @@ function App() {
     })
   }
   const linked = integration?.online,
-    screen = pages.find((p) => p.key === page)!
+    screen = { label: label(page) }
   const alert = error && (
     <div role="alert" className="notice">
       {error}
@@ -421,7 +361,12 @@ function App() {
   return (
     <div aria-busy={busy} className={'app' + (side ? ' narrow' : '') + (drawer ? ' drawer' : '')}>
       <header className="top">
-        <button className="icon mobile" aria-label="导航菜单" onClick={() => expand(!drawer)}>
+        <button
+          className="icon mobile"
+          aria-label="导航菜单"
+          aria-expanded={drawer}
+          onClick={() => expand(!drawer)}
+        >
           <Menu size={20} />
         </button>
         <div className="brand">
@@ -475,6 +420,7 @@ function App() {
               const next = d.access.choices.find((p) => p.key === e.target.value)!
               void write('/api/identity', { role: next.role, post: next.post, profile: next.key }, () => {
                 if (next.post) go(page === 'dispatch' ? 'dispatch' : 'runs')
+                else if (visitor && next.role !== 'viewer') go('center')
                 else
                   go(
                     [
@@ -526,57 +472,19 @@ function App() {
         </button>
       </header>
       {drawer && <button className="scrim" aria-label="关闭导航" onClick={() => expand(false)} />}
-      <nav>
-        {pages.map(({ key, label, icon: Icon }, i) => {
-          if (!permitted(key)) return null
-          if (key === 'organization' && !owner) return null
-          if (actor.post && key !== 'runs' && key !== 'dispatch') return null
-          if (visitor && !['graph', 'model', 'platform'].includes(key)) return null
-          if (['feeds', 'ops', 'dispatch'].includes(key) && space !== 'haohu') return null
-          if (key === 'bindings' && !d.integration) return null
-          if (key === 'runs' && !sc) return null
-          return (
-            <div key={key}>
-              {i === 0 && <small>本体基座</small>}
-              {(key === 'bindings' || (key === 'runs' && !d.integration)) && <small>业务连接</small>}
-              <button
-                aria-current={page === key ? 'page' : undefined}
-                onClick={() => openPage(key)}
-                title={label}
-              >
-                <Icon size={18} />
-                <span>{label}</span>
-                {key === 'ops' && <OpsBadge key={actor.id} />}
-                {key === 'review' && count > 0 && <b>{count}</b>}
-                {key === 'runs' && d.runs.some(needsAction) && <b>{d.runs.filter(needsAction).length}</b>}
-              </button>
-            </div>
-          )
-        })}
-        <div className="spacer" />
-        {owner && (
-          <button
-            title="新建工作区"
-            onClick={() => {
-              if (!leave()) return
-              expand(false)
-              ask('workspace')
-            }}
-          >
-            <Plus size={17} />
-            <span>新建工作区</span>
-          </button>
-        )}
-        <div className="env">
-          <Monitor size={16} />
-          <span>本机开发版</span>
-          <button title="折叠导航" aria-label="折叠导航" onClick={() => toggle(!side)}>
-            {side ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-          </button>
-        </div>
-      </nav>
+      <WorkspaceNav
+        key={space + d.access.current.key}
+        d={d}
+        page={page}
+        openPage={openPage}
+        narrow={side}
+        toggle={() => toggle(!side)}
+        busy={busy}
+      />
       <main key={page === 'bindings' ? 'rules' : page} className={page === 'graph' ? 'explore' : ''}>
-        {page !== 'center' &&
+        {page !== 'inbox' &&
+          page !== 'unavailable' &&
+          page !== 'center' &&
           page !== 'access' &&
           page !== 'organization' &&
           page !== 'dispatch' &&
@@ -739,9 +647,26 @@ function App() {
             )}
           </>
         )}
+        {page === 'inbox' && (
+          <Inbox
+            key={space + d.access.current.key}
+            d={d}
+            jump={openPage}
+            inspect={(id) => {
+              go('center')
+              focus(id)
+            }}
+          />
+        )}
+        {page === 'unavailable' && <p role="alert">当前工作区没有可用的功能，请切换身份或工作区。</p>}
         {page === 'center' && (
           <Unsaved value={unsaved}>
-            <ConfigurationCenter key={space + d.access.current.key} d={d} changed={() => void reload()} />
+            <ConfigurationCenter
+              key={space + d.access.current.key + focusPlan}
+              initialPlan={focusPlan}
+              d={d}
+              changed={() => void reload()}
+            />
           </Unsaved>
         )}
         {page === 'access' && owner && (

@@ -1,3 +1,4 @@
+import { navigate } from './navigation.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -319,7 +320,7 @@ try {
   )
   assert.ok(feeds.every(Boolean))
   if (pilot) await p.goto(origin + '/#dispatch')
-  else await p.locator('nav button[title="通知与工单"]').click()
+  else await navigate(p, '通知与工单')
   await configure(feeds)
   console.log('Published three routes. All loopback clients confirmed.')
   for (const f of feeds) await trigger(f)

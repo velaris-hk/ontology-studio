@@ -1,3 +1,4 @@
+import { navigate } from './navigation.mjs'
 // Exercises the browser and the enforcement endpoints against an isolated fixture.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
@@ -5,7 +6,8 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { existsSync, readFileSync } from 'node:fs'
 const pilot = process.argv.includes('--pilot')
 const base = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
-const group = pilot ? 'implementation' : 'implementation-demo'
+const guided = pilot && process.argv.includes('--guided')
+const group = guided ? 'guided' : pilot ? 'implementation' : 'implementation-demo'
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 })
@@ -108,7 +110,7 @@ const capture = async (tag) => {
       fullPage: true,
     })
     if (width === 1440 && tag === 'published')
-      await page.screenshot({ path: '.local/screens/implementation-overview.png' })
+      await page.screenshot({ path: '.local/screens/' + group + '-overview.png' })
     if (width === 1440 && ['input', 'published'].includes(tag)) {
       const height = await panel.evaluate((el) => Math.round(el.getBoundingClientRect().height))
       assert.ok(height < 1110, 'summary height ' + height)
@@ -135,31 +137,44 @@ const fire = async (action, name) => {
   assert.ok(res.ok(), await res.text().then((t) => t.slice(0, 180)))
   await page.locator('.cc[aria-busy=false]').waitFor()
 }
-const key = '.local/implementation-id.txt'
+const key = '.local/' + group + '-id.txt'
 const board = () => request('center/overview')
 const read = async () => (await board()).plans.find((p) => p.id === readFileSync(key, 'utf8'))
 const ref = (p) => ({ id: p.id, revision: p.revision })
 const rules = async () => (await page.request.get(base + '/api/rules/state?space=haohu')).json()
 const focus = async (p) => {
-  await label('配置方案').selectOption(p.id)
+  if (guided) {
+    await navigate(page, '待办审核')
+    const todo = page.locator('.inbox button').filter({ hasText: p.body.value.title }).first()
+    await todo.click()
+    await page.waitForFunction((id) => document.querySelector('[aria-label="配置方案"]')?.value === id, p.id)
+  } else await label('配置方案').selectOption(p.id)
   await panel.getByText(p.body.value.title, { exact: true }).first().waitFor()
 }
 try {
   await mkdir('.local/screens', { recursive: true })
-  await page.goto(base + '/#center')
-  await panel.getByText('需求对话', { exact: true }).waitFor()
+  await page.goto(base + '/')
+  await label('业务需求').waitFor()
   const initial = await state()
   assert.equal(initial.access.mode, pilot ? 'local_implicit' : 'demo')
   if (pilot) assert.ok(initial.integration.online && initial.integration.name === '皓湖电商 · 本体隔离联调')
   if (!pilot || !existsSync(key)) {
-    await button('新建方案').click()
+    if (await button('新建方案').isVisible()) await button('新建方案').click()
+    await panel.locator('.impl-tools summary').click()
     await label('回放案卷数').fill('201')
     assert.ok(await button('上传资料').isDisabled())
     await label('回放案卷数').fill('48')
+    await panel.locator('.impl-tools summary').click()
+    if (guided)
+      await label('业务需求').fill(
+        '请按制度和实施规则表配置三种差异的原生工作流和 Agent 双入口，复用现有本体与来源，保留权限与同步频率。用历史记录评估影响。',
+      )
     if (!pilot) await page.route('**/api/center/discover?*', ensureLargeCatalog, { times: 1 })
     const pending = page.waitForResponse((r) => r.url().includes('/api/center/discover?'))
     await label('选择实施资料').setInputFiles(
-      ['returns.md', 'returns.xlsx'].map((name) => 'examples/implementation/' + name),
+      ['returns.md', guided ? 'returns-10.xlsx' : 'returns.xlsx'].map(
+        (name) => 'examples/implementation/' + name,
+      ),
     )
     const response = await pending
     assert.ok(response.ok(), await response.text().then((t) => t.slice(0, 170)))
@@ -167,13 +182,14 @@ try {
     assert.equal(d.tables.find((t) => t.history).count, 8)
     assert.equal(d.clauses.length, 7)
     assert.ok(!JSON.stringify(d).includes('"samples"'))
-    await panel.getByText('实施依据', { exact: true }).waitFor()
+    await panel.locator('.cc-selected>details>summary').click()
     await panel.locator('summary').filter({ hasText: '历史订单' }).click()
     await panel
       .getByText(/Allocation.unallocated/)
       .first()
       .waitFor()
     assert.match(await label('业务需求').inputValue(), /历史记录/)
+    await panel.locator('summary').filter({ hasText: '历史订单' }).click()
     await capture('input')
     if (!pilot) {
       assert.ok(d.feeds.length >= 20)
@@ -188,6 +204,7 @@ try {
       await writeFile(key, plan.id)
     } else {
       await fire('discover', '载入皓湖示例')
+      await panel.locator('.impl-tools summary').click()
       await fire('discover', '仅读取目录')
       assert.equal(await panel.locator('summary').filter({ hasText: '历史订单' }).count(), 0)
     }
@@ -229,10 +246,10 @@ try {
       assert.ok([source, 'existing'].includes(t.source))
       assert.deepEqual(t.entries.slice().sort(), ['agent', 'native'])
       assert.deepEqual(t.targets.slice().sort(), targets)
-      if (node === 'R12') assert.equal(t.thresholdFen, 1200)
+      if (node === 'R12') assert.equal(t.thresholdFen, guided ? 1000 : 1200)
     }
     if (p.stage === 'draft') {
-      await fire('simulate', '模拟并送审')
+      await fire('simulate', '确认并送审')
       p = await read()
     }
     const { report: r, base: prev } = p.body
@@ -245,7 +262,13 @@ try {
     assert.ok(history.compared > 0 && history.native > 0 && history.agent > 0)
     assert.equal(uploaded.compared, 8)
     assert.equal(uploaded.skipped, 0)
-    assert.equal(uploaded.after, 12)
+    assert.equal(uploaded.after, guided ? 16 : 12)
+    if (guided) {
+      assert.equal(uploaded.before, 12)
+      assert.equal(uploaded.changed, 4)
+      assert.ok(history.changed > 0)
+      assert.equal(history.changed, history.byNode.find((t) => t.node === 'R12').added)
+    }
     if (prev.rules === 7) {
       assert.equal(uploaded.before, 16)
       assert.equal(uploaded.changed, 4)
@@ -269,7 +292,7 @@ try {
       await request('center/discover', { demo: true }, 403)
       await request('center/publish', ref(p), 403)
       await label('审核意见').fill(
-        '隔离演练审核。核对制度与表格来源、三节点双入口、十二元上限、逐单回放和权限不变。',
+        '隔离演练审核。核对制度与表格来源、三节点双入口、金额上限、逐单回放和权限不变。',
       )
       await fire('review', '审核通过')
       await login('owner')
@@ -303,10 +326,10 @@ try {
     }
     assert.equal(plans.policies.length, 3)
     await writeFile(
-      '.local/implementation-accepted.json',
+      '.local/' + group + '-accepted.json',
       JSON.stringify({ receipts, report: r, stage: p.stage, independent: p.reviewer !== p.author }, null, 2),
     )
-    await writeFile('.local/implementation-plans.json', JSON.stringify(plans, null, 2) + '\n')
+    await writeFile('.local/' + group + '-plans.json', JSON.stringify(plans, null, 2) + '\n')
     await panel.getByText(/配置已生效/).waitFor()
     await capture('published')
     console.log({

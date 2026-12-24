@@ -43,7 +43,7 @@ export function OrganizationCenter({
     source = row?.snapshot,
     cfg = draft ?? board?.config
   const dirty = !!draft || !!note
-  useUnsaved(busy || dirty)
+  useUnsaved(dirty || (busy && !!board))
   const call = (verb: string, data: object = {}) => api('/api/org/' + verb, d.space.id, data)
   const run = async (verb: string, data: object = {}, msg = '') => {
     if (busy || (dirty && verb !== 'publish' && !confirmDiscard())) return

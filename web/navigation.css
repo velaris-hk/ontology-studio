@@ -1,0 +1,271 @@
+.app > nav[aria-label] {
+  padding-top: 16px;
+  gap: 4px;
+}
+nav .nav-home {
+  margin-bottom: 8px;
+}
+nav .nav-parent span,
+nav .nav-search span {
+  margin-right: auto;
+}
+nav .nav-parent svg:last-child {
+  transition: transform 0.16s var(--ease);
+}
+nav .nav-parent[aria-expanded='true'] svg:last-child {
+  transform: rotate(90deg);
+}
+nav .nav-parent[data-active='true'] svg:first-child,
+nav .nav-parent[data-active='true'] {
+  color: var(--accent);
+}
+nav .nav-children {
+  position: relative;
+  padding: 2px 0 4px 27px;
+}
+nav .nav-children:before {
+  content: '';
+  position: absolute;
+  left: 19px;
+  top: 5px;
+  bottom: 10px;
+  width: 1px;
+  background: var(--line);
+}
+.app nav .nav-children button {
+  font-size: 13px;
+  padding: 6px 9px;
+  min-height: 34px;
+  line-height: 1.4;
+  justify-content: flex-start;
+}
+nav .nav-search {
+  font-size: 13px;
+  color: var(--sub);
+}
+.nav-search kbd {
+  font: inherit;
+  font-size: 11px;
+  border: 1px solid var(--line);
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--surface);
+}
+@media (min-width: 940px) and (max-width: 1080px) {
+  nav:not(.peek) :is(.nav-children, .nav-parent svg:last-child, kbd) {
+    display: none;
+  }
+}
+@media (min-width: 940px) {
+  .narrow nav:not(.peek) :is(.nav-children, .nav-parent svg:last-child, kbd) {
+    display: none;
+  }
+  .app nav.peek {
+    width: 204px;
+    padding: 16px 12px;
+    z-index: 10;
+    box-shadow: var(--shadow-lg);
+  }
+  .app nav.peek :is(span, b) {
+    display: block;
+  }
+  .app nav.peek button {
+    justify-content: flex-start;
+    padding: 7px 11px;
+  }
+  .app .nav-backdrop {
+    position: fixed;
+    inset: var(--top) 0 0;
+    z-index: 9;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+  .app .nav-backdrop:hover:not(:disabled) {
+    background: transparent;
+  }
+}
+@media (max-width: 939px) {
+  .nav-backdrop {
+    display: none;
+  }
+  .app.drawer nav .nav-children button {
+    min-height: 41px;
+  }
+  .nav-search kbd {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  nav .nav-parent svg:last-child {
+    transition: none;
+  }
+}
+dialog.tool-browser {
+  width: min(760px, 94vw);
+  padding: 0;
+  margin: auto;
+}
+.tool-inner {
+  padding: 22px;
+}
+.tool-title,
+.tool-find,
+.tool-results button,
+.inbox button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tool-title {
+  justify-content: space-between;
+}
+.tool-title h2 {
+  font-size: 19px;
+}
+.tool-find {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 3px 10px;
+  margin: 14px 0 20px;
+  color: var(--sub);
+}
+.tool-find:focus-within {
+  border-color: var(--pine, #17594c);
+}
+.tool-find input,
+.tool-find input:focus-visible {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  outline: 0;
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+}
+
+.tool-results {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.tool-results h3 {
+  color: var(--sub);
+  font-size: 13px;
+  padding: 0 8px 8px;
+}
+.tool-results button,
+.inbox button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  box-shadow: none;
+  border: 0;
+  min-height: 41px;
+  padding: 10px 8px;
+}
+.tool-results button svg,
+.inbox button svg {
+  color: var(--sub);
+  flex: none;
+}
+.tool-results button[aria-current],
+.tool-results button:hover:not(:disabled),
+.inbox button:hover:not(:disabled) {
+  background: #edf6f1;
+  color: #17594c;
+}
+.inbox {
+  max-width: 870px;
+  margin: auto;
+}
+.inbox section {
+  margin-top: 18px;
+  background: white;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.inbox h2 {
+  font-size: 16px;
+  margin: 0 0 12px;
+}
+.inbox p {
+  color: var(--sub);
+}
+.inbox button {
+  min-height: 54px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.inbox button span {
+  overflow-wrap: anywhere;
+}
+.cases .picker .list-page {
+  width: 100%;
+  max-width: 210px;
+}
+.cases .picker .list-page input {
+  flex-basis: 100%;
+}
+.cases .picker .list-page span {
+  margin: 0 auto 0 0;
+}
+.list-page {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 12px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.list-page input {
+  max-width: 240px;
+  width: 100%;
+  padding: 7px 10px;
+  min-width: 0;
+}
+.list-page span {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.list-page button,
+.inbox .list-page button {
+  width: auto;
+  box-shadow: none;
+  background: none;
+  min-height: 32px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+@media (max-width: 540px) {
+  .list-page input {
+    max-width: none;
+  }
+}
+.inbox button strong {
+  font-weight: 500;
+  margin-left: auto;
+  color: #17594c;
+  flex: none;
+  font-size: 13px;
+}
+@media (max-width: 660px) {
+  .tool-results {
+    grid-template-columns: 1fr;
+  }
+  .tool-inner,
+  .inbox section {
+    padding: 14px;
+  }
+  .tool-title {
+    position: sticky;
+    top: 0;
+    background: white;
+    z-index: 1;
+    padding-bottom: 5px;
+  }
+}

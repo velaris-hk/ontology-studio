@@ -130,6 +130,22 @@ test('selected provider only, upstream rejection stays separate from the Studio 
   await assert.rejects(askModel('a', 'b', shape, mock({ ok: true })), { status: 409 })
   process.env.STUDIO_AI_PROVIDER = 'gemini'
 })
+test('inbox isolates workspaces, excludes self-review, and returns only actionable summaries', async () => {
+  const s = await space()
+  const p = await plan(s)
+  const tasks = async (space: string, a = admin) => JSON.parse(JSON.stringify(await act(space, 'tasks', {}, a)))
+  assert.deepEqual(await tasks(s), [{ id: p.id, stage: 'draft', title: goal.title }])
+  assert.deepEqual(await tasks(s, reviewer), [])
+  assert.deepEqual(await tasks(await space()), [])
+  assert.deepEqual(await tasks(s, account('owner', 'someone-else')), [])
+  await act(s, 'simulate', p)
+  assert.deepEqual(await tasks(s), [])
+  assert.deepEqual(await tasks(s, account('reviewer', 'author')), [])
+  assert.deepEqual(await tasks(s, reviewer), [{ id: p.id, stage: 'pending', title: goal.title }])
+  await act(s, 'review', { ...ref(await read(s, p.id)), note: '审核已通过', accept: true }, reviewer)
+  assert.deepEqual(await tasks(s, reviewer), [])
+  assert.deepEqual(await tasks(s), [{ id: p.id, stage: 'approved', title: goal.title }])
+})
 test('center enforces menu, action, row scope, tenant and actor before model access', async () => {
   for (const key of ['viewer', 'operator'])
     assert.throws(() => checkRequest(account(key, 'x').view.current, '/api/center/overview'), { status: 403 })

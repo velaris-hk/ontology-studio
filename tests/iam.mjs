@@ -1,3 +1,4 @@
+import { navigate } from './navigation.mjs'
 // Exercises the browser and the enforcement endpoints against an isolated fixture.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
@@ -210,7 +211,7 @@ try {
   await login('owner')
   const other = 'access-lab'
   if (!initial.workspaces.some((t) => t.id === other)) {
-    await page.locator('nav [title="身份与数据权限"]').click()
+    await navigate(page, '身份与数据权限')
     await button('登录与组织').click()
     await label('组织名称').fill('隔离演练组织')
     await label('组织标识').fill(other)

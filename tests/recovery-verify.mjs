@@ -3,7 +3,8 @@ import { readFile, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { assignment } from './org-fixture.mjs'
-const center = process.argv.includes('--center')
+const guided = process.argv.includes('--guided')
+const center = guided || process.argv.includes('--center')
 const implementation = process.argv.includes('--implementation')
 const access = implementation || center || process.argv.includes('--access')
 const org = access || process.argv.includes('--org')
@@ -13,25 +14,27 @@ const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = implementation
-    ? '.local/implementation-'
-    : center
-      ? '.local/center-'
-      : access
-        ? '.local/iam-'
-        : org
-          ? '.local/org-'
-          : dispatch
-            ? '.local/dispatch-'
-            : ops
-              ? '.local/ops-'
-              : feed
-                ? '.local/feeds-'
-                : policy
-                  ? '.local/policy-'
-                  : proof
-                    ? '.local/voucher-'
-                    : '.local/'
+  prefix = guided
+    ? '.local/guided-'
+    : implementation
+      ? '.local/implementation-'
+      : center
+        ? '.local/center-'
+        : access
+          ? '.local/iam-'
+          : org
+            ? '.local/org-'
+            : dispatch
+              ? '.local/dispatch-'
+              : ops
+                ? '.local/ops-'
+                : feed
+                  ? '.local/feeds-'
+                  : policy
+                    ? '.local/policy-'
+                    : proof
+                      ? '.local/voucher-'
+                      : '.local/'
 const registry = proof ? JSON.parse(await readFile('examples/vouchers/issued.json')) : []
 if (policy)
   for (const x of registry.filter((t) => t.scenario === 'D1012-L1'))
@@ -125,6 +128,18 @@ const plans = JSON.parse(
 )
 const req = await fetch(url + '/api/state?space=haohu', { redirect: 'error' })
 const { integration: c, runs, facts, scenarios, space, access: login } = await req.json()
+// The workbench includes open cases and the most recent 60. Resolve older receipts via the same scoped case link.
+async function findRun(id, caseId) {
+  const matches = (t) => t.id === id && t.case_id === caseId
+  const recent = runs.find(matches)
+  if (recent) return recent
+  const pinned = await fetch(url + '/api/state?space=haohu&case=' + encodeURIComponent(caseId), {
+    redirect: 'error',
+    headers: { cookie: req.headers.get('set-cookie').split(';')[0] },
+  })
+  assert.equal(pinned.status, 200)
+  return (await pinned.json()).runs.find(matches)
+}
 if (access) assert.equal(login.mode, 'local_implicit')
 assert.ok(
   c.online &&
@@ -172,7 +187,7 @@ for (const item of items) {
   const { entry, node, id, caseId, before, events, scenario } = item
   const downstream = center && node !== 'R12'
   const finalAttempt = attempt + (downstream ? 1 : 0)
-  const r = runs.find((t) => t.id === id && t.case_id === caseId)
+  const r = await findRun(id, caseId)
   assert.ok(
     r &&
       r.entry === entry &&
@@ -447,7 +462,7 @@ if (process.argv.includes('--with-chain')) {
   assert.equal(ledger.items.length, 2)
   const chain = []
   for (const { id, caseId, entry, events } of ledger.items) {
-    const r = runs.find((t) => t.id === id && t.case_id === caseId)
+    const r = await findRun(id, caseId)
     assert.ok(
       r &&
         r.state === 'accepted' &&

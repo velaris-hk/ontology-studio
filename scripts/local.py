@@ -329,7 +329,7 @@ def main(action):
             {"DATABASE_URL": dsn("studio_test")},
         )
         return
-    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "implementation-ui"):
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "implementation-ui", "workspace-ui"):
         testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
         portfree(testport)
         cmd([NODE, "scripts/build.mjs"])
@@ -358,6 +358,7 @@ def main(action):
                         "access-ui": "tests/iam.mjs",
                         "center-ui": "tests/center.mjs",
                         "implementation-ui": "tests/implementation.mjs",
+                        "workspace-ui": "tests/workspace.mjs",
                         "dispatch-ui": "tests/dispatch.mjs",
                         "modeling-test": "tests/modeling.mjs",
                         "canvas-test": "tests/canvas.mjs",
@@ -420,6 +421,7 @@ if __name__ == "__main__":
         "center-ui",
         "center-test",
         "implementation-ui",
+        "workspace-ui",
         "implementation-test",
         "access-test",
         "access-ui",

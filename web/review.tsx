@@ -1,3 +1,4 @@
+import { usePage } from './page-list.tsx'
 import { useState, type FormEvent } from 'react'
 import { ChevronRight, Search } from 'lucide-react'
 import { published, csvColumns, show, stamp, type Data, type Source, type Write } from './data.ts'
@@ -34,6 +35,7 @@ export function Review({ d, write }: { d: Data; write: Write }) {
       (filter === 'all' || filter === s.state) &&
       (s.title + ' ' + s.ref).toLowerCase().includes(q.toLowerCase()),
   )
+  const documents = usePage(visible, '资料', undefined, 10, filter + '-' + q)
   const facts = d.facts.filter((f) => f.source_id === item?.id)
   const obj = d.objects.find((o) => o.id === facts[0]?.object_id)
   const fields = m.types.find((t) => t.key === obj?.kind)?.fields
@@ -142,6 +144,7 @@ export function Review({ d, write }: { d: Data; write: Write }) {
           </form>
         </Modal>
       )}
+      {documents.controls}
       <div className="panel scroll">
         <table>
           <thead>
@@ -155,7 +158,7 @@ export function Review({ d, write }: { d: Data; write: Write }) {
             </tr>
           </thead>
           <tbody>
-            {visible.map((s) => (
+            {documents.rows.map((s) => (
               <tr onClick={() => open(s)} key={s.id}>
                 <td>
                   <strong>{s.title}</strong>
@@ -275,8 +278,15 @@ export function Review({ d, write }: { d: Data; write: Write }) {
   )
 }
 export function History({ d }: { d: Data }) {
+  const events = usePage(
+    d.history,
+    '变更记录',
+    (r) => [r.actor, r.operation, r.subject, stamp(r.at)].join(' '),
+    12,
+  )
   return (
     <div className="panel scroll">
+      {events.controls}
       <table>
         <thead>
           <tr>
@@ -288,7 +298,7 @@ export function History({ d }: { d: Data }) {
           </tr>
         </thead>
         <tbody>
-          {d.history.map((r) => (
+          {events.rows.map((r) => (
             <tr key={r.seq}>
               <td>{stamp(r.at)}</td>
               <td>{r.actor}</td>
