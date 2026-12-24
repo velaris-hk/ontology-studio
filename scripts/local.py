@@ -263,6 +263,9 @@ def main(action):
     postgres()
     if action == "db":
         return
+    if action == "access-test":
+        cmd([NODE, "--test", "tests/access.test.ts"], {"DATABASE_URL": dsn("studio_test")})
+        return
     if action == "org-test":
         cmd([NODE, "--test", "tests/organization.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
@@ -287,7 +290,7 @@ def main(action):
             {"DATABASE_URL": dsn("studio_test")},
         )
         return
-    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui"):
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui"):
         testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
         portfree(testport)
         cmd([NODE, "scripts/build.mjs"])
@@ -313,6 +316,7 @@ def main(action):
                         "feeds-ui": "tests/feed-center.mjs",
                         "ops-ui": "tests/ops-center.mjs",
                         "org-ui": "tests/organization.mjs",
+                        "access-ui": "tests/iam.mjs",
                         "dispatch-ui": "tests/dispatch.mjs",
                         "modeling-test": "tests/modeling.mjs",
                         "canvas-test": "tests/canvas.mjs",
@@ -350,6 +354,12 @@ def main(action):
     if action == "provision":
         return
     stop("studio")
+    # Pass only these optional settings to Studio, never to the host or provisioner.
+    if os.environ.get("STUDIO_ACCESS_AI") == "1":
+        for key in ("STUDIO_ACCESS_AI", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL",
+                    "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"):
+            if os.environ.get(key):
+                extra[key] = os.environ[key]
     cmd([NODE, "scripts/build.mjs"])
     run("studio", WEB, ["src/server.ts"], BASE, extra, "/api/health")
 
@@ -371,6 +381,8 @@ if __name__ == "__main__":
         "canvas-test",
         "feeds-test",
         "ops-test",
+        "access-test",
+        "access-ui",
         "org-test",
         "org-ui",
         "dispatch-test",

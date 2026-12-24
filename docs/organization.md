@@ -10,7 +10,7 @@ A return can enter through a native workflow or an Agent. In this example both n
 
 1. Sign in locally as **建模管理员** and open **组织与权限**. In standalone mode, select **载入示例组织** to try the editor. With the Haohu connector, select **从智脉同步**. Check the upstream reporting tree, members and position bindings. Stop if the organization is unexpected.
 2. In **组织与岗位**, add a department, select a position under **全部岗位**, and give it a department and a display name. Choose its duties. Receiving an escalation and transferring a ticket each require handling rights. Local grouping leaves the upstream reporting tree intact.
-3. In **用户权限**, select a member to inspect status, host grants and permissions. Uncheck a role to restrict the member locally. Human approvals in the current adapter use the local board account. Other directory members can be organized and restricted, but this adapter does not authenticate them as separate people.
+3. In **用户权限**, select a member to inspect status, host grants and permissions. Uncheck a role to restrict the member locally. Use [Identity and data access](access.md) to map authenticated members to profiles and restrict orders. The bundled local fixture simulates several positions with one trusted account.
 4. In **场景职责**, select O04 and **两个入口**. Choose the three roles in the first row below. Switch to **Agent** and change the handler and escalation role. Repeat for O09 and R12. Check **职责预览**, enter a publication note and select **发布方案**. An entry override takes precedence. **恢复默认** removes the selected override when you publish.
 5. In [Notifications and tickets](dispatch.md), enable a policy for the source, choose channels and set the first escalation deadline. Assigning an escalation role does not create a timer. For a local test, use a demo channel. An external channel test sends a real message.
 
@@ -39,7 +39,7 @@ A failed sync retains the last snapshot and logs the error. Live checks can stil
 
 Use `pnpm test:org` and `pnpm test:org:ui` for standalone validation. The UI test exercises four views across five widths. Use `pnpm test:dispatch` to check ticket behavior. Run database tests sequentially.
 
-The commands below are for an **idle, isolated Haohu fixture** with the separately provisioned host, workflow catalog, test credentials, synthetic evidence, R6 feed plans and demo sinks. They change local versions and cases, simulate failures, and restore demo feeds. The public checkout excludes host data. The local identity switcher is a development tool. Production needs authenticated subjects, a tenant-specific connector and real role grants.
+The commands below are for an **idle, isolated Haohu fixture** with the separately provisioned host, workflow catalog, test credentials, synthetic evidence, R6 feed plans and demo sinks. They change local versions and cases, simulate failures, and restore demo feeds. The public checkout excludes host data. See [sign-in boundaries](access.md) before connecting a user session. Production needs a tenant-specific workflow connector and real role grants.
 
 | Command | Check |
 | --- | --- |

@@ -45,6 +45,14 @@ flowchart TD
 4. When the feed changes, `incident` collects dependencies from the submitted plan. `openTickets` reads the routing policy and stores its version on each ticket. `finishAlert` uses the recovery and impact records. `handle` also checks freshness, revision and ownership before closure.
 5. For an accepted case, replay compares scoped results against the pinned version and host receipt. Only the original workflow can approve an outstanding case. A message receipt, ticket claim or recovered feed alone cannot authorize a refund.
 
+## Trace an access decision
+
+1. [Session verification](../integrations/zhimai/session.ts) reads the installed host and matches the account to a live directory member. [Workspace access](../src/access.ts) resolves membership, the selected profile and current policy on each request.
+2. [Profile capabilities](../examples/access.ts) set the ceiling. [Server checks](../src/permissions.ts) filter data and authorize actions before the business handlers run. A member still needs the applicable duty and host grant.
+3. [Automatic configuration](../src/access-plan.ts) compiles local instructions, model output or a single-use Agent submission to a proposed diff. The [editor](../web/access-assistant.tsx) previews it. Publishing revalidates the whole policy and locks its base version. [Migration 014](../db/014-access.sql) records versions and access events separately from operational duties.
+
+See [Identity and data access](access.md) for sample commands, session boundaries and integration tests.
+
 ## Follow a role assignment
 
 The [Zhimai adapter](../integrations/zhimai/directory.ts) projects reporting lines, membership and governance into a read-only directory. [Organization management](../src/organization.ts) stores a separate versioned plan, checked against the current directory revision. [Shared policy](../examples/organization.ts) resolves entry-specific assignments before shared ones. [Access checks](../src/org-access.ts) apply current restrictions to the original role at action time.
@@ -53,7 +61,7 @@ Trace `org_directory → org_versions → runs.org_version` for evidence or `inc
 
 ## Runtime and review boundaries
 
-- The [local runner](../scripts/local.py) builds the React app, prepares local PostgreSQL and starts [the HTTP server](../src/server.ts) on loopback. [main.tsx](../web/main.tsx) owns navigation and the development identity picker. The server checks authorization independently.
+- The [local runner](../scripts/local.py) builds the React app, prepares local PostgreSQL and starts [the HTTP server](../src/server.ts) on loopback. [main.tsx](../web/main.tsx) owns navigation and selection of authorized profiles. The server checks authorization independently.
 - The current connector targets a local Haohu fixture and its four provisioned roles. The workbench stores operational tickets. Zhimai provides role authorization, Agent execution and the original business case. A deployment with a different organization needs a compatible adapter and identity provider.
 - [Database migrations](../src/db.ts) run in numerical order. [Operations](../db/011-operations.sql) and [dispatch](../db/012-dispatch.sql) have distinct records. Follow `proof_alerts → incident_tickets → ticket_events → notice_queue → notice_attempts`. Use `proof_impacts → proof_replays` for affected cases.
 - Timers run inside the server. PostgreSQL stores deadlines, leases and attempt history. Stop the server and due work waits until it starts again. External messages can be repeated after an uncertain network result. Deduplicate by delivery ID.

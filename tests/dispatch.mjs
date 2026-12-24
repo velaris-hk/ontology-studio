@@ -3,7 +3,8 @@ import { chromium } from 'playwright-core'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { assignment } from './org-fixture.mjs'
-const org = process.argv.includes('--org')
+const access = process.argv.includes('--access')
+const org = access || process.argv.includes('--org')
 const pilot = process.argv.includes('--pilot')
 const origin = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 const chrome = await chromium.launch({
@@ -15,7 +16,7 @@ const errors = []
 p.on('pageerror', (err) => errors.push(err.message))
 const button = (name) => p.getByRole('button', { name, exact: true })
 const label = (name) => p.getByLabel(name, { exact: true })
-const prefix = org ? 'org-pilot' : pilot ? 'pilot' : 'independent'
+const prefix = access ? 'iam-pilot' : org ? 'org-pilot' : pilot ? 'pilot' : 'independent'
 const ss = async (name) => {
   await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
   await p.waitForTimeout(240)
@@ -276,8 +277,17 @@ try {
   await mkdir('.local/screens', { recursive: true })
   const before = await state()
   assert.equal(!!before.integration, pilot)
+  if (access) assert.equal(before.access.mode, 'local_implicit')
   const cases = pilot
-    ? JSON.parse(await readFile(org ? '.local/org-recovery-all.json' : '.local/dispatch-recovery-all.json'))
+    ? JSON.parse(
+        await readFile(
+          access
+            ? '.local/iam-recovery-all.json'
+            : org
+              ? '.local/org-recovery-all.json'
+              : '.local/dispatch-recovery-all.json',
+        ),
+      )
     : null
   if (pilot) {
     assert.ok(before.integration.online && before.integration.name === '皓湖电商 · 本体隔离联调')

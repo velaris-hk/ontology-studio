@@ -72,7 +72,9 @@ function Queue({
     (t.entry === 'native' ? actor.post === t.handler : actor.role === 'owner') &&
     (t.entry !== 'agent' || (t.escalated ? member?.agentEscalate : member?.agentHandle))
   const transfer =
-    t && (t.entry === 'local' || (t.entry === 'native' ? member?.transfer : member?.agentTransfer))
+    d.access.current.actions.includes('transfer') &&
+    t &&
+    (t.entry === 'local' || (t.entry === 'native' ? member?.transfer : member?.agentTransfer))
   const act = async (action: string) => {
     if (stale || !draft) return
     if (
@@ -268,7 +270,12 @@ function Queue({
                     <div className="ds-row">
                       <button
                         className="primary"
-                        disabled={busy || note.trim().length < 3 || (t.status === 'working' && !ready)}
+                        disabled={
+                          !d.access.current.actions.includes(t.status === 'open' ? 'claim' : 'close') ||
+                          busy ||
+                          note.trim().length < 3 ||
+                          (t.status === 'working' && !ready)
+                        }
                         onClick={() => void act(t.status === 'open' ? 'claim' : 'close')}
                       >
                         {t.entry === 'agent' ? 'Agent ' : ''}

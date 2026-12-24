@@ -1,6 +1,20 @@
+import { hostRequest } from '../integrations/zhimai/session.ts'
+import {
+  accessCommand,
+  activity,
+  authenticate,
+  bootstrapSpace,
+  principal,
+  signout,
+  spacesFor,
+  switchProfile,
+  type Access,
+} from './access.ts'
+import { receivePlan } from './access-plan.ts'
+import { checkRequest, checkRows, selectState, visibleTickets } from './permissions.ts'
+import { restricted } from '../examples/access.ts'
 import { organization, scheduleDirectory } from './organization.ts'
 import { authority, locallyAllowed, requireDuty } from './org-access.ts'
-import { roleCode } from '../integrations/zhimai/directory.ts'
 import { dispatch, scheduleDispatch } from './dispatch.ts'
 import { consumeTicket } from './ticket-gateway.ts'
 import { fileType, renderPDF } from './recognition.ts'
@@ -15,7 +29,7 @@ import { routingCatalog } from './routing.ts'
 import { consume } from './rule-gateway.ts'
 import { editRules, ruleState } from './rulebook.ts'
 import { createJob, changeJob, modelingState, recoverJobs } from './modeling.ts'
-import { createServer, type IncomingMessage } from 'node:http'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
@@ -47,8 +61,6 @@ await db`update runs set state='error',error='服务重启，回执待人工核�
 
 if (c) await recoverHolds(db, c)
 const token = randomUUID()
-const roles = { owner: '建模管理员', reviewer: '资料审核员', viewer: '业务访客' }
-const sessions = new Map<string, Actor>()
 async function body(req: IncomingMessage, limit = 256000) {
   ensure(req.headers['content-type']?.split(';')[0] === 'application/json', '需要 JSON 请求', 415)
   const chunks: Buffer[] = []
@@ -85,7 +97,9 @@ const assets: Record<string, [string, string]> = {
   '/main.css': ['main.css', 'text/css'],
   '/icon.svg': ['icon.svg', 'image/svg+xml'],
 }
-const app = createServer(async (req, res) => {
+async function handleRequest(req: IncomingMessage, res: ServerResponse) {
+  let active: Access | undefined
+  let currentSpace = ''
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'no-referrer')
@@ -112,7 +126,12 @@ const app = createServer(async (req, res) => {
       return
     }
     if (read && path === '/api/health') {
-      send({ ok: true, local: true, plugin: !!c })
+      send({ ok: true, local: true, plugin: !!c, login: c?.origin })
+      return
+    }
+    if (path === '/v1/access/plans') {
+      ensure(req.method === 'POST', '仅允许提交提案', 403)
+      send(receivePlan(req.headers.authorization, await body(req, 24000)), 202)
       return
     }
     if (path === '/v1/tickets/act') {
@@ -133,18 +152,41 @@ const app = createServer(async (req, res) => {
       '需要同源请求',
       403,
     )
-    const cookie = req.headers.cookie?.match(/(?:^|;\s*)studio=([a-f0-9-]+)/)?.[1]
-    let session = cookie ?? ''
-    if (!internal && !client && !sessions.has(session)) {
-      ensure(read && path === '/api/state', '会话已过期，请刷新', 401)
-      session = randomUUID()
-      if (sessions.size >= 250) sessions.delete(sessions.keys().next().value!)
-      sessions.set(session, { id: roles.owner, role: 'owner' })
-      res.setHeader('Set-Cookie', 'studio=' + session + '; HttpOnly; SameSite=Strict; Path=/')
-    }
-    let a = internal ? service : sessions.get(session)!
     const s = sid.parse(url.searchParams.get('space') ?? 'haohu')
-    if (read && path === '/api/state' && !internal) {
+    currentSpace = s
+    if (!internal && !client) {
+      if (!read && path === '/api/access/signout') {
+        signout(req, res)
+        send({ signedOut: true })
+        return
+      }
+      if (!read && path === '/api/access/signin') {
+        const spaces = await spacesFor(db, await principal(c, req.headers.cookie))
+        ensure(spaces.length, '当前账号未分配组织空间', 403)
+        signout(req, res)
+        await authenticate(
+          db,
+          c,
+          spaces.find((item) => item.id === s)?.id ?? spaces[0].id,
+          req,
+          res,
+          true,
+          true,
+        )
+        send({ spaces })
+        return
+      }
+      active = await authenticate(db, c, s, req, res, read && path === '/api/state')
+      if (read && path === '/api/access/session') {
+        const { subject, version, current } = active.view
+        send({ subject, version, profile: current.key })
+        return
+      }
+      if (read) checkRequest(active.view.current, path)
+    }
+    let a = active?.actor ?? service
+    if (read && path === '/api/state' && active) {
+      const user = active
       const access = await authority(db, s)
       const live = s === 'haohu' && c && a.role !== 'viewer' ? await roster(c).catch(() => []) : []
       const mayReview =
@@ -155,9 +197,13 @@ const app = createServer(async (req, res) => {
           (!access || access.company === c.companyId) &&
           locallyAllowed(access, a.post, 'review', 'native')
         )
-      const workspaces = await db`select id,title from spaces order by created_at`
+      const workspaces = user.spaces
       const data = await db.begin('isolation level repeatable read read only', async (tx) => {
-        const baseState = await readState(tx, s, a.post ? { ...a, role: 'viewer' } : a)
+        const baseState = await readState(
+          tx,
+          s,
+          a.post || restricted(user.view.current) ? { ...a, role: 'viewer' } : a,
+        )
         const scenarios = await tx`select * from scenarios where space=${s} order by code`
         const pinned = z.uuid().safeParse(url.searchParams.get('case'))
         const runs =
@@ -180,7 +226,7 @@ const app = createServer(async (req, res) => {
           a.role === 'viewer'
             ? [{ active: 0, total: 0 }]
             : await tx`select count(*) filter (where valid_until > now())::int as active, count(*)::int as total from bindings where space=${s}`
-        return { ...baseState, scenarios, runs, bStats }
+        return { ...selectState(user.view.current, baseState, scenarios, runs), bStats }
       })
       const integration =
         s === 'haohu' && c && a.role !== 'viewer'
@@ -200,16 +246,29 @@ const app = createServer(async (req, res) => {
               })),
             }
           : null
-      const apps = a.role === 'owner' ? await listApps(s) : []
+      const platform = user.view.current.menus.includes('platform')
+      const apps = a.role === 'owner' && platform ? await listApps(s) : []
       const { bStats, ...rest } = data
       send({
         ...rest,
         workspaces,
         actor: a,
-        integration,
+        access: user.view,
+        integration:
+          integration && user.view.current.key !== 'owner'
+            ? {
+                name: integration.name,
+                prefix: integration.prefix,
+                version: integration.version,
+                origin: integration.origin,
+                online: integration.online,
+                steps: integration.steps,
+                roster: integration.roster.map(({ id, ...p }) => p),
+              }
+            : integration,
         platform: {
-          bindingsActive: bStats.active,
-          bindingsTotal: bStats.total,
+          bindingsActive: platform ? bStats.active : 0,
+          bindingsTotal: platform ? bStats.total : 0,
           apps,
         },
       })
@@ -221,6 +280,7 @@ const app = createServer(async (req, res) => {
         await allow(c, 'native', a.post)
         await requireDuty(db, s, a.post, 'review', 'native', c.companyId)
       }
+      await checkRows(db, s, active!.view.current, path, { id: url.searchParams.get('id') })
       const preview = path.endsWith('/preview')
       const file = await downloadFile(db, s, c, a, url.searchParams.get('id'), preview)
       if (preview) {
@@ -276,6 +336,10 @@ const app = createServer(async (req, res) => {
             : 256000
     const x = await body(req, maxBytes)
     if (client) a = await application(req.headers.authorization!, s, x)
+    if (active) {
+      checkRequest(active.view.current, path, x)
+      await checkRows(db, s, active.view.current, path, x)
+    }
     const queries: Record<string, typeof resolve | typeof check | typeof openEvidence> = {
       '/v1/resolve': resolve,
       '/v1/bindings/check': check,
@@ -291,36 +355,46 @@ const app = createServer(async (req, res) => {
       return
     }
     ensure(!internal && !client, '服务无管理权限', 403)
+    ensure(active, '请重新登录', 401)
+    const user = active
     if (path === '/api/identity') {
-      const position = roleCode.optional().parse(x.post)
-      const role = z.enum(['owner', 'reviewer', 'viewer']).parse(x.role)
-      if (position) {
-        ensure(c && s === 'haohu' && role === 'reviewer', '审核岗位用于补证与工单办理', 403)
-        await allow(c, 'native', position)
+      const post = user.view.choices.find((p) => p.key === (x.profile ?? x.post ?? x.role))?.post
+      if (post) {
+        ensure(c && s === 'haohu', '该岗位需要智脉连接', 403)
+        await allow(c, 'native', post)
         const access = await authority(db, s)
         ensure(
           (!access || access.company === c.companyId) &&
-            (locallyAllowed(access, position, 'review', 'native') ||
-              locallyAllowed(access, position, 'handle', 'native')),
-          '未获本工作区岗位权限',
+            (locallyAllowed(access, post, 'review', 'native') ||
+              locallyAllowed(access, post, 'handle', 'native')),
+          '岗位未授权',
           403,
         )
-        const name =
-          ({ care: '售后', finance: '财务', logistics: '物流', ops: '运营' } as Record<string, string>)[
-            position
-          ] ?? position
-        sessions.set(session, { id: name + '复核员', role, post: position })
-      } else sessions.set(session, { id: roles[role], role })
-      send({ role })
+      }
+      send(await switchProfile(db, s, user, x))
       return
     }
     ensure(a.role !== 'viewer', '当前为只读身份', 403)
+    if (path.startsWith('/api/access/')) {
+      send(await accessCommand(db, s, user, path.slice('/api/access/'.length), x))
+      return
+    }
     if (path.startsWith('/api/org/')) {
       send(await organization(db, s, a, s === 'haohu' ? c : null, path.slice('/api/org/'.length), x))
       return
     }
     if (path.startsWith('/api/dispatch/')) {
-      send(await dispatch(db, s, a, c, path.slice('/api/dispatch/'.length), x))
+      const result = await dispatch(db, s, a, c, path.slice('/api/dispatch/'.length), x)
+      if ('tickets' in result && restricted(user.view.current)) {
+        const ids = await visibleTickets(db, s, user.view.current)
+        send({
+          tickets: result.tickets.filter((t) => ids.has(t.id)),
+          channels: [],
+          policies: [],
+          feeds: [],
+          log: [],
+        })
+      } else send(result)
       return
     }
     if (path === '/api/vouchers/resolve') {
@@ -408,6 +482,7 @@ const app = createServer(async (req, res) => {
         if (path === '/api/workspaces') {
           const { id, title } = z.strictObject({ id: sid, title: text }).parse(x)
           await tx`insert into spaces(id,title) values(${id},${title})`
+          await bootstrapSpace(tx, id, user)
           await audit(tx, id, a.id, '创建工作区', title)
           return { id }
         }
@@ -454,8 +529,19 @@ const app = createServer(async (req, res) => {
       }),
     )
   } catch (err) {
-    if (err instanceof Problem) send({ error: err.message }, err.status)
-    else if (err instanceof z.ZodError)
+    if (err instanceof Problem) {
+      if (!active && currentSpace && [401, 403, 503].includes(err.status))
+        res.setHeader('X-Studio-Session', 'locked')
+      if (active && err.status === 403)
+        await activity(
+          db,
+          currentSpace,
+          active.identity,
+          active.view.current.key,
+          '拒绝 · ' + (req.url ?? '').split('?')[0].slice(0, 80),
+        ).catch(() => {})
+      send({ error: err.message }, err.status)
+    } else if (err instanceof z.ZodError)
       send({ error: '请检查输入字段 ' + err.issues.map((i) => i.path.join('.')).join('、') }, 400)
     else if ((err as { code?: string }).code === '23505') send({ error: '该标识或关系已存在' }, 409)
     else {
@@ -463,7 +549,8 @@ const app = createServer(async (req, res) => {
       send({ error: '服务异常，请检查本机日志' }, 500)
     }
   }
-})
+}
+const app = createServer((req, res) => hostRequest.run({}, () => handleRequest(req, res)))
 app.listen(port, '127.0.0.1', () => console.log('Ontology Studio', base))
 process.once('SIGTERM', () => {
   clearInterval(timer)

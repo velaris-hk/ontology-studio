@@ -146,6 +146,7 @@ export type AppSummary = {
   enabled: boolean
 }
 export type Data = {
+  access: import('../examples/access.ts').AccessView
   actor: Actor
   space: { title: string; id: string; draft: Model; edit_seq: number; model_rev: number }
   workspaces: { id: string; title: string }[]
@@ -255,18 +256,34 @@ export const roles: Record<string, string> = {
   ops: '运营',
 }
 export type Write = (path: string, body: object, done?: (v: Record<string, string>) => void) => Promise<boolean>
+// Background refreshes should not keep an unattended workspace unlocked.
+let interacted = false
+if (typeof window !== 'undefined') {
+  for (const event of ['pointerdown', 'keydown', 'input', 'wheel'])
+    window.addEventListener(
+      event,
+      (e) => {
+        if (e.isTrusted) interacted = true
+      },
+      { capture: true, passive: true },
+    )
+}
 export async function api(path: string, s: string, body?: object) {
   const params = new URLSearchParams({ space: s })
   if (path === '/api/state' && location.hash === '#runs') {
     const current = new URLSearchParams(location.search).get('case')
     if (current) params.set('case', current)
   }
+  const passive = !interacted
+  interacted = false
   const response = await fetch(path + '?' + params.toString(), {
     method: body ? 'POST' : 'GET',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(passive ? { 'X-Studio-Passive': '1' } : {}) },
     body: JSON.stringify(body),
   })
   const result = await response.json()
+  if (response.status === 401 || response.headers.get('x-studio-session') === 'locked')
+    window.dispatchEvent(new Event('studio-lock'))
   if (!response.ok) throw Error(result.error ?? '服务异常')
   return result
 }

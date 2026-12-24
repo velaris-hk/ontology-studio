@@ -37,12 +37,15 @@ export function Start({ d, sc, choose, start }: StartProps) {
   return (
     <div className="inline">
       <SelectOrder d={d} sc={sc} choose={choose} />
-      {d.actor.role === 'owner' && sc && (
-        <button className="primary" onClick={start} disabled={!inProgress && !d.integration?.online}>
-          <Play size={15} />
-          {inProgress ? (inProgress.state === 'waiting' ? '继续核验' : '查看进度') : '发起联调'}
-        </button>
-      )}
+      {d.actor.role === 'owner' &&
+        d.access.current.menus.includes('runs') &&
+        d.access.current.entries.some((e) => d.access.current.actions.includes(e as 'native' | 'agent')) &&
+        sc && (
+          <button className="primary" onClick={start} disabled={!inProgress && !d.integration?.online}>
+            <Play size={15} />
+            {inProgress ? (inProgress.state === 'waiting' ? '继续核验' : '查看进度') : '发起联调'}
+          </button>
+        )}
     </div>
   )
 }

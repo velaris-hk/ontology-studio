@@ -227,16 +227,20 @@ async function replayOne(
 }
 
 export async function replay(db: Pool, s: string, a: Actor, c: Connection, input: unknown) {
+  // An authorized operator may replay an incident across submitters. Each receipt
+  // still has to belong to its own original case author inside the transaction.
+  ensure(a.role === 'owner' && !a.post, '仅管理员可以重验组织内的签收记录', 403)
   const x = selection.parse(input)
   const previous = await priorResult(db, s, a.id, x)
   if (previous) return previous
   const ids =
-    await db`select r.id,r.case_id,r.state from proof_impacts i join runs r on r.space=i.space and r.id=i.run_id
+    await db`select r.id,r.case_id,r.state,r.actor from proof_impacts i join runs r on r.space=i.space and r.id=i.run_id
  join proof_alerts e on e.space=i.space and e.id=i.alert join proof_feeds f on f.space=e.space and f.id=e.feed
  where i.space=${s} and i.alert=${x.alert} and i.state<>'verified' and r.id in ${db(x.ids)}
- and r.actor=${a.id} and r.company=${c.companyId} and r.version=${c.version} and r.source_mode='synthetic'
+ and r.company=${c.companyId} and r.version=${c.version} and r.source_mode='synthetic'
  and e.closed_at is null and e.recovered_at is not null and e.rev=${x.rev} and f.current_batch=${x.batch}`
   ensure(ids.length === x.ids.length, '影响范围、批次或处理状态已变化，请刷新')
+  const authors = new Map(ids.map((r) => [r.id, String(r.actor)]))
   const views = new Map<string, View>()
   for (let i = 0; i < ids.length; i += 4) {
     await Promise.allSettled(
@@ -263,7 +267,9 @@ export async function replay(db: Pool, s: string, a: Actor, c: Connection, input
     for (const id of x.ids) {
       try {
         results.push(
-          await tx.savepoint((inner) => replayOne(inner, s, a.id, id, event.id, c, team, views.get(id))),
+          await tx.savepoint((inner) =>
+            replayOne(inner, s, authors.get(id)!, id, event.id, c, team, views.get(id)),
+          ),
         )
       } catch (err) {
         results.push({

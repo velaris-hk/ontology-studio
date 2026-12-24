@@ -42,8 +42,10 @@ export function RunPrompt({
   busy: boolean
   submit: (entry: string, ticket?: string) => void
 }) {
-  const slot = 'ticket.' + sc.code
-  const [mode, select] = useState<'native' | 'agent'>('agent')
+  const slot = 'ticket.' + d.space.id + '.' + d.access.subject + '.' + sc.code
+  const allowed = (key: 'agent' | 'native') =>
+    d.access.current.entries.includes(key) && d.access.current.actions.includes(key)
+  const [mode, select] = useState<'native' | 'agent'>(allowed('agent') ? 'agent' : 'native')
   const [ticket, save] = useState<Ticket | undefined>(() => {
     const t = sessionStorage.getItem(slot)
     if (!t) return
@@ -86,7 +88,7 @@ export function RunPrompt({
           <button
             key={e}
             aria-pressed={mode === e}
-            disabled={busy}
+            disabled={busy || !allowed(e)}
             onClick={() => {
               select(e)
               fail('')
@@ -105,7 +107,7 @@ export function RunPrompt({
           </p>
           <div className="staff">
             {d.integration?.roster.map((m) => (
-              <span key={m.id} title={m.agent ? '岗位绑定已生效' : '岗位绑定不可用'}>
+              <span key={m.role} title={m.agent ? '岗位绑定已生效' : '岗位绑定不可用'}>
                 {m.agent ? <ShieldCheck size={15} /> : <Unplug size={15} />}
                 {m.title}
                 {!m.agent ? '（未绑定）' : ''}
@@ -173,7 +175,7 @@ export function RunPrompt({
         </button>
         <button
           className="primary"
-          disabled={busy || pending || !!current || (mode === 'native' && !ticket)}
+          disabled={!allowed(mode) || busy || pending || !!current || (mode === 'native' && !ticket)}
           onClick={() => submit(mode, mode === 'native' ? ticket?.token : undefined)}
         >
           {busy ? '正在核对…' : mode === 'agent' ? '启动 Agent' : '读取原生案卷'}
@@ -186,7 +188,7 @@ export function Approval({ r, d, busy, write }: { r: Run; d: Data; busy: boolean
   const [note, setNote] = useState('')
   const [stop, setStop] = useState(false)
   const gate = r.pending
-  if (!gate || r.state !== 'waiting') return null
+  if (!gate || !d.access.current.actions.includes('confirm') || r.state !== 'waiting') return null
   const row = r.steps.at(-1)!
   const subject = d.objects.find((o) => o.id === row.object_id)
   const fields = published(d).types.find((t) => t.key === subject?.kind)?.fields

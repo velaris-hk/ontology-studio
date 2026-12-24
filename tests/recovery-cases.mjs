@@ -7,25 +7,28 @@ import { existsSync } from 'node:fs'
 import { reviewFixture } from './reviewer.mjs'
 const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 import { assignment } from './org-fixture.mjs'
-const org = process.argv.includes('--org')
+const access = process.argv.includes('--access')
+const org = access || process.argv.includes('--org')
 const dispatch = process.argv.includes('--dispatch')
 const ops = org || dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers')
-const prefix = org
-  ? '.local/org-'
-  : dispatch
-    ? '.local/dispatch-'
-    : ops
-      ? '.local/ops-'
-      : feed
-        ? '.local/feeds-'
-        : policy
-          ? '.local/policy-'
-          : proof
-            ? '.local/voucher-'
-            : '.local/'
+const prefix = access
+  ? '.local/iam-'
+  : org
+    ? '.local/org-'
+    : dispatch
+      ? '.local/dispatch-'
+      : ops
+        ? '.local/ops-'
+        : feed
+          ? '.local/feeds-'
+          : policy
+            ? '.local/policy-'
+            : proof
+              ? '.local/voucher-'
+              : '.local/'
 const plans = JSON.parse(await readFile(ops ? '.local/feeds-plans.json' : prefix + 'plans.json'))
 const chain = process.argv.includes('--chain')
 const path = prefix + (chain ? 'chain-lab.json' : 'recovery-lab.json')
@@ -55,6 +58,7 @@ const api = async (path, data, status = 200) => {
 const button = (name) => p.getByRole('button', { name, exact: true })
 const label = (name) => p.getByLabel(name, { exact: true })
 const role = async (name) => {
+  if (access && name === 'owner') name = 'operator'
   if ((await label('切换演练身份').inputValue()) === name) return
   await label('切换演练身份').selectOption(name)
   await p.waitForFunction((v) => document.querySelector('[aria-label="切换演练身份"]').value === v, name)
@@ -65,7 +69,7 @@ const snap = async (name) => {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') +
+      (access ? 'iam-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') +
       name +
       '.png',
     fullPage: true,
@@ -151,6 +155,21 @@ try {
               : '合成三节点补证演练',
       ),
   )
+  if (access) {
+    assert.equal(info.access.mode, 'local_implicit')
+    await p.goto(url + '/#runs')
+    await role('operator')
+    const profile = await get()
+    assert.equal(profile.access.current.key, 'operator')
+    assert.deepEqual(profile.scenarios.map((s) => s.code).sort(), [
+      'D1010-L1',
+      'D1011-L1',
+      'D1012-L1',
+      'D1013-L1',
+    ])
+    await api('/api/runs', { entry: 'agent', scenario: 'D1008-L1', requestKey: randomUUID() }, 403)
+    await api('/api/native/prepare', { scenario: 'D1008-L1' }, 403)
+  }
   if (proof) {
     assert.ok(
       plans.policies.length === 3 &&

@@ -1,3 +1,4 @@
+import { hostRequest } from '../integrations/zhimai/session.ts'
 import type { DB } from './db.ts'
 import type { Plan } from '../examples/recovery.ts'
 import { eligible, routeFor, type Organization, type Directory, type Duty } from '../examples/organization.ts'
@@ -22,7 +23,10 @@ export function locallyAllowed(auth: Authority | undefined, role: string, duty: 
   if (!auth?.config) return true
   if (entry === 'local' && auth.directory.source !== 'demo') return true
   if (entry !== 'local' && auth.directory.source === 'demo') return false
-  return eligible(auth.directory, auth.config, role, duty, entry === 'agent' ? 'agent' : 'native')
+  const subject = hostRequest.getStore()?.subject
+  const person = auth.directory.members.find((t) => t.key === subject)
+  if (subject && !person && (entry !== 'agent' || duty === 'review')) return false
+  return eligible(auth.directory, auth.config, role, duty, entry === 'agent' ? 'agent' : 'native', person)
 }
 export async function requireDuty(
   tx: DB,

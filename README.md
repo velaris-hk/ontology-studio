@@ -6,9 +6,9 @@ Ontology Studio connects a business decision to the objects, evidence, rules and
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-![Return tracking uses different handling and escalation roles for the native workflow and the Agent](docs/v0.12/organization.png)
+![Previewing a proposed change to order access, workflow entry, voucher permissions and session timeout](docs/v0.13/access.png)
 
-*New in 0.12.0* · [Sync roles from Zhimai and assign responsibility by workflow step](docs/organization.md). This example uses a local training directory and synthetic cases. The UI is in Simplified Chinese.
+*New in 0.13.0* · [Identity and data access](docs/access.md) supports Zhimai session sign-in, organization workspaces and an automatic policy editor. Ask a local Agent to propose a batch of changes or enter Chinese instructions and review the impact before publishing. The screenshot uses synthetic data. The workbench UI is in Simplified Chinese.
 
 ## Try it locally
 
@@ -30,6 +30,8 @@ The standalone runner creates a local PostgreSQL cluster and binds the workbench
 
 ## Who can do what?
 
+Open [Identity and data access](http://127.0.0.1:39850/#access) and try **限制经办范围 → 生成权限草案**. Check which members can see which orders and what they can do. [Connect an Agent](docs/access.md#connect-an-agent) to submit a proposal without sharing an administrator session. Local instructions work offline. Optional model translation requires an explicitly configured provider.
+
 Open [Organization and permissions](http://127.0.0.1:39850/#organization) as **建模管理员**. Choose **载入示例组织** to try the standalone example, or **从智脉同步** on a connected host. In **场景职责**, select O04, choose the entry, assign a reviewer, a handler and a first escalation role, then add a reason and publish. The [walkthrough](docs/organization.md) explains how to check the result and revoke access.
 
 ## What you can build
@@ -40,6 +42,7 @@ Open [Organization and permissions](http://127.0.0.1:39850/#organization) as **�
 | [Assisted modeling](integrations/modeling/) | Extract proposed schema changes from documents and spreadsheets, then edit and review them before publication. |
 | [Rules](src/rulebook.ts) | Simulate a rule, require a separate reviewer, and bind its inputs and actions to a workflow step or Agent. |
 | [Verification feeds](docs/验真数据源.md) | Map HTTP API, PostgreSQL or Feishu Base fields to a verification template. Set predicates, refresh intervals and failure handling. |
+| [Identity and data access](docs/access.md) | Map users to profiles and scope menus, actions, order lines, workflow entries and voucher access by workspace. |
 | [Organization and permissions](docs/organization.md) | Group positions, limit a user's existing roles and configure who reviews evidence, handles tickets and receives escalations. |
 | [Sync operations](docs/operations.md) | Monitor a shared timeline, acknowledge incidents, recover a feed, and verify affected cases in batches. |
 
@@ -70,6 +73,8 @@ pnpm test:dispatch
 pnpm test:dispatch:ui
 pnpm test:org
 pnpm test:org:ui
+pnpm test:iam
+pnpm test:iam:ui
 ```
 
 Run tests sequentially. Database tests use a dedicated `studio_test` database. Browser tests require Chrome and accept `CHROME_BIN`. Local role switching is for development. Do not expose the demo server to an untrusted network.

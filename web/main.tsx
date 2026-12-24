@@ -1,3 +1,6 @@
+import { AccessCenter } from './access.tsx'
+import { KeyRound, LogOut } from 'lucide-react'
+import type { Menu as AccessMenu } from '../examples/access.ts'
 import { OrganizationCenter } from './organization.tsx'
 import { DispatchCenter } from './dispatch.tsx'
 import { useEffect, useRef, useState } from 'react'
@@ -34,7 +37,7 @@ import {
   ChevronRight,
   X,
 } from 'lucide-react'
-import { api, roles, type Data, type Obj, type Write } from './data.ts'
+import { api, type Data, type Obj, type Write } from './data.ts'
 import { Empty } from './ui.tsx'
 import { Forms, Editor } from './forms.tsx'
 import { Review, History as Events } from './review.tsx'
@@ -54,6 +57,7 @@ import { Unsaved, confirmDiscard } from './edit-guard.ts'
 import { CanvasEditor } from './canvas-editor.tsx'
 import './canvas-editor.css'
 const firstPage = [
+  '#access',
   '#organization',
   '#dispatch',
   '#ops',
@@ -77,6 +81,7 @@ const pages = [
   { key: 'sources', label: '数据接入', icon: Database },
   { key: 'feeds', label: '验真数据源', icon: FeedIcon },
   { key: 'ops', label: '同步运维', icon: Activity },
+  { key: 'access', label: '身份与数据权限', icon: KeyRound },
   { key: 'organization', label: '组织与权限', icon: Building2 },
   { key: 'dispatch', label: '通知与工单', icon: BellRing },
   { key: 'audit', label: '变更记录', icon: History },
@@ -85,9 +90,10 @@ const pages = [
   { key: 'runs', label: '智脉联调', icon: Workflow },
 ]
 function App() {
+  const [loginUrl, showLogin] = useState('')
   const [linkedAlert, linkAlert] = useState('')
   const [d, set] = useState<Data>(),
-    [page, setPage] = useState(firstPage),
+    [requested, setPage] = useState(firstPage),
     [cur, select] = useState(''),
     [code, order] = useState('')
   const [modal, open] = useState(''),
@@ -106,13 +112,40 @@ function App() {
     seq = useRef(0),
     runKey = useRef('')
   const space = d?.space.id ?? 'haohu'
+  const permitted = (key: string) => !!d?.access.current.menus.includes(key as AccessMenu)
+  const page = d && !permitted(requested) ? d.access.current.menus[0] : requested
+  const lockSession = () => {
+    seq.current++
+    set(undefined)
+    open('')
+    problem('请重新登录工作台')
+  }
+  useEffect(() => {
+    void fetch('/api/health')
+      .then((r) => r.json())
+      .then((v) => {
+        if (/^http:\/\/127\.0\.0\.1:\d+$/.test(v.login)) showLogin(v.login)
+      })
+      .catch(() => {})
+    window.addEventListener('studio-lock', lockSession)
+    return () => window.removeEventListener('studio-lock', lockSession)
+  }, [])
+  const signin = async () => {
+    try {
+      const { spaces } = await api('/api/access/signin', 'haohu', {})
+      await reload(spaces[0].id)
+    } catch (e) {
+      problem((e as Error).message)
+    }
+  }
   useEffect(() => {
     const onHash = () => {
       const target = location.hash.slice(1)
-      if (!['organization', 'dispatch', 'ops', 'feeds'].includes(target) || target === page) return
+      if (!['access', 'organization', 'dispatch', 'ops', 'feeds'].includes(target) || target === page) return
       if (
         !d ||
-        (target === 'organization' ? d.actor.role !== 'owner' : space !== 'haohu') ||
+        !permitted(target) ||
+        (['organization', 'access'].includes(target) ? d.actor.role !== 'owner' : space !== 'haohu') ||
         (d.actor.post && target !== 'dispatch') ||
         d.actor.role === 'viewer' ||
         pending.current ||
@@ -156,12 +189,20 @@ function App() {
         problem(missing ? '未在当前工作区找到指定案件，请核对案号。' : '')
       }
     } catch (e) {
-      problem(e instanceof Error ? e.message : '无法加载数据')
+      if (seq.current === id) {
+        set(undefined)
+        open('')
+        problem(e instanceof Error ? e.message : '无法加载数据')
+      }
     }
   }
   useEffect(() => {
     if (firstPage === 'bindings') sessionStorage.removeItem('ruleRev:haohu')
-    void reload(firstPage !== 'graph' ? 'haohu' : sessionStorage.getItem('workspace') || 'haohu')
+    void reload(
+      firstPage !== 'graph' && firstPage !== 'access'
+        ? 'haohu'
+        : sessionStorage.getItem('workspace') || 'haohu',
+    )
   }, [])
   useEffect(() => {
     const listener = () => {
@@ -176,6 +217,34 @@ function App() {
     document.addEventListener('visibilitychange', listener)
     return () => document.removeEventListener('visibilitychange', listener)
   }, [space])
+  // Recheck open tabs even when there is no active case or operations badge.
+  useEffect(() => {
+    if (!d) return
+    let disposed = false
+    const check = async () => {
+      if (document.hidden || pending.current) return
+      try {
+        const status = await api('/api/access/session', space)
+        if (disposed || pending.current) return
+        if (
+          status.subject !== d.access.subject ||
+          status.profile !== d.access.current.key ||
+          status.version !== d.access.version
+        ) {
+          set(undefined)
+          open('')
+          await reload(space)
+        }
+      } catch {
+        if (!disposed) lockSession()
+      }
+    }
+    const timer = setInterval(check, 30000)
+    return () => {
+      disposed = true
+      clearInterval(timer)
+    }
+  }, [space, d?.access.subject, d?.access.current.key, d?.access.version])
   const activeFlow = d?.runs.some((r) => r.state === 'running')
   useEffect(() => {
     if (!busy && !activeFlow) return
@@ -217,11 +286,21 @@ function App() {
       <div className="loading">
         <img width="38" src="/icon.svg" />
         {error || '正在打开本体工作台…'}
-        {error && <button onClick={() => reload()}>重试</button>}
+        {error && loginUrl && (
+          <a href={loginUrl} target="_blank" rel="noreferrer">
+            在智脉登录
+          </a>
+        )}
+        {error && (
+          <button className="primary" onClick={() => void signin()}>
+            <KeyRound size={16} />
+            重新登录工作台
+          </button>
+        )}
       </div>
     )
   const { integration, actor, scenarios } = d,
-    owner = actor.role === 'owner',
+    owner = d.access.current.key === 'owner',
     visitor = actor.role === 'viewer'
   const sc = scenarios.find((s) => s.code === code) ?? scenarios[0]
   const example = !!sc && mode === 'graph' && !query
@@ -237,7 +316,7 @@ function App() {
   const go = (to: string, source = '') => {
     setClause(source)
     if (location.hash && to !== location.hash.slice(1)) history.replaceState(null, '', location.pathname)
-    if (['ops', 'dispatch', 'organization'].includes(to))
+    if (['ops', 'dispatch', 'organization', 'access'].includes(to))
       history.replaceState(null, '', location.pathname + '#' + to)
     setPage(to)
     expand(false)
@@ -378,49 +457,63 @@ function App() {
           <RefreshCw size={16} />
         </button>
         <div className="identity" title="本地演练身份">
-          <span className="avatar">{actor.id[0]}</span>
-          <strong>{actor.id}</strong>
+          <span className="avatar">{d.access.current.label[0]}</span>
+          <strong>{d.access.current.label}</strong>
           <ChevronDown size={14} />
           <select
             aria-label="切换演练身份"
-            value={actor.post ?? actor.role}
+            value={d.access.current.key}
             onChange={(e) => {
               if (!leave()) return
-              const value = e.target.value
-              const post = d.integration?.roster.some((p) => p.role === value) ? value : undefined
-              const role = post ? 'reviewer' : value
-              void write('/api/identity', { role, post }, () =>
-                go(
-                  post
-                    ? page === 'dispatch'
-                      ? 'dispatch'
-                      : 'runs'
-                    : ['dispatch', 'ops', 'feeds', 'modeling', 'rules', 'bindings', 'runs', 'canvas'].includes(
-                          page,
-                        ) && role !== 'viewer'
+              const next = d.access.choices.find((p) => p.key === e.target.value)!
+              void write('/api/identity', { role: next.role, post: next.post, profile: next.key }, () => {
+                if (next.post) go(page === 'dispatch' ? 'dispatch' : 'runs')
+                else
+                  go(
+                    ['dispatch', 'ops', 'feeds', 'modeling', 'rules', 'bindings', 'runs', 'canvas'].includes(
+                      page,
+                    ) && next.role !== 'viewer'
                       ? page
                       : 'graph',
-                ),
-              )
+                  )
+              })
             }}
           >
-            {d.integration &&
-              d.integration.roster.map((t) => (
-                <option key={t.role} value={t.role} disabled={!t.board || (!t.review && !t.handle)}>
-                  {roles[t.role] ?? t.title}复核员{t.alias && t.alias !== t.title ? ' · ' + t.alias : ''}
-                </option>
-              ))}
-            {['owner', 'reviewer', 'viewer'].map((k) => (
-              <option key={k} value={k}>
-                {roles[k]}
-              </option>
-            ))}
+            {d.access.choices
+              .filter((t) => !t.post || d.integration)
+              .map((t) => {
+                const post = d.integration?.roster.find((r) => r.role === t.post)
+                return (
+                  <option
+                    key={t.key}
+                    value={t.key}
+                    disabled={!!t.post && (!post?.board || (!post.review && !post.handle))}
+                  >
+                    {t.label}
+                    {post?.alias && post.alias !== post.title ? ' · ' + post.alias : ''}
+                  </option>
+                )
+              })}
           </select>
         </div>
+        <button
+          className="icon"
+          title="退出工作台"
+          aria-label="退出工作台"
+          onClick={async () => {
+            if (!leave() || busy) return
+            await api('/api/access/signout', space, {})
+            sessionStorage.clear()
+            lockSession()
+          }}
+        >
+          <LogOut size={16} />
+        </button>
       </header>
       {drawer && <button className="scrim" aria-label="关闭导航" onClick={() => expand(false)} />}
       <nav>
         {pages.map(({ key, label, icon: Icon }, i) => {
+          if (!permitted(key)) return null
           if (key === 'organization' && !owner) return null
           if (actor.post && key !== 'runs' && key !== 'dispatch') return null
           if (visitor && !['graph', 'model', 'platform'].includes(key)) return null
@@ -468,50 +561,54 @@ function App() {
         </div>
       </nav>
       <main key={page === 'bindings' ? 'rules' : page} className={page === 'graph' ? 'explore' : ''}>
-        {page !== 'organization' && page !== 'dispatch' && page !== 'feeds' && page !== 'ops' && (
-          <div className="heading">
-            <div>
-              <h1>{page === 'graph' && sc ? '退款与经营贡献' : screen.label}</h1>
-              <div className="sub">
-                {page === 'graph' && sc ? (
-                  <>
-                    <span>对象图谱</span>
-                    <ChevronRight size={13} />
-                    <span>{items.length} 个对象</span>
-                  </>
-                ) : (
-                  <span>{d.space.title}</span>
-                )}
-                <i />
-                模型 v{d.space.model_rev}
-                {sc ? (
-                  <>
-                    <i />
-                    合成数据
-                  </>
-                ) : (
-                  <>
-                    <i />
-                    独立基座模式
-                  </>
-                )}
+        {page !== 'access' &&
+          page !== 'organization' &&
+          page !== 'dispatch' &&
+          page !== 'feeds' &&
+          page !== 'ops' && (
+            <div className="heading">
+              <div>
+                <h1>{page === 'graph' && sc ? '退款与经营贡献' : screen.label}</h1>
+                <div className="sub">
+                  {page === 'graph' && sc ? (
+                    <>
+                      <span>对象图谱</span>
+                      <ChevronRight size={13} />
+                      <span>{items.length} 个对象</span>
+                    </>
+                  ) : (
+                    <span>{d.space.title}</span>
+                  )}
+                  <i />
+                  模型 v{d.space.model_rev}
+                  {sc ? (
+                    <>
+                      <i />
+                      合成数据
+                    </>
+                  ) : (
+                    <>
+                      <i />
+                      独立基座模式
+                    </>
+                  )}
+                </div>
               </div>
+              {page === 'model' && owner && (
+                <button onClick={() => go('canvas')}>
+                  <Waypoints size={15} />
+                  打开图谱编辑
+                </button>
+              )}
+              {page === 'graph' && sc && <Start d={d} sc={sc} choose={choose} start={start} />}
+              {page === 'graph' && !sc && owner && (
+                <button className="primary" onClick={() => ask('object')}>
+                  <Plus size={16} />
+                  新建对象
+                </button>
+              )}
             </div>
-            {page === 'model' && owner && (
-              <button onClick={() => go('canvas')}>
-                <Waypoints size={15} />
-                打开图谱编辑
-              </button>
-            )}
-            {page === 'graph' && sc && <Start d={d} sc={sc} choose={choose} start={start} />}
-            {page === 'graph' && !sc && owner && (
-              <button className="primary" onClick={() => ask('object')}>
-                <Plus size={16} />
-                新建对象
-              </button>
-            )}
-          </div>
-        )}
+          )}
         {page === 'graph' && (
           <>
             {example && !visitor && (
@@ -625,6 +722,11 @@ function App() {
               />
             )}
           </>
+        )}
+        {page === 'access' && owner && (
+          <Unsaved value={unsaved}>
+            <AccessCenter key={space} d={d} changed={() => void reload()} switchSpace={reset} />
+          </Unsaved>
         )}
         {page === 'organization' && owner && (
           <Unsaved value={unsaved}>

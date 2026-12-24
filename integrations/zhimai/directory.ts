@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { memberKey } from './session.ts'
 import { z } from 'zod'
 import type { Directory, Member, Position } from '../../examples/organization.ts'
 import { ensure } from '../../src/shared.ts'
@@ -35,11 +35,7 @@ export function projectDirectory(c: Connection, org: unknown, users: unknown, gr
   const auth = rights.parse(grants),
     records = people.parse(users).members
   const same = (v: { companyId: string }) => ensure(v.companyId === c.companyId, '同步结果的组织不匹配', 403)
-  const ref = (id: string) =>
-    createHash('sha256')
-      .update(c.companyId + '\0' + id)
-      .digest('hex')
-      .slice(0, 24)
+  const ref = (id: string) => memberKey(c.companyId, id)
   const tree: Directory['tree'] = [],
     seen = new Set<string>()
   function visit(rows: unknown[], parent: string | null, depth: number) {

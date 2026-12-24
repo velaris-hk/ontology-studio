@@ -3,26 +3,29 @@ import { readFile, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { assignment } from './org-fixture.mjs'
-const org = process.argv.includes('--org')
+const access = process.argv.includes('--access')
+const org = access || process.argv.includes('--org')
 const dispatch = process.argv.includes('--dispatch')
 const ops = org || dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = org
-    ? '.local/org-'
-    : dispatch
-      ? '.local/dispatch-'
-      : ops
-        ? '.local/ops-'
-        : feed
-          ? '.local/feeds-'
-          : policy
-            ? '.local/policy-'
-            : proof
-              ? '.local/voucher-'
-              : '.local/'
+  prefix = access
+    ? '.local/iam-'
+    : org
+      ? '.local/org-'
+      : dispatch
+        ? '.local/dispatch-'
+        : ops
+          ? '.local/ops-'
+          : feed
+            ? '.local/feeds-'
+            : policy
+              ? '.local/policy-'
+              : proof
+                ? '.local/voucher-'
+                : '.local/'
 const registry = proof ? JSON.parse(await readFile('examples/vouchers/issued.json')) : []
 if (policy)
   for (const x of registry.filter((t) => t.scenario === 'D1012-L1'))
@@ -90,7 +93,8 @@ const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 const { rules, items } = JSON.parse(await readFile(prefix + 'recovery-lab.json'))
 const plans = JSON.parse(await readFile(ops ? '.local/feeds-plans.json' : prefix + 'plans.json'))
 const req = await fetch(url + '/api/state?space=haohu', { redirect: 'error' })
-const { integration: c, runs, facts, scenarios, space } = await req.json()
+const { integration: c, runs, facts, scenarios, space, access: login } = await req.json()
+if (access) assert.equal(login.mode, 'local_implicit')
 assert.ok(
   c.online &&
     c.name === '皓湖电商 · 本体隔离联调' &&
@@ -155,6 +159,7 @@ for (const item of items) {
       if (node === 'O04') assert.notEqual(issue.resolver, issue.author)
     }
   }
+  if (access) assert.equal(r.actor, '业务经办')
   assert.equal(r.scenario, scenario)
   const plan = plans.policies.find((x) => x.binding.node === node)
   if (org) assert.ok(r.org_version)
@@ -383,6 +388,7 @@ if (process.argv.includes('--with-chain')) {
         r.scenario === 'D1013-L1',
     )
     verifyFiles(r)
+    if (access) assert.equal(r.actor, '业务经办')
     assert.equal(r.source_mode, 'synthetic')
     assert.equal(r.summary.contribution, 24500)
     assert.equal(r.summary.refund, 18000)

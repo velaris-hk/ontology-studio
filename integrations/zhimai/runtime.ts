@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
 import { ensure } from '../../src/shared.ts'
+import { hostRequest } from './session.ts'
 import { readDirectory } from './directory.ts'
 import { detail, type Connection } from './client.ts'
 export type Entry = 'board' | 'agent' | 'native'
@@ -15,7 +16,12 @@ export async function roster(c: Connection) {
     title: p.title,
     id: c.team[p.key]?.id ?? '',
     agent: p.agent,
-    board: p.board,
+    board: hostRequest.getStore()?.subject
+      ? p.active &&
+        directory.members.some(
+          (m) => m.key === hostRequest.getStore()?.subject && m.status === 'active' && m.roles.includes(p.key),
+        )
+      : p.board,
   }))
 }
 export async function allow(c: Connection, entry: Entry, role: string) {

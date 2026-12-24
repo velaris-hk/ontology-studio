@@ -536,7 +536,7 @@ export function RecoveryPanel({ d, r, busy, write }: { d: Data; r: Run; busy: bo
       ))}
       {open &&
         hold &&
-        (d.actor.post === hold.review_post ? (
+        (d.actor.post === hold.review_post && d.access.current.actions.includes('approve') ? (
           <div>
             <label className="rc-note">
               异常处理意见
@@ -561,7 +561,7 @@ export function RecoveryPanel({ d, r, busy, write }: { d: Data; r: Run; busy: bo
         ))}
       {open &&
         !hold &&
-        (!ticket && d.actor.role === 'owner' ? (
+        (!ticket && d.actor.role === 'owner' && d.access.current.actions.includes('upload') ? (
           p.verification ? (
             <VoucherIntake d={d} r={r} busy={busy} write={write} />
           ) : (
@@ -621,7 +621,7 @@ export function RecoveryPanel({ d, r, busy, write }: { d: Data; r: Run; busy: bo
               </div>
             </form>
           )
-        ) : ticket && d.actor.post === p.reviewer ? (
+        ) : ticket && d.actor.post === p.reviewer && d.access.current.actions.includes('approve') ? (
           <>
             <label className="rc-note">
               补证审核意见

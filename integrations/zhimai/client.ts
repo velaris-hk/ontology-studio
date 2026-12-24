@@ -1,3 +1,4 @@
+import { hostRequest } from './session.ts'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
@@ -55,14 +56,18 @@ export function connection() {
 export async function request(c: Connection, path: string, params?: object) {
   const res = await fetch(c.origin + '/api/' + path, {
     method: params ? 'POST' : 'GET',
-    headers: { origin: c.origin, 'content-type': 'application/json' },
+    headers: {
+      origin: c.origin,
+      'content-type': 'application/json',
+      ...(hostRequest.getStore()?.cookie ? { cookie: hostRequest.getStore()!.cookie! } : {}),
+    },
     body: params ? JSON.stringify({ companyId: c.companyId, params }) : undefined,
     redirect: 'error',
     signal: AbortSignal.timeout(params ? 45000 : 9000),
   })
   const json = await res.json()
   if (!res.ok) {
-    console.warn(path, res.status, JSON.stringify(json).slice(0, 220))
+    console.warn('智脉请求未完成', res.status)
     throw Error('智脉请求失败 ' + path + ' HTTP ' + res.status)
   }
   return json
