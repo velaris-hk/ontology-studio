@@ -1,0 +1,167 @@
+.job-bell > summary {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 34px;
+  width: 34px;
+  cursor: pointer;
+  border-radius: 8px;
+  color: var(--ink-secondary);
+}
+.job-bell > summary::-webkit-details-marker {
+  display: none;
+}
+.job-bell > summary:hover,
+.job-bell[open] > summary {
+  background: var(--surface-muted);
+}
+.job-count {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.job-bell > summary b {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  background: #964621;
+  color: white;
+  border-radius: 20px;
+  font: 600 11px/17px system-ui;
+  min-width: 17px;
+  padding: 0 3px;
+  text-align: center;
+}
+.job-bell > section {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 14px;
+  max-height: min(64vh, 495px);
+  overflow: auto;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-lg);
+  border-radius: 14px;
+  width: min(370px, calc(100vw - 28px));
+  padding: 0 8px 8px;
+  overscroll-behavior: contain;
+}
+.job-bell h3 {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+  background: #fff;
+  margin: 0;
+  padding: 14px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.job-bell small,
+.job-bell p {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--sub);
+}
+.job-bell p {
+  padding: 12px;
+}
+.job-bell section button {
+  width: 100%;
+  display: grid;
+  gap: 4px 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border: none;
+  box-shadow: none;
+  text-align: left;
+  padding: 12px 10px;
+  justify-items: start;
+}
+.job-bell button :is(span, small) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.job-bell button svg {
+  grid-area: 1/2/3/3;
+}
+.job-bell button[data-unread='true'] {
+  background: var(--accent-soft);
+}
+.job-bell button[data-unread='true'] small {
+  color: var(--accent);
+  font-weight: 600;
+}
+.job-bell section button:hover {
+  background: var(--surface-muted);
+}
+.cc .job-track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 8px;
+  padding: 16px 20px;
+  margin: 0 0 18px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.job-track > [role='status'] {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1 1 330px;
+  color: var(--primary);
+}
+.job-track svg {
+  flex-shrink: 0;
+}
+.cc .job-track p {
+  font-size: 13px;
+  margin: 4px 0 0;
+  color: var(--ink-secondary);
+  line-height: 1.7;
+}
+.cc .job-track:is([data-job-state='waiting'], [data-job-state='failed']) {
+  background: #fff4df;
+  border-color: #e7cea3;
+}
+.job-track details {
+  min-width: 90px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+.job-track details[open],
+.job-track label {
+  flex-basis: 100%;
+}
+.job-track details div {
+  display: flex;
+  align-items: baseline;
+  gap: 15px;
+  margin-top: 6px;
+}
+.job-track time {
+  font-variant-numeric: tabular-nums;
+  color: var(--sub);
+}
+.job-track textarea {
+  display: block;
+  width: 100%;
+  margin-block: 8px;
+}
+@media (max-width: 500px) {
+  .top:has(.job-bell) .brand {
+    display: none;
+  }
+  .top:has(.job-bell) .ws strong {
+    max-width: 24vw;
+  }
+  .cc .job-track {
+    padding: 14px;
+  }
+}

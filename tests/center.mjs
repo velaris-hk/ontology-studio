@@ -1,3 +1,4 @@
+import { proposalResult } from './proposal-result.mjs'
 // Exercises the browser and the enforcement endpoints against an isolated fixture.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
@@ -63,6 +64,7 @@ const fire = async (action, name) => {
   const res = await response
   assert.ok(res.ok(), await res.text().then((t) => t.slice(0, 180)))
   await page.locator('.cc[aria-busy=false]').waitFor()
+  await proposalResult(page, request, await res.json(), { fixture: pilot })
 }
 const key = '.local/center-id.txt'
 const board = () => request('center/overview')
@@ -95,7 +97,7 @@ try {
     }
     if (configured && process.argv.includes('--model')) {
       await fire('converse', '发送')
-      await fire('preview', '模拟验证')
+      if (await button('模拟验证').count()) await fire('preview', '模拟验证')
       await fire('submit', '提交审核')
       const submitted = await label('配置方案').inputValue()
       await capture('simulation')
@@ -161,7 +163,7 @@ try {
       if (node === 'R12') assert.equal(t.thresholdFen, 1000)
     }
     if (p.stage === 'draft') {
-      await fire('preview', '模拟验证')
+      if (await button('模拟验证').count()) await fire('preview', '模拟验证')
       await fire('submit', '提交审核')
       p = await read()
     }

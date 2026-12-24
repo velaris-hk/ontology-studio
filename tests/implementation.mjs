@@ -1,3 +1,4 @@
+import { proposalResult } from './proposal-result.mjs'
 import { navigate } from './navigation.mjs'
 // Exercises the browser and the enforcement endpoints against an isolated fixture.
 import assert from 'node:assert/strict'
@@ -136,6 +137,7 @@ const fire = async (action, name) => {
   const res = await response
   assert.ok(res.ok(), await res.text().then((t) => t.slice(0, 180)))
   await page.locator('.cc[aria-busy=false]').waitFor()
+  await proposalResult(page, request, await res.json(), { fixture: pilot })
 }
 const key = '.local/' + group + '-id.txt'
 const board = () => request('center/overview')
@@ -249,7 +251,7 @@ try {
       if (node === 'R12') assert.equal(t.thresholdFen, guided ? 1000 : 1200)
     }
     if (p.stage === 'draft') {
-      await fire('preview', p.body.report ? '重新验证' : '模拟验证')
+      if (!p.body.report) await fire('preview', '模拟验证')
       await fire('submit', '提交审核')
       p = await read()
     }

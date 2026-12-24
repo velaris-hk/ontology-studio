@@ -299,6 +299,9 @@ def main(action):
     if action == "implementation-test":
         cmd([NODE, "--test", "tests/implementation.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
+    if action == "jobs-test":
+        cmd([NODE, "--test", "tests/jobs.test.ts"], {"DATABASE_URL": dsn("studio_test")})
+        return
     if action == "center-test":
         cmd([NODE, "--test", "tests/center.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
@@ -329,14 +332,14 @@ def main(action):
             {"DATABASE_URL": dsn("studio_test")},
         )
         return
-    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "implementation-ui", "workspace-ui"):
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "implementation-ui", "workspace-ui"):
         testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
         portfree(testport)
         cmd([NODE, "scripts/build.mjs"])
         run(
             "studio_test",
             testport,
-            ["src/server.ts"],
+            ["tests/jobs-provider.mjs" if action == "jobs-ui" else "src/server.ts"],
             BASE,
             {
                 "STUDIO_APP_DIR": str(HOME / "test_apps"),
@@ -357,6 +360,7 @@ def main(action):
                         "org-ui": "tests/organization.mjs",
                         "access-ui": "tests/iam.mjs",
                         "center-ui": "tests/center.mjs",
+                        "jobs-ui": "tests/jobs-ui.mjs",
                         "implementation-ui": "tests/implementation.mjs",
                         "workspace-ui": "tests/workspace.mjs",
                         "dispatch-ui": "tests/dispatch.mjs",
@@ -419,6 +423,8 @@ if __name__ == "__main__":
         "feeds-test",
         "ops-test",
         "center-ui",
+        "jobs-test",
+        "jobs-ui",
         "center-test",
         "implementation-ui",
         "workspace-ui",

@@ -12,7 +12,9 @@ For an existing configuration, start with [Velaris Studio](studio.md). [Intent p
 
 ## Trace an automatically routed proposal
 
-[Studio](../web/config-center.tsx) requests one scoped step at a time. [The server](../src/config-center.ts) locks the draft by organization, ID and revision. [The orchestrator](../src/orchestration.ts) selects tools based on validated intent and tracks a fingerprint and receipts in the plan body. [The semantic adapter](../integrations/engines/plan.ts) verifies NVIDIA exports before [the graph adapter](../integrations/engines/plan-graph.ts) sends a minimal projection to a separate Helix tenant. [Outcome checks](../src/orchestration-outcome.ts) pair signed runs after release. See [the verification guide](orchestration.md) for input, authorization and retry boundaries.
+[Studio](../web/config-center.tsx) submits a requirement and material references. [Queue storage](../src/studio-jobs.ts) records owner-scoped jobs, events and decisions in PostgreSQL. The [worker](../src/studio-worker.ts) renews a lease, resolves the original principal and runs one step. The [inbox](../web/jobs.tsx) listens for server events and fetches the authorized state. See [background execution](jobs.md) for recovery and review boundaries.
+
+[The server](../src/config-center.ts) locks the draft by organization, ID and revision. [The orchestrator](../src/orchestration.ts) selects tools based on validated intent and tracks a fingerprint and receipts in the plan body. [The semantic adapter](../integrations/engines/plan.ts) verifies NVIDIA exports before [the graph adapter](../integrations/engines/plan-graph.ts) sends a minimal projection to a separate Helix tenant. [Outcome checks](../src/orchestration-outcome.ts) pair signed runs after release. See [the verification guide](orchestration.md) for input, authorization and retry boundaries.
 
 ## Trace an engine request
 

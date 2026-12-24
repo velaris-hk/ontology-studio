@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { ensure } from '../../src/shared.ts'
 import { csv, projectionFields, type Projection } from './plan.ts'
@@ -14,6 +15,18 @@ const generation = z.object({
   resultVersionId: z.string().optional(),
   progress: z.object({ steps: z.number() }).nullish(),
   questionRound: z.number().optional(),
+  questions: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(250),
+        text: z.string().min(1).max(3000),
+        options: z.array(z.object({ label: z.string() })).default([]),
+        answer: z.object({ questionId: z.string(), text: z.string().default('') }).nullish(),
+        leftToAgent: z.boolean().optional(),
+      }),
+    )
+    .max(20)
+    .default([]),
 })
 const load = z.object({ id, status: z.string(), versionId: id, current: z.boolean() })
 type Target = Awaited<ReturnType<Foundry['sandbox']>>
@@ -25,6 +38,8 @@ export type Graph = {
   step?: number
   version?: string
   load?: string
+  pending?: { round: number; prompts: string[]; ids: string[] }
+  resolved?: { round: number; answers: string[] }[]
 }
 
 export async function prepareGraph(h: Foundry, p: Projection, names: string[]): Promise<Graph> {
@@ -81,7 +96,12 @@ async function current(target: Target, p: Projection, ref: Graph) {
 async function loads(target: Target) {
   return z.object({ loads: z.array(load) }).parse(await target.graph('/loads')).loads
 }
-export async function advanceGraph(h: Foundry, p: Projection, ref: Graph): Promise<Graph> {
+export async function advanceGraph(
+  h: Foundry,
+  p: Projection,
+  ref: Graph,
+  reply?: { round: number; answers: string[] },
+): Promise<Graph> {
   const target = await h.sandbox(p.key.slice(0, 20), ref.ontology)
   if (!ref.generation) {
     if (!(await documents(h, p, ref))) return ref
@@ -93,25 +113,66 @@ export async function advanceGraph(h: Foundry, p: Projection, ref: Graph): Promi
     )
     const next =
       old ??
-      z
-        .object({ generation: z.object({ id }) })
-        .parse(
-          await target.graph(':generate', {
-            goal: goal(p),
-            documentSetIds: [ref.set],
-            noConnectors: true,
-            loadWhenReady: true,
-          }),
-        ).generation
+      z.object({ generation: z.object({ id }) }).parse(
+        await target.graph(':generate', {
+          goal: goal(p),
+          documentSetIds: [ref.set],
+          noConnectors: true,
+          loadWhenReady: true,
+        }),
+      ).generation
     return { ...ref, generation: next.id }
   }
   const g = await current(target, p, ref)
   const phase = g.status.replace('ONTOLOGY_GENERATION_STATUS_', '')
+  const received = (record: typeof g) => {
+    const q = ref.pending
+    return (
+      !!q &&
+      !!reply &&
+      record.id === g.id &&
+      record.questionRound === q.round &&
+      q.round === reply.round &&
+      q.ids.length === reply.answers.length &&
+      q.ids.every((id, i) =>
+        record.questions.some(
+          (t) =>
+            t.id === id && !t.leftToAgent && t.answer?.questionId === id && t.answer.text === reply!.answers[i],
+        ),
+      )
+    )
+  }
+  // Recover a reply acknowledged upstream before a local restart without sending it twice.
+  if (reply && ref.pending && (phase !== 'NEEDS_INPUT' || g.questionRound !== ref.pending.round)) {
+    ensure(received(g), '图谱问题已过期或答复不符，请重新生成方案')
+    ref = { ...ref, resolved: [...(ref.resolved ?? []), reply] }
+    delete ref.pending
+    reply = undefined
+  }
   if (phase === 'NEEDS_INPUT') {
-    // The graph only describes a fixed schema. No business defaults or policy decisions.
-    ensure(g.questionRound && g.questionRound <= 3, '图谱映射无法确定，请补充字段定义后重新生成')
-    await target.graph('/generations/' + g.id + ':answer', { round: g.questionRound, useDefaults: true })
-    return ref
+    ensure(g.questionRound && g.questions.length, '图谱引擎未提供有效问题')
+    const pending = {
+      round: g.questionRound,
+      ids: g.questions.map((q) => q.id),
+      prompts: g.questions.map(
+        (q) => q.text + (q.options.length ? '（' + q.options.map((t) => t.label).join(' / ') + '）' : ''),
+      ),
+    }
+    if (!reply) return { ...ref, pending }
+    ensure(
+      reply.round === pending.round &&
+        isDeepStrictEqual(pending, ref.pending) &&
+        reply.answers.length === pending.ids.length,
+      '图谱问题已改变，请重新核对',
+    )
+    const result = await target.graph('/generations/' + g.id + ':answer', {
+      round: reply.round,
+      answers: pending.ids.map((questionId, i) => ({ questionId, text: reply.answers[i] })),
+    })
+    ensure(received(z.object({ generation }).parse(result).generation), '图谱答复未获确认，请核对后重试')
+    const next = { ...ref, resolved: [...(ref.resolved ?? []), reply] }
+    delete next.pending
+    return next
   }
   ensure(['QUEUED', 'RUNNING', 'SUCCEEDED'].includes(phase), 'Helix 生成中断，请重试')
   const step = g.progress?.steps

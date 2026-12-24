@@ -10,7 +10,8 @@ import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
 const orchestration = process.argv.includes('--orchestration')
-const center = insights || guided || process.argv.includes('--center')
+const background = process.argv.includes('--jobs')
+const center = background || insights || guided || process.argv.includes('--center')
 const studio = process.argv.includes('--studio')
 const implementation = orchestration || studio || process.argv.includes('--implementation')
 const access = implementation || center || process.argv.includes('--access')
@@ -20,7 +21,7 @@ const ops = org || dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers')
-const prefix = orchestration ? '.local/orchestration20-' : insights
+const prefix = background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
   ? '.local/insights18-'
   : studio
     ? '.local/studio17-'
@@ -87,7 +88,7 @@ const snap = async (name) => {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (orchestration ? 'orchestration20-case-' : insights
+      (background ? 'jobs21-case-' : orchestration ? 'orchestration20-case-' : insights
         ? 'insights18-case-'
         : studio
           ? 'studio17-case-'
@@ -375,7 +376,7 @@ try {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') +
+      (background ? 'jobs21-' : orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') +
       'error.png',
     fullPage: true,
   })
@@ -611,7 +612,7 @@ async function runProof(entry, scenario, stage) {
         await report.screenshot({
           path:
             '.local/screens/' +
-            (orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : 'proof-') +
+            (background ? 'jobs21-' : orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : 'proof-') +
             tag +
             '-comparison.png',
         })

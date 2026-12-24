@@ -222,6 +222,54 @@ export async function activity(db: DB, s: string, i: Principal, p: string, event
   await db`insert into access_events(space,principal,profile,event)values(${s},${i.user.key},${p},${event})`
 }
 
+// Resolve the original principal and current effective grants from trusted sources on every claim.
+// A job is never given a browser login, an upstream cookie or a publish operation.
+export async function jobAccess(
+  db: DB,
+  c: Connection | null,
+  s: string,
+  grant: { issuer: string; member: string; author: string },
+): Promise<Access> {
+  const i = await principal(c)
+  ensure(
+    (i.mode === 'demo' || i.mode === 'local_implicit') &&
+      i.issuer === grant.issuer &&
+      i.user.key === grant.member,
+    '后台任务的组织或成员授权已变化',
+    403,
+  )
+  const list = await workspaces(db, i)
+  const active = list.find((w) => w.id === s)
+  const current = active?.profiles.find((p) => p.key === 'owner')
+  ensure(
+    active && current && !restricted(current) && actor(current, i).id === grant.author,
+    '后台任务的管理权限已撤销',
+    403,
+  )
+  const session = {
+    issuer: i.issuer,
+    subject: i.user.key,
+    selected: new Map([[s, current.key]]),
+    last: Date.now(),
+    confirmed: false,
+  }
+  return {
+    identity: i,
+    actor: actor(current, i),
+    policy: active.policy,
+    spaces: list.map(({ id, title }) => ({ id, title })),
+    session,
+    view: {
+      subject: i.user.key,
+      label: i.user.name,
+      version: active.version,
+      current,
+      choices: [],
+      mode: i.mode,
+    },
+  }
+}
+
 export async function authenticate(
   db: Pool,
   c: Connection | null,

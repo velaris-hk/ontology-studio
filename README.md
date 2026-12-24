@@ -6,7 +6,11 @@ Ontology Studio connects a business decision to its data, rules, evidence and re
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-**New in 0.20.0 · [AI orchestration from one workspace](docs/orchestration.md)**
+**New in 0.21.0 · [Background tasks and decisions](docs/jobs.md)**
+
+Submit a change and close the tab. Open the bell in any workspace view to check progress, answer a question or resume a failed step. Studio retries temporary errors and saves each completed step. A tighter cost limit in the Haohu exercise would have added 12 evidence requests across 48 signed examples. Studio paused for the owner's decision before continuing. A separate reviewer still has to approve the release.
+
+**[AI orchestration from one workspace](docs/orchestration.md)**
 
 Describe a change and attach a policy or spreadsheet. Studio asks for missing details, selects tools and shows the expected impact. Ontology Anything extracts structure, NVIDIA Auto Ontology verifies the semantic catalog and Helix Foundry builds a separate graph for the proposal. Reviewers see the evidence before release. The owner can compare signed results from both Zhimai entries on the same page.
 

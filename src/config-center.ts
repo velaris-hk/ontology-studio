@@ -1,3 +1,13 @@
+import {
+  checkpoint,
+  enqueue,
+  fail,
+  impactQuestion,
+  jobCommand,
+  supersede,
+  supportsJobs,
+  type Claim,
+} from './studio-jobs.ts'
 import { outcome } from './orchestration-outcome.ts'
 import {
   initialDispatch,
@@ -66,10 +76,12 @@ export async function center(
   verb: string,
   input: unknown,
   send: typeof fetch = fetch,
+  job?: Claim,
 ) {
   checkRequest(a.view.current, '/api/center/' + verb)
   const actor = a.actor.id,
     owner = a.view.current.key === 'owner'
+  if (['jobs', 'job', 'job-action'].includes(verb)) return jobCommand(db, s, a, verb, input)
   if (verb === 'engines') return enginePanel(db, s, a, !!c, input)
   if (verb === 'insights' || verb === 'adopt') {
     allowInsights(a)
@@ -141,11 +153,15 @@ export async function center(
   }
   if (verb === 'overview') {
     const { selected } = z.object({ selected: z.uuid().optional() }).parse(input)
-    const rows = await db`select * from configuration_plans where space=${s}
+    const rows =
+      await db`select p.*, (select j.id from studio_jobs j where j.space=p.space and j.plan=p.id and j.revision=p.revision
+      and j.author=${actor} and j.member=${a.identity.user.key} and j.issuer=${a.identity.issuer} and j.state<>'superseded' and j.result is null
+      order by j.created_at desc limit 1) job_id from configuration_plans p where space=${s}
       and ${owner ? db`author=${actor}` : db`stage in ('pending','approved','rejected','published')`}
       order by (id=${selected ?? null}::uuid) desc,(stage='pending') desc,changed_at desc limit 40`
     const { base, catalog } = await context(db, s, a, c)
     return {
+      background: supportsJobs(a) && !!provider(),
       engines: enginesEnabled(s, a, !!c),
       provider: provider(),
       plans: rows.map((row) => {
@@ -165,6 +181,7 @@ export async function center(
   if (verb === 'describe' || verb === 'converse') {
     const x = describe
       .extend({
+        background: z.uuid().optional(),
         previous: z.object({ question: z.string().max(2500), stamp: z.string().length(64) }).optional(),
       })
       .parse(input)
@@ -178,6 +195,13 @@ export async function center(
     if (prior) {
       ensure(prior.author === actor && editable(prior.stage), '该方案不可修改', 403)
       if (prior.body.dispatch) ensure(enginesEnabled(s, a, !!c), '请先恢复本组织的调度引擎', 403)
+    }
+    if (x.background && !job) {
+      const { background, ...safe } = x
+      ensure(supportsJobs(a) && provider(), '当前工作区不可后台生成方案', 403)
+      return db.begin(async (tx) =>
+        enqueue(tx, s, a, verb, enginesEnabled(s, a, !!c), safe, reference ?? undefined, background),
+      )
     }
     const turns: Turn[] = [...(prior?.body.turns ?? []), { who: 'user', text: x.text }]
     ensure(turns.length <= 19, '本方案已有十轮对话，请新建方案', 400)
@@ -199,7 +223,9 @@ export async function center(
       const live = router.receipt ? await context(db, s, a, c) : scope
       const facts = router.receipt ? await settings(db, s, live) : index
       const answer = await readSettings(db, s, a, live, facts, router.value, x.text)
-      return { reading: { ...answer, ...(router.receipt ? { receipt: { model: router.receipt.model } } : {}) } }
+      const reading = { ...answer, ...(router.receipt ? { receipt: { model: router.receipt.model } } : {}) }
+      if (job) await db.begin((tx) => checkpoint(tx, job, { phase: 'done', reading }))
+      return { reading }
     }
     if (index && x.previous) ensure(x.previous.stamp === index.stamp, '查询后配置已改变，请重新查询再调整')
     const receipts = [...(prior?.body.receipts ?? [])]
@@ -241,7 +267,9 @@ export async function center(
       turns,
       value,
       ...(discovery ? { discovery } : {}),
-      ...(stage === 'draft' && enginesEnabled(s, a, !!c) ? { dispatch: initialDispatch() } : {}),
+      ...(stage === 'draft' && (job ? job.engines : enginesEnabled(s, a, !!c))
+        ? { dispatch: initialDispatch() }
+        : {}),
       receipts,
       ...(index ? { studio: true, stamp: index.stamp, differences } : {}),
     }
@@ -254,10 +282,22 @@ export async function center(
       )
       if (reference) {
         await current(tx, s, reference, true)
+        await supersede(tx, s, id, job?.id)
         await tx`update configuration_plans set revision=revision+1,body=${tx.json(body)},stage=${stage},reviewer=null,review_note=null,reviewed_at=null,changed_at=clock_timestamp() where space=${s} and id=${id}`
       } else {
         await tx`insert into configuration_plans(space,id,author,stage,body) values(${s},${id},${actor},${stage},${tx.json(body)})`
       }
+      const created = { id, revision: (x.revision ?? 0) + 1 }
+      if (job) {
+        const waiting = 'questions' in value
+        await checkpoint(tx, job, {
+          ref: created,
+          phase: waiting ? 'interpret' : 'simulate',
+          title: 'title' in value ? value.title : x.text.slice(0, 65),
+          question: 'questions' in value ? { kind: 'clarify', message: value.questions.join('\n') } : undefined,
+        })
+      } else if (body.dispatch)
+        await enqueue(tx, s, a, 'validate', true, { text: 'title' in value ? value.title : x.text }, created)
       await audit(tx, s, actor, stage === 'draft' ? '生成配置方案' : '澄清配置需求', id, {
         model: receipt.model,
         tokens: receipt.tokens,
@@ -288,20 +328,49 @@ export async function center(
     return outcome(db, s, body.report, c, row.changed_at)
   }
   if (verb === 'orchestrate') {
-    ensure(enginesEnabled(s, a, !!c), '此组织或身份未启用自动调度', 403)
-    const x = ref.extend({ retry: z.boolean().optional() }).parse(input)
+    const x = ref.parse(input)
+    if (!job) {
+      ensure(enginesEnabled(s, a, !!c), '此组织或身份未启用自动调度', 403)
+      return db.begin(async (tx) => {
+        const r = await current(tx, s, x, true)
+        ensure(
+          r.author === actor && r.stage === 'draft' && r.body.dispatch && r.body.dispatch.phase !== 'done',
+          '该方案无需调度',
+        )
+        const [existing] =
+          await tx`select id from studio_jobs where space=${s} and plan=${r.id} and revision=${r.revision} and author=${actor} and issuer=${a.identity.issuer} and member=${a.identity.user.key} and state<>'superseded' and result is null order by created_at desc limit 1`
+        if (existing) return { job: existing.id }
+        return enqueue(
+          tx,
+          s,
+          a,
+          'validate',
+          true,
+          { text: r.body.value.title },
+          x,
+          undefined,
+          r.body.dispatch.phase,
+        )
+      })
+    }
+    ensure(
+      job.plan === x.id && job.revision === x.revision && job.author === actor && job.space === s,
+      '任务版本不匹配',
+      403,
+    )
     return db.begin(async (tx) => {
       const state = await current(tx, s, x)
       ensure(
-        state.author === actor && state.stage === 'draft' && state.body.dispatch,
+        state.author === actor && state.stage === 'draft' && !!state.body.dispatch === job.engines,
         '仅本人未提交的调度方案可继续',
         403,
       )
-      if (state.body.dispatch.phase === 'simulate') await lock(tx, s)
+      if (job.phase === 'simulate') await lock(tx, s)
       const row = await current(tx, s, x, true)
       const { body, id } = row
-      const d = body.dispatch
-      if (d.phase === 'done' || (d.error && !x.retry)) return { id, dispatch: d, report: body.report }
+      const d = body.dispatch ?? initialDispatch()
+      const priorReport = body.report
+      ensure(d.phase === job.phase, '任务进度与方案不符')
       const previous = structuredClone(d)
       const before = d.phase
       try {
@@ -320,16 +389,44 @@ export async function center(
             grounded(source.snapshot, intent)
           }
           const report = await preview(tx, (inner) =>
-            applyBundle(db, inner, s, a, c, ctx, intent, undefined, source, true),
+            applyBundle(db, inner, s, a, c, ctx, intent, undefined, source, job.engines),
           )
           if (intent.edits)
             ensure(isDeepStrictEqual(body.differences, report.differences), '变更明细已变化，请重新生成')
           body.report = report
           delete d.error
-          simulated(s, id, body)
-        } else await advance(s, id, body, !!x.retry)
+          if (job.engines) simulated(s, id, body)
+          else d.phase = 'done'
+        } else {
+          const reply = job.input
+            ? z.object({ round: z.int().positive(), answers: z.array(z.string()) }).parse(job.input)
+            : undefined
+          await advance(s, id, body, true, reply)
+        }
+        const pending = d.graph?.pending
+        const question = pending
+          ? {
+              kind: 'graph' as const,
+              message: '请确认图谱映射',
+              round: pending.round,
+              prompts: pending.prompts,
+            }
+          : before === 'simulate'
+            ? impactQuestion(body.report)
+            : undefined
+        await checkpoint(tx, job, {
+          phase: d.phase,
+          question,
+          step: d.graph?.step !== previous.graph?.step ? d.graph?.step : undefined,
+        })
       } catch (error) {
+        if (d.phase !== before) throw error
+        if (before === 'simulate') {
+          delete body.report
+          if (priorReport) body.report = priorReport
+        }
         interrupted(d, error)
+        await fail(tx, job, error)
       }
       if (isDeepStrictEqual(previous, d)) return { id, dispatch: d, report: body.report }
       if (d.error || before !== d.phase)
@@ -349,6 +446,11 @@ export async function center(
     await lock(tx, s)
     const row = await current(tx, s, x, true)
     const { id, body, author } = row
+    if (verb !== 'review' || review.parse(input).accept) {
+      const [busy] =
+        await tx`select 1 from studio_jobs where space=${s} and plan=${id} and revision=${row.revision} and state in ('queued','running','retrying','waiting','failed')`
+      ensure(!busy, '后台任务尚未完成，请先处理待确认问题或失败步骤')
+    }
     if (verb === 'review') {
       const x = review.parse(input)
       ensure(row.stage === 'pending' && body.report, '请先完成模拟')

@@ -1,3 +1,4 @@
+import { Progress, useJob } from './jobs.tsx'
 import { Orchestration, OutcomeCheck } from './orchestration.tsx'
 import type { Dispatch } from '../src/orchestration.ts'
 import { Engines } from './engines.tsx'
@@ -43,6 +44,7 @@ const stages = {
 const phase = { clarifying: 0, draft: 1, pending: 2, rejected: 1, approved: 3, published: 4 }
 type Report = Awaited<ReturnType<typeof applyBundle>>
 type Plan = {
+  job_id?: string
   id: string
   revision: number
   stage: keyof typeof stages
@@ -63,6 +65,7 @@ type Plan = {
   }
 }
 type Board = {
+  background?: boolean
   engines?: boolean
   plans: Plan[]
   provider: null | { model: string }
@@ -383,6 +386,7 @@ export function ConfigurationCenter({
   const [board, setBoard] = useState<Board>(),
     [editing, setEditing] = useState(false),
     [loaded, setLoaded] = useState<Discovery>(),
+    [tracked, track] = useState(initialPlan.startsWith('job:') ? initialPlan.split(':')[1] : ''),
     [id, select] = useState(''),
     [text, edit] = useState(''),
     [note, comment] = useState(''),
@@ -402,6 +406,7 @@ export function ConfigurationCenter({
     setLoaded(undefined)
     setEditing(false)
     showReading(undefined)
+    track('')
     select(key)
   }
   const call = (action: string, body: object) => api('/api/center/' + action, d.space.id, body)
@@ -411,70 +416,68 @@ export function ConfigurationCenter({
     select(next ?? (owner ? '' : (b.plans.find(reviewable)?.id ?? '')))
   }
   useEffect(() => {
-    void load(initialPlan || undefined).catch((e) => warn(e.message))
+    if (!tracked) void load(initialPlan || undefined).catch((e) => warn(e.message))
   }, [])
   const task = p?.body.dispatch
-  const [retry, setRetry] = useState(0)
-  const [paused, setPaused] = useState('')
-  useEffect(() => {
-    setPaused('')
-    setRetry(0)
-  }, [id, p?.revision])
-  useEffect(() => {
-    if (
-      !p ||
-      !owner ||
-      p.stage !== 'draft' ||
-      !task ||
-      task.phase === 'done' ||
-      busy ||
-      editing ||
-      dirty ||
-      paused ||
-      (task.error && !retry)
-    )
-      return
-    let live = true
-    const timer = setTimeout(
-      async () => {
-        try {
-          const result = await call('orchestrate', { id: p.id, revision: p.revision, retry: !!retry })
-          if (!live) return
-          setRetry(0)
-          setBoard(
-            (b) =>
-              b && {
-                ...b,
-                plans: b.plans.map((item) =>
-                  item.id === p.id && item.revision === p.revision
-                    ? { ...item, body: { ...item.body, dispatch: result.dispatch, report: result.report } }
-                    : item,
-                ),
-              },
-          )
-        } catch (e) {
-          if (live) setPaused((e as Error).message)
-        }
-      },
-      task.phase === 'build' && !retry ? 4000 : 180,
-    )
-    return () => {
-      live = false
-      clearTimeout(timer)
+  const jobId = tracked || (p?.stage === 'draft' || p?.stage === 'clarifying' ? p.job_id : '') || ''
+  const { job, problem, refresh } = useJob(d.space.id, jobId, async (j) => {
+    if (j.state === 'superseded') {
+      const updated: Board = await call('overview', j.plan ? { selected: j.plan } : {})
+      return () => {
+        setBoard(updated)
+        select(j.plan ?? '')
+        track('')
+        warn('原任务已被新版本替代，已显示最新方案。')
+      }
     }
-  }, [p, task, busy, editing, dirty, owner, retry, paused])
+    if (j.result) {
+      const updated: Board = await call('overview', {})
+      return () => {
+        setBoard(updated)
+        showReading(j.result ?? undefined)
+        track('')
+        select('')
+      }
+    }
+    if (j.plan && (j.phase !== 'interpret' || j.state === 'waiting' || j.state === 'failed')) {
+      const updated: Board = await call('overview', { selected: j.plan })
+      return () => {
+        setBoard(updated)
+        select(j.plan!)
+        const current = updated.plans.find((p) => p.id === j.plan)
+        if (
+          current?.revision !== j.revision &&
+          (current?.stage === 'draft' || current?.stage === 'clarifying')
+        ) {
+          track('')
+          warn('该任务的方案已有更新，已显示最新版本。')
+        }
+      }
+    }
+    if (!board) {
+      const updated: Board = await call('overview', {})
+      return () => setBoard(updated)
+    }
+  })
+  const inFlight = !!jobId && (!job || ['queued', 'running', 'retrying'].includes(job.state))
   async function act(action: string, extra: object = {}) {
     if (busy) return
     run(action)
     warn('')
     try {
+      if (action === 'job-action') {
+        await call(action, extra)
+        refresh()
+        return
+      }
       if (action === 'record' && 'selected' in extra && typeof extra.selected === 'string') {
         await load(extra.selected)
         window.scrollTo(0, 0)
         return
       }
       if (action === 'refresh') {
-        await load(id)
+        refresh()
+        await load(id || undefined)
         return
       }
       if (action === 'discover') {
@@ -484,7 +487,9 @@ export function ConfigurationCenter({
         if (!text.trim() && next.files.length) edit(autoPrompt)
         return
       }
-      const x = await call(action, { ...(p ? { id: p.id, revision: p.revision } : {}), ...extra })
+      const background =
+        board?.background && (action === 'describe' || action === 'converse') ? crypto.randomUUID() : undefined
+      const x = await call(action, { background, ...(p ? { id: p.id, revision: p.revision } : {}), ...extra })
       if (x.reading) {
         showReading(x.reading)
         edit('')
@@ -495,6 +500,12 @@ export function ConfigurationCenter({
       comment('')
       setLoaded(undefined)
       setEditing(false)
+      track(x.job ?? '')
+      if (x.job) {
+        select('')
+        refresh()
+        return
+      }
       await load(x.id)
       if (action === 'adopt') window.scrollTo(0, 0)
       if (action === 'publish') changed()
@@ -505,7 +516,7 @@ export function ConfigurationCenter({
     }
   }
   const step = p ? phase[p.stage] : 0
-  const canEdit = owner && p?.stage !== 'published'
+  const canEdit = owner && !inFlight && p?.stage !== 'published'
   const answering = p?.stage === 'clarifying' && !loaded
   const showEditor = canEdit && (editing || p?.stage === 'clarifying' || p?.stage === 'rejected')
   const v = p?.body.value,
@@ -594,10 +605,10 @@ export function ConfigurationCenter({
     </>
   )
   return (
-    <div className={'cc' + (!p && owner ? ' studio-home' : '')} aria-busy={!!busy}>
+    <div className={'cc' + (!p && owner && !jobId ? ' studio-home' : '')} aria-busy={!!busy}>
       <div className="cc-top">
         <div>
-          {(p || !owner) && <h1>本体工作室</h1>}
+          {(p || jobId || !owner) && <h1>本体工作室</h1>}
           <p>
             {counts
               ? d.space.title + '　·　' + counts.types + ' 类对象　' + counts.rules + ' 条规则'
@@ -624,7 +635,7 @@ export function ConfigurationCenter({
             ))}
           </select>
 
-          {owner && p && (
+          {owner && (p || jobId) && (
             <button disabled={!!busy} onClick={() => move('')}>
               <Plus size={16} />
               新建方案
@@ -650,7 +661,22 @@ export function ConfigurationCenter({
           {error}
         </div>
       )}
-      {!p ? (
+      {problem && (
+        <div role="alert" className="cc-warning">
+          {problem}
+        </div>
+      )}
+      {job && job.state !== 'superseded' && (
+        <Progress
+          key={job.id + job.events[0].seq}
+          job={job}
+          disposition={p && p.stage !== 'draft' ? stages[p.stage] : undefined}
+          busy={dirty || !!busy}
+          act={(x) => void act('job-action', x)}
+        />
+      )}
+      {jobId && !job && !problem && <p role="status">正在读取任务进度…</p>}
+      {!p && jobId ? null : !p ? (
         <div className="cc-home">
           {owner ? (
             <>
@@ -827,7 +853,7 @@ export function ConfigurationCenter({
                   {loaded
                     ? '回放最近 ' + loaded.limit + ' 份案卷'
                     : task && task.phase !== 'done'
-                      ? task.error || paused
+                      ? task.error || job?.state === 'failed' || job?.state === 'waiting'
                         ? '待处理'
                         : '自动验证中'
                       : p
@@ -835,20 +861,17 @@ export function ConfigurationCenter({
                         : '等待需求'}
                 </strong>
               </div>
-              {!loaded && task && (
+              {!loaded && task && (!jobId || task.phase === 'done') && (
                 <Orchestration
                   task={task}
                   input={p?.body.discovery}
-                  error={paused}
-                  retry={
-                    owner && !dirty && !busy
-                      ? () => {
-                          setPaused('')
-                          setRetry((n) => n + 1)
-                        }
-                      : undefined
-                  }
+                  retry={owner && !jobId ? () => void act('orchestrate') : undefined}
                 />
+              )}
+              {!loaded && task && !jobId && owner && task.phase !== 'done' && !task.error && (
+                <button disabled={!!busy || dirty} onClick={() => void act('orchestrate')}>
+                  转入后台继续
+                </button>
               )}
               {loaded ? (
                 <Evidence data={loaded} compact />
@@ -871,30 +894,33 @@ export function ConfigurationCenter({
                       </p>
                     )
                   )}
-                  {owner && p.stage === 'draft' && (!task || task.phase === 'done') && (
-                    <div className="cc-actions">
-                      {!task && (
-                        <button
-                          className={r ? '' : 'primary'}
-                          disabled={dirty || !!busy}
-                          onClick={() => void act('preview')}
-                        >
-                          <Play size={15} />
-                          {r ? '重新验证' : '模拟验证'}
-                        </button>
-                      )}
-                      {r && (
-                        <button
-                          className="primary"
-                          disabled={dirty || !!busy}
-                          onClick={() => void act('submit')}
-                        >
-                          <Send size={15} />
-                          提交审核
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  {owner &&
+                    p.stage === 'draft' &&
+                    (!jobId || job?.state === 'done') &&
+                    (!task || task.phase === 'done') && (
+                      <div className="cc-actions">
+                        {!task && (
+                          <button
+                            className={r ? '' : 'primary'}
+                            disabled={dirty || !!busy}
+                            onClick={() => void act('preview')}
+                          >
+                            <Play size={15} />
+                            {r ? '重新验证' : '模拟验证'}
+                          </button>
+                        )}
+                        {r && (
+                          <button
+                            className="primary"
+                            disabled={dirty || !!busy}
+                            onClick={() => void act('submit')}
+                          >
+                            <Send size={15} />
+                            提交审核
+                          </button>
+                        )}
+                      </div>
+                    )}
                   {p.stage === 'pending' &&
                     (owner || p.author === d.actor.id ? (
                       <p>等待资料审核员复核，暂未生效。</p>

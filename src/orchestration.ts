@@ -52,13 +52,20 @@ export function simulated(space: string, id: string, body: Work) {
 export function interrupted(d: Dispatch, error: unknown) {
   d.error = error instanceof Problem ? error.message : '引擎未响应或返回格式不符，请检查连接后重试'
 }
-export async function advance(space: string, id: string, body: Work, retry: boolean) {
+export async function advance(
+  space: string,
+  id: string,
+  body: Work,
+  retry: boolean,
+  reply?: { round: number; answers: string[] },
+) {
   const p = projection(space, id, body)
   const d = body.dispatch
   ensure(p.key === d.key && p.rows.length, '方案已改变，请重新生成')
   if (d.error) {
     if (!retry) return
-    if (d.phase === 'build' && d.graph) delete d.graph.generation
+    if (d.phase === 'build' && d.graph && !d.graph.pending && d.error.includes('生成中断'))
+      delete d.graph.generation
     d.started = Date.now()
     delete d.error
   }
@@ -78,8 +85,9 @@ export async function advance(space: string, id: string, body: Work, retry: bool
       break
     case 'build':
       ensure(d.graph && d.started, '缺少图谱任务')
+      if (reply) d.started = Date.now()
       ensure(Date.now() - d.started < 20 * 60 * 1000, '图谱生成超时，重试会先查询已有任务')
-      d.graph = await advanceGraph(await openFoundry(), p, d.graph)
+      d.graph = await advanceGraph(await openFoundry(), p, d.graph, reply)
       if (d.graph.load) d.phase = 'verify'
       break
     case 'verify':

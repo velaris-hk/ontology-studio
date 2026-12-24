@@ -108,6 +108,8 @@
   height: auto;
 }
 .ac .ac-item small {
+  white-space: normal;
+  overflow-wrap: anywhere;
   margin-top: 3px;
   font-weight: 400;
 }

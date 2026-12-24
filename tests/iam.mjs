@@ -88,13 +88,15 @@ try {
   await button('邀请 Agent').click()
   const { token } = await (await issued).json()
   const headers = { authorization: 'Bearer ' + token, origin: base }
+  // A previous test run may have stopped after publishing the intermediate policy.
+  const minutes = !pilot && prior.policy.minutes === 30 ? 240 : 30
   const data = {
     commands: [
       '授予 ' + initial.access.label + ' 业务经办',
       '业务经办只看 ' + orders.join('、'),
       '业务经办仅用 原生工作流',
       '业务经办禁止 查看凭证原件',
-      '空闲30分钟后退出',
+      '空闲' + minutes + '分钟后退出',
     ],
   }
   assert.equal(
@@ -104,7 +106,7 @@ try {
   for (const code of [202, 403])
     assert.equal((await page.request.post(base + '/v1/access/plans', { headers, data })).status(), code)
   await diff.waitFor()
-  assert.ok((await diff.innerText()).includes('30 分钟'))
+  assert.ok((await diff.innerText()).includes(minutes + ' 分钟'))
   assert.equal((await request('access/overview')).version, prior.version)
   await label('策略说明').fill('身份演练 · 审核 Agent 提交的限定订单提案')
   const accepted = page.waitForResponse((r) => r.url().includes('/api/access/publish?'))
@@ -113,7 +115,7 @@ try {
   await panel.getByRole('status').waitFor()
   const reviewed = await request('access/overview')
   assert.equal(reviewed.version, prior.version + 1)
-  assert.equal(reviewed.policy.minutes, 30)
+  assert.equal(reviewed.policy.minutes, minutes)
   const activeProfile = reviewed.policy.profiles.find((p) => p.key === 'operator')
   assert.deepEqual(activeProfile.entries, ['native'])
   assert.ok(!activeProfile.actions.includes('download'))
@@ -168,6 +170,10 @@ try {
   assert.equal(op.access.current.key, 'operator')
   assert.deepEqual(op.scenarios.map((x) => x.code).sort(), orders)
   assert.ok(op.runs.every((r) => orders.includes(r.scenario)))
+  await request('center/jobs', {}, 403)
+  await request('center/job-action', { id: randomUUID(), seq: '1', action: 'retry' }, 403)
+  assert.equal((await page.request.get(base + '/api/center/job-stream?space=haohu')).status(), 403)
+  assert.equal(await page.getByLabel('后台任务', { exact: true }).count(), 0)
   await request('org/overview', {}, 403)
   await request('access/overview', {}, 403)
   await request('access/plan', { previous: current.version, commands: ['自动登录'] }, 403)

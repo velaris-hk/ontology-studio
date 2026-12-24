@@ -6,7 +6,8 @@ import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
 const orchestration = process.argv.includes('--orchestration')
-const center = insights || guided || process.argv.includes('--center')
+const background = process.argv.includes('--jobs')
+const center = background || insights || guided || process.argv.includes('--center')
 const studio = process.argv.includes('--studio')
 const implementation = orchestration || studio || process.argv.includes('--implementation')
 const access = implementation || center || process.argv.includes('--access')
@@ -17,7 +18,7 @@ const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = orchestration ? '.local/orchestration20-' : insights
+  prefix = background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
     ? '.local/insights18-'
     : studio
       ? '.local/studio17-'

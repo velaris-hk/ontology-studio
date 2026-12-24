@@ -1,3 +1,5 @@
+import { jobStreams, startWorker } from './studio-worker.ts'
+import { audience, supportsJobs } from './studio-jobs.ts'
 import { hostRequest } from '../integrations/zhimai/session.ts'
 import {
   accessCommand,
@@ -61,6 +63,8 @@ const orgTimer = scheduleDirectory(db, c)
 await db`update runs set state='error',error='服务重启，回执待人工核对',changed_at=now() where state='running'`
 
 if (c) await recoverHolds(db, c)
+const streams = await jobStreams(db)
+const stopJobs = startWorker(db, c)
 const token = randomUUID()
 async function body(req: IncomingMessage, limit = 256000) {
   ensure(req.headers['content-type']?.split(';')[0] === 'application/json', '需要 JSON 请求', 415)
@@ -177,6 +181,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
         send({ spaces })
         return
       }
+      if (read && path === '/api/center/job-stream') req.headers['x-studio-passive'] = '1'
       active = await authenticate(db, c, s, req, res, read && path === '/api/state')
       if (read && path === '/api/access/session') {
         const { subject, version, current } = active.view
@@ -184,6 +189,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
         return
       }
       if (read) checkRequest(active.view.current, path)
+      if (read && path === '/api/center/job-stream') {
+        ensure(supportsJobs(active), '无权订阅任务进度', 403)
+        streams.subscribe(res, audience(s, active))
+        return
+      }
     }
     let a = active?.actor ?? service
     if (read && path === '/api/state' && active) {
@@ -558,6 +568,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
 const app = createServer((req, res) => hostRequest.run({}, () => handleRequest(req, res)))
 app.listen(port, '127.0.0.1', () => console.log('Ontology Studio', base))
 process.once('SIGTERM', () => {
+  stopJobs()
+  streams.close()
   clearInterval(timer)
   clearInterval(dispatchTimer)
   clearInterval(orgTimer)

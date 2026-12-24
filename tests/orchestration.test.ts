@@ -214,6 +214,50 @@ test('a retry adopts the previous graph task and never reads from a different do
   const first = await advanceGraph(h, p, ref)
   assert.deepEqual(await advanceGraph(h, p, ref), first)
   assert.equal(starts, 1)
+  let answerCalls = 0
+  let status = 'NEEDS_INPUT'
+  let accepted = ''
+  const prompt = { id: 'q1', text: 'Use the shipment ID?', options: [{ label: 'Shipment' }] }
+  const questionHost = {
+    sandbox: async () => ({
+      graph: async (path: string, data?: unknown) => {
+        if (path.endsWith(':answer')) {
+          answerCalls++
+          assert.deepEqual(data, { round: 1, answers: [{ questionId: 'q1', text: 'Shipment' }] })
+          status = 'RUNNING'
+          accepted = 'Shipment'
+        }
+        return {
+          generation: {
+            id: 'g',
+            documentSetIds: ['docs'],
+            status,
+            goal,
+            questionRound: 1,
+            questions: [
+              {
+                ...prompt,
+                ...(accepted ? { answer: { questionId: 'q1', text: accepted } } : {}),
+              },
+            ],
+          },
+        }
+      },
+    }),
+  } as unknown as Foundry
+  const waiting = await advanceGraph(questionHost, p, first)
+  assert.equal(answerCalls, 0)
+  assert.deepEqual(waiting.pending?.ids, ['q1'])
+  const reply = { round: 1, answers: ['Shipment'] }
+  await assert.rejects(advanceGraph(questionHost, p, waiting, { ...reply, round: 2 }), /问题已改变/)
+  const answered = await advanceGraph(questionHost, p, waiting, reply)
+  assert.equal(answered.pending, undefined)
+  assert.deepEqual(answered.resolved, [reply])
+  const recovered = await advanceGraph(questionHost, p, waiting, reply)
+  assert.deepEqual(recovered.resolved, [reply])
+  assert.equal(answerCalls, 1)
+  accepted = 'Automatically chosen by provider'
+  await assert.rejects(advanceGraph(questionHost, p, waiting, reply), /答复不符/)
   const ready = await advanceGraph(h, p, first)
   assert.equal((await verifyGraph(h, p, ready)).links, 3)
   assert.equal(mcp, 2)
