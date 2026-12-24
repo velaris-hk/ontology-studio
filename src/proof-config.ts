@@ -5,7 +5,7 @@ export { parseRegister } from './register.ts'
 import { z } from 'zod'
 import { mapping } from '../examples/haohu.ts'
 import { capabilities, type Plan } from '../examples/recovery.ts'
-import { audit, type DB, type Pool } from './db.ts'
+import { writeIn, audit, type DB, type Pool } from './db.ts'
 import { model, lock } from './catalog.ts'
 import { ensure, type Actor } from './shared.ts'
 import { routeSchema, type Route } from './routing.ts'
@@ -70,7 +70,14 @@ export async function confirmTrials(tx: DB, s: string, rev: number, program: { b
     )
   }
 }
-export async function configCommand(db: Pool, s: string, a: Actor, verb: string, payload: unknown) {
+export async function configCommand(
+  db: Pool,
+  s: string,
+  a: Actor,
+  verb: string,
+  payload: unknown,
+  transaction?: DB,
+) {
   const view = verb === 'catalog' || verb === 'trial-state' || verb === 'sample-ledger'
   ensure(
     s === 'haohu' && !a.post && (a.role === 'owner' || (view && a.role === 'reviewer')),
@@ -159,7 +166,7 @@ export async function configCommand(db: Pool, s: string, a: Actor, verb: string,
     ? Buffer.from(file.base64, 'base64')
     : await readFile(new URL('../examples/vouchers/' + name, import.meta.url))
   const lines = await readVoucher(name, bytes)
-  return db.begin(async (tx) => {
+  return writeIn(db, transaction, async (tx) => {
     await lock(tx, s)
     const rev = (await model(tx, s)).rev
     const [kind, , keys] = mapping[node]

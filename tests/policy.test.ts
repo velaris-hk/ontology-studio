@@ -31,8 +31,8 @@ test('台账拒绝重复列、重复摘要、错误入口和状态、非法摘�
   ]
   for (const x of bad) assert.throws(() => parseRegister(x, 'R12'))
   const { records } = parseRegister(csv, 'R12')
-  assert.equal(records.length, 6)
-  assert.equal(new Set(records.map((r) => r.sha256)).size, 6)
+  assert.equal(records.length, 10)
+  assert.equal(new Set(records.map((r) => r.sha256)).size, 10)
   assert.equal(records.filter((r) => r.scenario === 'D1012-L1').length, 4)
 })
 test('标准模板只绑定节点允许的材料和更正字段', () => {

@@ -44,6 +44,8 @@ HTTP 202 acknowledges receipt only. Reuse returns 403. The inbox is bound to the
 
 The authenticated editor can also POST `{"previous": 1, "commands": ["业务经办禁止 提交补证"]}` to `/api/access/plan?space=haohu` using the current version from `/api/access/overview`. Supply `text` instead of `commands` for local instructions. The result includes the proposed policy, before/after values and affected member count. Only the administrator can publish through `/api/access/publish`, which rechecks the policy, directory, order codes and previous version. Publication records the author and reason. The Agent bearer token cannot use these endpoints.
 
+The access editor and the [AI configuration center](ai-center.md#choose-a-provider) share the same server-side provider. Set `STUDIO_AI_PROVIDER=gemini` for Google, or `STUDIO_AI_PROVIDER=anthropic` for a compatible endpoint.
+
 To enable an [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create) compatible translator, set `STUDIO_ACCESS_AI=1`, `ANTHROPIC_BASE_URL` (an HTTPS base before `/v1/messages`), `ANTHROPIC_MODEL` and either `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_API_KEY` in the Studio launcher environment. Restart Studio. Only the typed request and public command vocabulary are submitted to this provider. Use synthetic identifiers and omit customer details, personal names and secrets. Never include these settings in an invitation. The built-in tests use a simulated model response.
 
 ## Enforce an organization boundary

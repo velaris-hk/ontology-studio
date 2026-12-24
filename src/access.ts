@@ -19,7 +19,7 @@ import {
 } from '../examples/access.ts'
 import { ensure, Problem, type Actor } from './shared.ts'
 import { lock } from './catalog.ts'
-import { audit, type DB, type Pool } from './db.ts'
+import { writeIn, audit, type DB, type Pool } from './db.ts'
 
 const field = z
   .string()
@@ -190,6 +190,14 @@ async function workspaces(db: DB, i: Principal) {
     if (row.issuer ? row.issuer !== i.issuer : !bootstrap) return []
     const policy: AccessPolicy =
       row.policy ?? firstPolicy(i.directory, i.user, row.id === 'haohu' || i.issuer === 'demo')
+    // Pre-center policies have a complete owner menu from an earlier schema.
+    const owner = policy.profiles.find((p) => p.key === 'owner')
+    if (owner && !owner.menus.includes('center')) {
+      owner.menus.push('center')
+      const reader = policy.profiles.find((p) => p.key === 'reviewer')
+      if (reader && !restricted(reader) && reader.actions.includes('check') && !reader.menus.includes('center'))
+        reader.menus.push('center')
+    }
     const profiles = options(policy, i)
     return profiles.length
       ? [{ id: String(row.id), title: String(row.title), version: row.version ?? 0, policy, profiles }]
@@ -296,16 +304,24 @@ export async function bootstrapSpace(tx: DB, id: string, a: Access) {
   const p = firstPolicy(a.identity.directory, a.identity.user, false)
   await tx`insert into access_versions(space,version,issuer,policy,author,reason)values(${id},1,${a.identity.issuer},${tx.json(p)},${a.actor.id},'创建独立组织空间')`
 }
-export async function accessCommand(db: Pool, s: string, a: Access, verb: string, input: unknown) {
+export async function accessCommand(
+  db: Pool,
+  s: string,
+  a: Access,
+  verb: string,
+  input: unknown,
+  transaction?: DB,
+) {
   ensure(a.view.current.key === 'owner', '仅组织管理员可以配置访问策略', 403)
   const i = a.identity
+  const reader = transaction ?? db
   if (verb === 'invite') return invite(a.session, s, a.view.version)
   if (verb === 'collect') return collect(a.session, s, a.view.version, input)
   if (verb === 'overview' || verb === 'plan') {
     const history =
-      await db`select version,reason,author,created_at from access_versions where space=${s} and issuer=${i.issuer} order by version desc limit 12`
+      await reader`select version,reason,author,created_at from access_versions where space=${s} and issuer=${i.issuer} order by version desc limit 12`
     const events =
-      await db`select principal,profile,event,at from access_events where space=${s} order by seq desc limit 30`
+      await reader`select principal,profile,event,at from access_events where space=${s} order by seq desc limit 30`
     const profiles = templates(i.directory).map((t) => {
       const prev = a.policy.profiles.find((o) => o.key === t.key)
       return prev ? { ...prev, label: t.label } : t
@@ -324,7 +340,7 @@ export async function accessCommand(db: Pool, s: string, a: Access, verb: string
       validatePolicy(
         policy,
         i,
-        (await db`select code from scenarios where space=${s}`).map((r) => r.code),
+        (await reader`select code from scenarios where space=${s}`).map((r) => r.code),
       )
       return { ...draft, policy, commands: lines, previous: a.view.version }
     }
@@ -346,9 +362,9 @@ export async function accessCommand(db: Pool, s: string, a: Access, verb: string
   validatePolicy(
     policy,
     i,
-    (await db`select code from scenarios where space=${s}`).map((x) => x.code),
+    (await reader`select code from scenarios where space=${s}`).map((x) => x.code),
   )
-  return db.begin(async (tx) => {
+  return writeIn(db, transaction, async (tx) => {
     await lock(tx, s)
     const [last] =
       await tx`select version,issuer from access_versions where space=${s} order by version desc limit 1`

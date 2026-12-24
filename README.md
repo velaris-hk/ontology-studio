@@ -6,9 +6,11 @@ Ontology Studio connects a business decision to the objects, evidence, rules and
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-![Previewing a proposed change to order access, workflow entry, voucher permissions and session timeout](docs/v0.13/access.png)
+**New in 0.14.0 · [AI configuration center](docs/ai-center.md)**
 
-*New in 0.13.0* · [Identity and data access](docs/access.md) supports Zhimai session sign-in, organization workspaces and an automatic policy editor. Ask a local Agent to propose a batch of changes or enter Chinese instructions and review the impact before publishing. The screenshot uses synthetic data. The workbench UI is in Simplified Chinese.
+Describe a business change, answer follow-up questions and review one proposal across the ontology, rules, workflow bindings, verification feeds and access policy. Studio runs the checks locally. An independent reviewer signs off before the author can publish the bundle. The workbench UI is in Simplified Chinese.
+
+![Simulated supplier onboarding rule and model changes awaiting independent review in a standalone demo](docs/v0.14/center.png)
 
 ## Try it locally
 
@@ -27,6 +29,10 @@ pnpm start
 4. Select **演练** in [Sync operations](http://127.0.0.1:39850/#ops). Find the new ticket, inspect its timeline and [follow the recovery steps](docs/dispatch.md). Demo messages stay on loopback. Testing an external destination sends a real message.
 
 The standalone runner creates a local PostgreSQL cluster and binds the workbench to loopback. Set `STUDIO_PORT` or `STUDIO_PG_PORT` to override ports 39850 and 55473. Run `python3 scripts/local.py status` to inspect services and `python3 scripts/local.py stop` to stop them. Keep `.local/` private. It contains credentials, logs and database files.
+
+## Configure by conversation
+
+[Choose a model](docs/ai-center.md#choose-a-provider) on the server, then open the [configuration center](http://127.0.0.1:39850/#center). Try **新增对象和规则** to model supplier eligibility. A connected Zhimai lab adds the [three Haohu scenarios](docs/ai-center.md#haohu-pilot). Model calls are off by default.
 
 ## Who can do what?
 
@@ -75,6 +81,8 @@ pnpm test:org
 pnpm test:org:ui
 pnpm test:iam
 pnpm test:iam:ui
+pnpm test:center
+pnpm test:center:ui
 ```
 
 Run tests sequentially. Database tests use a dedicated `studio_test` database. Browser tests require Chrome and accept `CHROME_BIN`. Local role switching is for development. Do not expose the demo server to an untrusted network.

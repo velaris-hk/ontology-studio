@@ -31,6 +31,7 @@ export async function migrate(db: Pool) {
       '012-dispatch',
       '013-organization',
       '014-access',
+      '015-ai-center',
     ]) {
       const [exists] = await tx`select 1 from studio_migrations where id=${name}`
       if (!exists) {
@@ -40,6 +41,11 @@ export async function migrate(db: Pool) {
       }
     }
   })
+}
+// Join the caller's transaction when validating or applying an entire reviewed change set.
+export async function writeIn<T>(db: Pool, active: DB | undefined, change: (tx: DB) => Promise<T>): Promise<T> {
+  if (active) return change(active)
+  return db.begin(change) as Promise<T>
 }
 export async function audit(
   db: DB,

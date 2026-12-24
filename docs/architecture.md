@@ -4,6 +4,10 @@
 
 Start with a question a refund reviewer might ask. **Which return record justified this refund, which rule used it and what happens if the record changes?** The graph describes the order and return. A published source supplies the facts. A versioned rule decides what to check. A case records which facts and approvals were used. If a verification feed fails, the operator can find and recheck the affected cases.
 
+## Follow a configuration change
+
+The [conversation](../web/config-center.tsx) sends one request to the [configuration center](../src/config-center.ts). The [provider adapter](../src/model-gateway.ts) returns either questions or a [typed proposal](../src/config-language.ts). The [compiler](../src/config-compiler.ts) resolves identifiers and constructs rule bindings. The [runtime](../src/config-runtime.ts) reuses the catalog, rule, voucher, feed and access services in one PostgreSQL transaction. A simulation rolls back its writes before saving the report. The [plan record](../db/015-ai-center.sql) binds the reviewed revision to its inputs. See [review, release and failure handling](ai-center.md).
+
 ## Follow the decision
 
 ```mermaid

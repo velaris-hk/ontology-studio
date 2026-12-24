@@ -1,0 +1,116 @@
+import { ensure, Problem } from './shared.ts'
+import { z } from 'zod'
+
+export function provider() {
+  const e = process.env
+  const kind = e.STUDIO_AI_PROVIDER ?? (e.STUDIO_ACCESS_AI === '1' ? 'anthropic' : 'off')
+  if (kind === 'gemini' && (e.ZHIMAI_GEMINI_KEY || e.GEMINI_API_KEY)) {
+    const model = e.STUDIO_AI_MODEL || e.ZHIMAI_KNOWLEDGE_MODEL || 'gemini-3.6-flash'
+    if (/^[a-zA-Z0-9._-]{1,96}$/.test(model)) return { kind, model } as const
+  }
+  if (
+    kind === 'anthropic' &&
+    e.ANTHROPIC_MODEL &&
+    e.ANTHROPIC_BASE_URL?.startsWith('https://') &&
+    (e.ANTHROPIC_AUTH_TOKEN || e.ANTHROPIC_API_KEY)
+  )
+    return { kind, model: e.ANTHROPIC_MODEL } as const
+  return null
+}
+export const modelReady = () => !!provider()
+let inFlight = 0
+export async function askModel<T>(
+  system: string,
+  text: string,
+  shape: z.ZodType<T>,
+  send: typeof fetch = fetch,
+) {
+  const settings = provider()
+  ensure(settings, '尚未配置模型服务，请先为工作台启用服务端连接。', 409)
+  ensure(inFlight < 3, '有其他生成任务，请稍后重试', 429)
+  const { kind, model } = settings
+  const e = process.env
+  const google = kind === 'gemini'
+  const url = google
+    ? 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent'
+    : e.ANTHROPIC_BASE_URL!.replace(/\/$/, '') + '/v1/messages'
+  const headers: Record<string, string> = { 'content-type': 'application/json' }
+  if (google) headers['x-goog-api-key'] = e.ZHIMAI_GEMINI_KEY || e.GEMINI_API_KEY!
+  else {
+    headers['anthropic-version'] = '2023-06-01'
+    if (e.ANTHROPIC_AUTH_TOKEN) headers.authorization = 'Bearer ' + e.ANTHROPIC_AUTH_TOKEN
+    else headers['x-api-key'] = e.ANTHROPIC_API_KEY!
+  }
+  const payload = google
+    ? {
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text }] }],
+        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192, temperature: 0.2 },
+      }
+    : { model, max_tokens: 6000, system, messages: [{ role: 'user', content: text }] }
+  const start = Date.now()
+  inFlight++
+  try {
+    const response = await send(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      redirect: 'error',
+      signal: AbortSignal.timeout(90000),
+    })
+    // A provider rejection must never invalidate a Studio session or forward credentials elsewhere.
+    if ([401, 403].includes(response.status))
+      throw new Problem(
+        502,
+        '模型服务拒绝认证（HTTP ' + response.status + '），请核对所选服务的服务端凭据及模型权限。',
+      )
+    ensure(response.status !== 429, '模型额度或频率受限，请稍后重试。', 429)
+    ensure(response.ok, '模型请求未完成（HTTP ' + response.status + '）', 502)
+    const data = await response.json()
+    const output = google ? data.candidates?.[0] : data
+    const parts = google ? output?.content?.parts : output?.content
+    const raw = Array.isArray(parts)
+      ? parts
+          .filter((p) => !p.thought && typeof p.text === 'string')
+          .map((p) => p.text)
+          .join('')
+          .trim()
+      : ''
+    ensure(
+      raw.length > 0 &&
+        raw.length < 48000 &&
+        (google ? output.finishReason === 'STOP' : data.stop_reason !== 'max_tokens'),
+      '模型未返回完整指令，请缩小需求后重试',
+      422,
+    )
+    const value = shape.parse(JSON.parse(raw.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')))
+    const tokens = google
+      ? data.usageMetadata?.totalTokenCount
+      : (data.usage?.input_tokens ?? 0) + (data.usage?.output_tokens ?? 0)
+    const version = google ? data.modelVersion : data.model
+    return {
+      value,
+      receipt: {
+        kind,
+        model: typeof version === 'string' ? version.slice(0, 100) : model,
+        tokens: Number.isSafeInteger(tokens) ? tokens : 0,
+        elapsed: Date.now() - start,
+      },
+    }
+  } catch (err) {
+    if (err instanceof Problem) throw err
+    if (err instanceof z.ZodError)
+      throw new Problem(
+        422,
+        '模型返回的配置不完整，请补充或重新描述。请核对 ' +
+          err.issues
+            .slice(0, 3)
+            .map((v) => v.path.join('.'))
+            .join('、'),
+      )
+    if (err instanceof SyntaxError) throw new Problem(422, '模型未返回有效的结构化配置，请重新描述。')
+    throw new Problem(502, '模型连接失败或超时，未应用任何变更。')
+  } finally {
+    inFlight--
+  }
+}

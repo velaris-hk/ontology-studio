@@ -10,6 +10,7 @@ import {
   switchProfile,
   type Access,
 } from './access.ts'
+import { center } from './config-center.ts'
 import { receivePlan } from './access-plan.ts'
 import { checkRequest, checkRows, selectState, visibleTickets } from './permissions.ts'
 import { restricted } from '../examples/access.ts'
@@ -375,6 +376,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     ensure(a.role !== 'viewer', '当前为只读身份', 403)
+    if (path.startsWith('/api/center/')) {
+      send(await center(db, s, user, s === 'haohu' ? c : null, path.slice('/api/center/'.length), x))
+      return
+    }
     if (path.startsWith('/api/access/')) {
       send(await accessCommand(db, s, user, path.slice('/api/access/'.length), x))
       return

@@ -240,6 +240,26 @@ def paper():
     )
 
 
+def configure_ai(extra):
+    # Opt in once per local installation. Never forward keys to the host or provisioner.
+    choice = HOME / "ai-provider"
+    provider = os.environ.get("STUDIO_AI_PROVIDER") or (
+        choice.read_text().strip() if choice.exists() else
+        ("anthropic" if os.environ.get("STUDIO_ACCESS_AI") == "1" else "off")
+    )
+    if provider == "off":
+        return
+    if provider not in ("gemini", "anthropic"):
+        raise RuntimeError("STUDIO_AI_PROVIDER must be gemini, anthropic or off")
+    extra["STUDIO_AI_PROVIDER"] = provider
+    names = ("STUDIO_AI_MODEL", "ZHIMAI_KNOWLEDGE_MODEL", "ZHIMAI_GEMINI_KEY", "GEMINI_API_KEY") if provider == "gemini" else (
+        "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"
+    )
+    for key in names:
+        if os.environ.get(key):
+            extra[key] = os.environ[key]
+
+
 def main(action):
     if action == "rehost":
         stop("paperclip")
@@ -262,6 +282,9 @@ def main(action):
         return
     postgres()
     if action == "db":
+        return
+    if action == "center-test":
+        cmd([NODE, "--test", "tests/center.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
     if action == "access-test":
         cmd([NODE, "--test", "tests/access.test.ts"], {"DATABASE_URL": dsn("studio_test")})
@@ -290,7 +313,7 @@ def main(action):
             {"DATABASE_URL": dsn("studio_test")},
         )
         return
-    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui"):
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui"):
         testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
         portfree(testport)
         cmd([NODE, "scripts/build.mjs"])
@@ -317,6 +340,7 @@ def main(action):
                         "ops-ui": "tests/ops-center.mjs",
                         "org-ui": "tests/organization.mjs",
                         "access-ui": "tests/iam.mjs",
+                        "center-ui": "tests/center.mjs",
                         "dispatch-ui": "tests/dispatch.mjs",
                         "modeling-test": "tests/modeling.mjs",
                         "canvas-test": "tests/canvas.mjs",
@@ -353,13 +377,8 @@ def main(action):
         )
     if action == "provision":
         return
+    configure_ai(extra)
     stop("studio")
-    # Pass only these optional settings to Studio, never to the host or provisioner.
-    if os.environ.get("STUDIO_ACCESS_AI") == "1":
-        for key in ("STUDIO_ACCESS_AI", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL",
-                    "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"):
-            if os.environ.get(key):
-                extra[key] = os.environ[key]
     cmd([NODE, "scripts/build.mjs"])
     run("studio", WEB, ["src/server.ts"], BASE, extra, "/api/health")
 
@@ -381,6 +400,8 @@ if __name__ == "__main__":
         "canvas-test",
         "feeds-test",
         "ops-test",
+        "center-ui",
+        "center-test",
         "access-test",
         "access-ui",
         "org-test",

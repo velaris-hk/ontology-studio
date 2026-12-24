@@ -72,6 +72,21 @@ export function checkRequest(p: Profile, path: string, input: Input = {}) {
   }
   guard(path.startsWith('/api/'))
   const route = path.slice(5)
+  if (route.startsWith('center/')) {
+    guard(!restricted(p) && !p.post && p.menus.includes('center'))
+    if (p.key === 'reviewer') guard(can(p, 'check') && ['center/overview', 'center/review'].includes(route))
+    else
+      guard(
+        p.key === 'owner' &&
+          route !== 'center/review' &&
+          can(p, 'model') &&
+          can(p, 'rule') &&
+          can(p, 'feed') &&
+          can(p, 'access') &&
+          can(p, 'publish'),
+      )
+    return
+  }
   if (restricted(p))
     guard(
       /^dispatch\/(board|detail|move)$/.test(route) ||

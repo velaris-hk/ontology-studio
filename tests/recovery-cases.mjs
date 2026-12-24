@@ -7,29 +7,32 @@ import { existsSync } from 'node:fs'
 import { reviewFixture } from './reviewer.mjs'
 const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 import { assignment } from './org-fixture.mjs'
-const access = process.argv.includes('--access')
+const center = process.argv.includes('--center')
+const access = center || process.argv.includes('--access')
 const org = access || process.argv.includes('--org')
 const dispatch = process.argv.includes('--dispatch')
 const ops = org || dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers')
-const prefix = access
-  ? '.local/iam-'
-  : org
-    ? '.local/org-'
-    : dispatch
-      ? '.local/dispatch-'
-      : ops
-        ? '.local/ops-'
-        : feed
-          ? '.local/feeds-'
-          : policy
-            ? '.local/policy-'
-            : proof
-              ? '.local/voucher-'
-              : '.local/'
-const plans = JSON.parse(await readFile(ops ? '.local/feeds-plans.json' : prefix + 'plans.json'))
+const prefix = center
+  ? '.local/center-'
+  : access
+    ? '.local/iam-'
+    : org
+      ? '.local/org-'
+      : dispatch
+        ? '.local/dispatch-'
+        : ops
+          ? '.local/ops-'
+          : feed
+            ? '.local/feeds-'
+            : policy
+              ? '.local/policy-'
+              : proof
+                ? '.local/voucher-'
+                : '.local/'
+const plans = JSON.parse(await readFile(ops && !center ? '.local/feeds-plans.json' : prefix + 'plans.json'))
 const chain = process.argv.includes('--chain')
 const path = prefix + (chain ? 'chain-lab.json' : 'recovery-lab.json')
 const journal = existsSync(path) ? JSON.parse(await readFile(path)) : { rules: plans.rev, items: [] }
@@ -69,7 +72,19 @@ const snap = async (name) => {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (access ? 'iam-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') +
+      (center
+        ? 'center-case-'
+        : access
+          ? 'iam-'
+          : ops
+            ? 'v10-'
+            : feed
+              ? 'v9-'
+              : policy
+                ? 'v8-'
+                : proof
+                  ? 'proof-'
+                  : 'case-') +
       name +
       '.png',
     fullPage: true,
@@ -146,13 +161,15 @@ try {
   assert.ok(
     active === plans.rev &&
       version.publish_note.includes(
-        feed
-          ? '合成验真连接'
-          : policy
-            ? '合成自定义凭证配置'
-            : proof
-              ? '合成凭证验真演练'
-              : '合成三节点补证演练',
+        center
+          ? 'AI 配置中心'
+          : feed
+            ? '合成验真连接'
+            : policy
+              ? '合成自定义凭证配置'
+              : proof
+                ? '合成凭证验真演练'
+                : '合成三节点补证演练',
       ),
   )
   if (access) {
@@ -419,15 +436,16 @@ async function runProof(entry, scenario, stage) {
   const item = await start(entry, scenario, stage)
   const current = async () => (await get()).runs.find((t) => t.id === item.id)
   let r = await reviewFixture(api, item)
-  const nodes = chain ? ['O04', 'O09', 'R12'] : [stage]
+  const nodes = chain ? ['O04', 'O09', 'R12'] : center && stage !== 'R12' ? [stage, 'R12'] : [stage]
   for (let n = r.attempt; n < nodes.length; n++) {
     const node = nodes[n],
       post = org ? assignment(node, entry).reviewer : { O04: 'logistics', O09: 'care', R12: 'finance' }[node]
     const file = scenario + '-' + entry + '-' + node + '.' + { O04: 'png', O09: 'pdf', R12: 'xlsx' }[node]
-    const dir = policy && scenario === 'D1012-L1' ? 'examples/verification/' : 'examples/vouchers/',
+    const dir =
+        policy && node === 'R12' && scenario !== 'D1013-L1' ? 'examples/verification/' : 'examples/vouchers/',
       bytes = await readFile(dir + file)
     const ctx = { id: item.id, caseId: item.caseId, rev: r.external_rev, attempt: n }
-    const tag = entry + '-' + stage + (chain ? '-' + node : '')
+    const tag = entry + '-' + stage + (chain || n > 0 ? '-' + node : '')
     console.log(tag, item.caseId, r.current_step, r.state, r.error)
     assert.ok(
       r.state === 'need' &&
@@ -448,10 +466,10 @@ async function runProof(entry, scenario, stage) {
     await show(item)
     for (
       let i = r.supplements.filter((t) => t.node === node && t.state === 'rejected').length;
-      i < (chain ? 1 : 2);
+      i < (chain || n > 0 ? 1 : 2);
       i++
     ) {
-      const reject = !chain && i === 0
+      const reject = !chain && n === 0 && i === 0
       let sub = (await current()).supplements.find((t) => t.state === 'pending')
       if (!sub) {
         const upload = async (from) => {
@@ -605,7 +623,7 @@ async function runProof(entry, scenario, stage) {
     r = await reviewFixture(api, item)
   }
   assert.equal(r.state, 'accepted', r.error || r.state)
-  assert.equal(r.summary.contribution, stage === 'R12' || chain ? 24500 : 25000)
+  assert.equal(r.summary.contribution, stage === 'R12' || chain || center ? 24500 : 25000)
   await show(item)
   await p.locator('.rc-list').last().locator('summary').first().click()
   await p.locator('.math summary').click()

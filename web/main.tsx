@@ -1,3 +1,5 @@
+import { ConfigurationCenter } from './config-center.tsx'
+import { Orbit } from 'lucide-react'
 import { AccessCenter } from './access.tsx'
 import { KeyRound, LogOut } from 'lucide-react'
 import type { Menu as AccessMenu } from '../examples/access.ts'
@@ -57,6 +59,7 @@ import { Unsaved, confirmDiscard } from './edit-guard.ts'
 import { CanvasEditor } from './canvas-editor.tsx'
 import './canvas-editor.css'
 const firstPage = [
+  '#center',
   '#access',
   '#organization',
   '#dispatch',
@@ -72,6 +75,7 @@ const firstPage = [
   : 'graph'
 
 const pages = [
+  { key: 'center', label: 'AI 配置中心', icon: Orbit },
   { key: 'graph', label: '对象图谱', icon: Network },
   { key: 'model', label: '本体模型', icon: Box },
   { key: 'canvas', label: '图谱编辑', icon: Waypoints },
@@ -141,11 +145,14 @@ function App() {
   useEffect(() => {
     const onHash = () => {
       const target = location.hash.slice(1)
-      if (!['access', 'organization', 'dispatch', 'ops', 'feeds'].includes(target) || target === page) return
+      if (!['center', 'access', 'organization', 'dispatch', 'ops', 'feeds'].includes(target) || target === page)
+        return
       if (
         !d ||
         !permitted(target) ||
-        (['organization', 'access'].includes(target) ? d.actor.role !== 'owner' : space !== 'haohu') ||
+        (['organization', 'access'].includes(target)
+          ? d.actor.role !== 'owner'
+          : target !== 'center' && space !== 'haohu') ||
         (d.actor.post && target !== 'dispatch') ||
         d.actor.role === 'viewer' ||
         pending.current ||
@@ -199,7 +206,7 @@ function App() {
   useEffect(() => {
     if (firstPage === 'bindings') sessionStorage.removeItem('ruleRev:haohu')
     void reload(
-      firstPage !== 'graph' && firstPage !== 'access'
+      !['graph', 'access', 'center'].includes(firstPage)
         ? 'haohu'
         : sessionStorage.getItem('workspace') || 'haohu',
     )
@@ -316,7 +323,7 @@ function App() {
   const go = (to: string, source = '') => {
     setClause(source)
     if (location.hash && to !== location.hash.slice(1)) history.replaceState(null, '', location.pathname)
-    if (['ops', 'dispatch', 'organization', 'access'].includes(to))
+    if (['center', 'ops', 'dispatch', 'organization', 'access'].includes(to))
       history.replaceState(null, '', location.pathname + '#' + to)
     setPage(to)
     expand(false)
@@ -470,9 +477,17 @@ function App() {
                 if (next.post) go(page === 'dispatch' ? 'dispatch' : 'runs')
                 else
                   go(
-                    ['dispatch', 'ops', 'feeds', 'modeling', 'rules', 'bindings', 'runs', 'canvas'].includes(
-                      page,
-                    ) && next.role !== 'viewer'
+                    [
+                      'center',
+                      'dispatch',
+                      'ops',
+                      'feeds',
+                      'modeling',
+                      'rules',
+                      'bindings',
+                      'runs',
+                      'canvas',
+                    ].includes(page) && next.role !== 'viewer'
                       ? page
                       : 'graph',
                   )
@@ -561,7 +576,8 @@ function App() {
         </div>
       </nav>
       <main key={page === 'bindings' ? 'rules' : page} className={page === 'graph' ? 'explore' : ''}>
-        {page !== 'access' &&
+        {page !== 'center' &&
+          page !== 'access' &&
           page !== 'organization' &&
           page !== 'dispatch' &&
           page !== 'feeds' &&
@@ -722,6 +738,11 @@ function App() {
               />
             )}
           </>
+        )}
+        {page === 'center' && (
+          <Unsaved value={unsaved}>
+            <ConfigurationCenter key={space + d.access.current.key} d={d} changed={() => void reload()} />
+          </Unsaved>
         )}
         {page === 'access' && owner && (
           <Unsaved value={unsaved}>

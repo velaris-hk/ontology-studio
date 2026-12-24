@@ -3,7 +3,7 @@ export { onFailure } from './feed-events.ts'
 import { randomUUID } from 'node:crypto'
 import { seal, unlock } from './local-secrets.ts'
 import { z } from 'zod'
-import { audit, type DB, type Pool } from './db.ts'
+import { writeIn, audit, type DB, type Pool } from './db.ts'
 import { ensure, Problem, type Actor } from './shared.ts'
 import { capabilities, type Plan } from '../examples/recovery.ts'
 import type { FeedConfig } from '../examples/feeds.ts'
@@ -185,7 +185,14 @@ export function schedule(db: Pool) {
   void run()
   return setInterval(run, 15000).unref()
 }
-export async function feedCommand(db: Pool, s: string, a: Actor, verb: string, input: unknown) {
+export async function feedCommand(
+  db: Pool,
+  s: string,
+  a: Actor,
+  verb: string,
+  input: unknown,
+  transaction?: DB,
+) {
   ensure(s === 'haohu' && a.role === 'owner' && !a.post, '仅建模管理员可管理连接', 403)
   if (verb === 'preview' || verb === 'create') {
     const { node, config, access } = newFeed.parse(input)
@@ -204,7 +211,7 @@ export async function feedCommand(db: Pool, s: string, a: Actor, verb: string, i
       }
     const id = randomUUID(),
       sealed = await seal(id, access)
-    return db.begin(async (tx) => {
+    return writeIn(db, transaction, async (tx) => {
       await tx`insert into proof_feeds(space,id,node,title,author,config,sealed) values(${s},${id},${node},${config.title},${a.id},${tx.json(config)},${sealed})`
       const result = await saveBatch(tx, s, id, a.id, config, out)
       await audit(tx, s, a.id, '新建验真连接', node, { feed: id, kind: config.kind, demo: config.demo })

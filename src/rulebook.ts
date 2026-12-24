@@ -6,7 +6,7 @@ import { routeSchema, validateFlow, validateRoute, receiptTests, routedEffect, t
 import { compile } from './expression.ts'
 import { ensure, key, text, Problem, type Actor, type Facts, type Model } from './shared.ts'
 import { model, lock } from './catalog.ts'
-import { audit, type Pool, type DB } from './db.ts'
+import { writeIn, audit, type Pool, type DB } from './db.ts'
 import { returns, type Slot } from '../examples/return-rules.ts'
 
 export const engine = 'expr-1'
@@ -174,6 +174,7 @@ export async function editRules(
   action: string,
   input: unknown,
   flow?: Flow | null,
+  transaction?: DB,
 ) {
   const review = action === 'review'
   ensure(
@@ -181,7 +182,7 @@ export async function editRules(
     review ? '须由资料审核员复核' : '仅建模管理员可以操作',
     403,
   )
-  return db.begin(async (tx) => {
+  return writeIn(db, transaction, async (tx) => {
     await lock(tx, s)
     const { definition, rev: modelRev } = await model(tx, s)
     const [current] =

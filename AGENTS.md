@@ -8,6 +8,7 @@ Run from the repository root with Node 24+, pnpm 9.15.4, Python 3.10+ and Postgr
 
 | Change | Start reading | Run |
 | --- | --- | --- |
+| [AI configuration center](docs/ai-center.md) | `src/config-center.ts`, `src/config-language.ts`, `src/config-runtime.ts`, `web/config-center.tsx` | `pnpm test:center`, `pnpm test:center:ui` after `pnpm proofs:setup` |
 | Object, relation or approval | `src/catalog.ts`, `src/modeling.ts`, `src/proposals.ts` | `pnpm test` |
 | Rule, simulation, role or Agent | `src/rulebook.ts`, `src/routing.ts`, `src/runs.ts`, `integrations/zhimai/runtime.ts` | `pnpm test` |
 | Evidence and verification | `src/supplements.ts`, `src/proof-store.ts`, `src/policy-engine.ts` | `pnpm test:policy`, `pnpm test:vouchers` with local recognition dependencies |
@@ -21,6 +22,7 @@ Run `pnpm check` and `pnpm build` for TypeScript and UI changes. Run database su
 
 ## Local boundaries
 
+- The center tests use a simulated provider or no provider. The separate `test:center:pilot` command can call a configured model and publish in the isolated Haohu fixture. Verify the [pilot prerequisites](docs/ai-center.md#haohu-pilot) before running it.
 - `pnpm start` starts the standalone service. `pnpm local` provisions a separate Zhimai integration and needs the external host and catalog. The `:cases` and `:pilot` scripts change synthetic cases and can temporarily interrupt demo feeds. Use only with that fixture and no other active case work.
 - `test:iam:configure` publishes two local demo policy versions. Use the [isolated sequence](docs/access.md#reproduce-the-checks). Keep Agent invitations single-use and model credentials outside the repository. Test a denied direct request as well as the visible UI.
 - `test:org:configure` and `test:org:access` publish real local configuration versions in the isolated Haohu fixture. Never run them on a shared tenant. See the [sequence and prerequisites](docs/organization.md). Scope overrides select a role. Only the current host grant and local duty together authorize action.

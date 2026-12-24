@@ -3,7 +3,8 @@ import { readFile, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { assignment } from './org-fixture.mjs'
-const access = process.argv.includes('--access')
+const center = process.argv.includes('--center')
+const access = center || process.argv.includes('--access')
 const org = access || process.argv.includes('--org')
 const dispatch = process.argv.includes('--dispatch')
 const ops = org || dispatch || process.argv.includes('--ops')
@@ -11,27 +12,45 @@ const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = access
-    ? '.local/iam-'
-    : org
-      ? '.local/org-'
-      : dispatch
-        ? '.local/dispatch-'
-        : ops
-          ? '.local/ops-'
-          : feed
-            ? '.local/feeds-'
-            : policy
-              ? '.local/policy-'
-              : proof
-                ? '.local/voucher-'
-                : '.local/'
+  prefix = center
+    ? '.local/center-'
+    : access
+      ? '.local/iam-'
+      : org
+        ? '.local/org-'
+        : dispatch
+          ? '.local/dispatch-'
+          : ops
+            ? '.local/ops-'
+            : feed
+              ? '.local/feeds-'
+              : policy
+                ? '.local/policy-'
+                : proof
+                  ? '.local/voucher-'
+                  : '.local/'
 const registry = proof ? JSON.parse(await readFile('examples/vouchers/issued.json')) : []
 if (policy)
   for (const x of registry.filter((t) => t.scenario === 'D1012-L1'))
     x.sha256 = createHash('sha256')
       .update(await readFile('examples/verification/' + x.name))
       .digest('hex')
+if (center)
+  for (const scenario of ['D1010-L1', 'D1011-L1'])
+    for (const entry of ['native', 'agent']) {
+      const name = scenario + '-' + entry + '-R12.xlsx'
+      registry.push({
+        scenario,
+        entry,
+        node: 'R12',
+        fields: {},
+        issuer: '皓湖模拟财务部',
+        name,
+        sha256: createHash('sha256')
+          .update(await readFile('examples/verification/' + name))
+          .digest('hex'),
+      })
+    }
 const attachments = new Set()
 const verifyFiles = (r) => {
   if (!proof) return
@@ -79,19 +98,26 @@ const verifyFiles = (r) => {
           ['支付回执号', 'DEMO-V' + r.scenario.slice(1, 5), original.fields.支付回执号],
           ['到账金额', '¥179.99', '¥180.00'],
         ],
-        R12: [
-          ['变动费用', '¥75.00', '¥95.00'],
-          ['未分摊金额', '¥27.00', '¥7.00'],
-          ['分摊版本', 'alloc-demo-v1', 'alloc-demo-v2'],
-          ['是否暂估', '是', '否'],
-        ],
+        R12:
+          center && ['D1010-L1', 'D1011-L1'].includes(r.scenario)
+            ? [
+                ['变动费用', '¥90.00', '¥95.00'],
+                ['未分摊金额', '¥12.00', '¥7.00'],
+                ['分摊版本', 'alloc-demo-v1', 'alloc-demo-v2'],
+              ]
+            : [
+                ['变动费用', '¥75.00', '¥95.00'],
+                ['未分摊金额', '¥27.00', '¥7.00'],
+                ['分摊版本', 'alloc-demo-v1', 'alloc-demo-v2'],
+                ['是否暂估', '是', '否'],
+              ],
       }[sub.node],
     )
   }
 }
 const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 const { rules, items } = JSON.parse(await readFile(prefix + 'recovery-lab.json'))
-const plans = JSON.parse(await readFile(ops ? '.local/feeds-plans.json' : prefix + 'plans.json'))
+const plans = JSON.parse(await readFile(ops && !center ? '.local/feeds-plans.json' : prefix + 'plans.json'))
 const req = await fetch(url + '/api/state?space=haohu', { redirect: 'error' })
 const { integration: c, runs, facts, scenarios, space, access: login } = await req.json()
 if (access) assert.equal(login.mode, 'local_implicit')
@@ -139,6 +165,8 @@ const getJob = async (t, entry) => {
 }
 for (const item of items) {
   const { entry, node, id, caseId, before, events, scenario } = item
+  const downstream = center && node !== 'R12'
+  const finalAttempt = attempt + (downstream ? 1 : 0)
   const r = runs.find((t) => t.id === id && t.case_id === caseId)
   assert.ok(
     r &&
@@ -147,7 +175,7 @@ for (const item of items) {
       !r.invalid &&
       r.source_mode === 'synthetic' &&
       r.rule_rev === rules &&
-      r.attempt === attempt &&
+      r.attempt === finalAttempt &&
       !r.resumable,
   )
   verifyFiles(r)
@@ -164,28 +192,53 @@ for (const item of items) {
   const plan = plans.policies.find((x) => x.binding.node === node)
   if (org) assert.ok(r.org_version)
   assert.deepEqual(
-    r.recovery.plan,
+    downstream ? r.supplements[1].plan : r.recovery.plan,
     org ? { ...plan.binding.recovery, reviewer: assignment(node, entry).reviewer } : plan.binding.recovery,
   )
-  assert.equal(r.recovery.node, node)
+  assert.equal(r.recovery.node, downstream ? 'R12' : node)
   const post = org ? assignment(node, entry).reviewer : { O04: 'logistics', O09: 'care', R12: 'finance' }[node]
-  assert.equal(r.recovery.plan.reviewer, post)
+  assert.equal(r.recovery.plan.reviewer, downstream ? 'ops' : post)
+  if (downstream) {
+    const sub = r.supplements[2],
+      last = plans.policies.find((t) => t.binding.node === 'R12')
+    assert.deepEqual(sub.plan, last.binding.recovery)
+    assert.deepEqual(r.recovery.plan, sub.plan)
+    assert.ok(
+      sub.author !== sub.reviewer &&
+        sub.node === 'R12' &&
+        sub.review_post === 'ops' &&
+        sub.case_rev === r.steps.find((t) => t.step === 'R12' && t.action === 'rule_need').remote_rev,
+    )
+    assert.deepEqual(
+      r.calls.filter((t) => t.rule_key === last.step).map((t) => [t.attempt, t.result, t.effect]),
+      [
+        [1, false, 'need'],
+        [2, true, 'resume'],
+      ],
+    )
+    assert.equal(events[2].state, 'accepted')
+    assert.equal(r.recovery.original.unallocated, 1200)
+    assert.equal(r.summary.unallocated, 700)
+    assert.equal(r.recalculations.find((t) => t.step === 'R12').previous, 25000)
+  }
   assert.deepEqual(
     r.supplements.map((t) => t.state),
-    proof ? ['rejected', 'approved'] : ['rejected', 'approved', 'approved'],
+    proof && !downstream ? ['rejected', 'approved'] : ['rejected', 'approved', 'approved'],
   )
   assert.ok(
-    r.supplements.every(
-      (t) =>
-        t.author !== t.reviewer &&
-        t.plan.reviewer === post &&
-        t.review_post === post &&
-        t.case_rev === before.rev &&
-        t.materials.documents.length === 2 &&
-        t.node === node,
-    ),
+    r.supplements
+      .slice(0, downstream ? 2 : undefined)
+      .every(
+        (t) =>
+          t.author !== t.reviewer &&
+          t.plan.reviewer === post &&
+          t.review_post === post &&
+          t.case_rev === before.rev &&
+          t.materials.documents.length === 2 &&
+          t.node === node,
+      ),
   )
-  assert.equal(events.length, attempt + 1)
+  assert.equal(events.length, finalAttempt + 1)
   assert.deepEqual(
     events.slice(0, attempt).map((t) => [t.state, t.rev, t.attempt, t.calls, t.summary]),
     [
@@ -193,7 +246,7 @@ for (const item of items) {
       ...(proof ? [] : [['need', before.rev, 1, before.calls.length + (node === 'O04' ? 1 : 2), null]]),
     ],
   )
-  assert.equal(events[attempt].state, node === 'O04' ? 'waiting' : 'accepted')
+  assert.equal(events[attempt].state, node === 'O04' ? 'waiting' : downstream ? 'need' : 'accepted')
   assert.deepEqual(
     r.calls.filter((t) => !t.attempt).map((t) => t.id),
     before.calls,
@@ -207,7 +260,11 @@ for (const item of items) {
   assert.equal(new Set(decisions.map((t) => t.binding_id)).size, attempt + 1)
   assert.deepEqual(
     r.steps.filter((t) => t.action === 'rule_need').map((t) => [t.step, t.attempt, t.remote_rev]),
-    [[node, 0, before.rev], ...(proof ? [] : [[node, 1, before.rev]])],
+    [
+      [node, 0, before.rev],
+      ...(downstream ? [['R12', 1, r.supplements[2].case_rev]] : []),
+      ...(proof ? [] : [[node, 1, before.rev]]),
+    ],
   )
   const response = await fetch(c.origin + '/api/plugins/zhimai.plugin-org/data/flow-detail', {
     method: 'POST',
@@ -248,10 +305,10 @@ for (const item of items) {
   assert.equal(actual.gross, 34000)
   assert.equal(actual.gross, actual.paid - actual.refund + actual.subsidy - actual.cost)
   assert.equal(actual.contribution, actual.gross - actual.variable)
-  assert.equal(actual.contribution, node === 'R12' ? 24500 : 25000)
+  assert.equal(actual.contribution, center || node === 'R12' ? 24500 : 25000)
   assert.equal(actual.variable + actual.unallocated, 10200)
   for (const k of ['R10', 'R12']) assert.equal(v.steps.find((t) => t.stepCode === k).handoffHash, actual[k])
-  const originals = r.recovery.original
+  const originals = downstream ? (node === 'O09' ? r.original : { matched: false }) : r.recovery.original
   for (const field of plan.binding.recovery.fields) {
     const [type, k] = field.split('.')
     const object = scenarios.find((t) => t.code === scenario).object_ids[type]
@@ -278,9 +335,17 @@ for (const item of items) {
     targets[node],
   )
   for (const t of r.recalculations) {
-    assert.deepEqual(t.triggers, [r.supplements[attempt].id])
+    if (!downstream) assert.deepEqual(t.triggers, [r.supplements[attempt].id])
+    else
+      assert.deepEqual(
+        t.triggers.slice().sort(),
+        r.supplements
+          .filter((sub) => sub.state === 'approved' && sub.plan.targets.includes(t.step))
+          .map((sub) => sub.id)
+          .sort(),
+      )
     assert.equal(t.rule_rev, rules)
-    assert.equal(t.attempt, attempt)
+    assert.equal(t.attempt, finalAttempt)
     const source = r.calls.find((a) => a.id === t.source_call)
     assert.equal(source.rule_key, t.step)
     assert.equal(t.result, source.result)
@@ -513,7 +578,7 @@ if (process.argv.includes('--with-chain')) {
     scopedRecalculations: result.scopedRecalculations + 6,
     checks: [...out, ...chain],
   }
-  if (proof) assert.equal(attachments.size, 18)
+  if (proof) assert.equal(attachments.size, center ? 22 : 18)
   await writeFile(prefix + 'recovery-all.json', JSON.stringify(combined, null, 2) + '\n')
   console.log(
     'Combined',

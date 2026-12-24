@@ -1,0 +1,569 @@
+import { useEffect, useState } from 'react'
+import {
+  ArrowUpRight,
+  Check,
+  Boxes,
+  Network,
+  FileCheck2,
+  Database,
+  ShieldCheck,
+  Plus,
+  RefreshCw,
+  Orbit,
+  Play,
+  Undo2,
+  Send,
+} from 'lucide-react'
+import { api, type Data } from './data.ts'
+import { useUnsaved, confirmDiscard } from './edit-guard.ts'
+import type { Intent, Turn } from '../src/config-language.ts'
+import type { applyBundle } from '../src/config-runtime.ts'
+import { feedKinds } from '../examples/feeds.ts'
+import './config-center.css'
+
+const stages = {
+  clarifying: '待补充',
+  draft: '待模拟',
+  pending: '待审核',
+  rejected: '已退回',
+  approved: '待发布',
+  published: '已发布',
+}
+const phase = { clarifying: 0, draft: 1, pending: 2, rejected: 1, approved: 3, published: 4 }
+type Report = Awaited<ReturnType<typeof applyBundle>>
+type Plan = {
+  id: string
+  revision: number
+  stage: keyof typeof stages
+  author: string
+  reviewer: string | null
+  review_note: string | null
+  body: {
+    base: { model: number; rules: number | null; access: number; flow: string | null; org: number }
+    turns: Turn[]
+    value: Intent | { questions: string[] }
+    receipts: { model: string; tokens: number; elapsed: number }[]
+    report?: Report
+  }
+}
+type Board = {
+  plans: Plan[]
+  provider: null | { model: string }
+  counts: { types: number; model: number; rules: number; sources: number; access: number; linked: boolean }
+}
+const roles = { care: '售后', ops: '运营', finance: '财务', logistics: '物流' }
+const nodes = { O04: '退货物流', O09: '退款到账', R12: '成本分摊' }
+const name = (p: Plan) => ('title' in p.body.value ? p.body.value.title : p.body.turns[0].text.slice(0, 28))
+const prompts = [
+  [
+    '退款与经营贡献',
+    '为皓湖电商配置退货物流、退款到账和成本分摊差异的异常补证，复用原有本体，绑定智脉原生工作流和 Agent 双入口。希望补证审核后自动续办并重算，按限定的订单范围给业务经办授权。',
+  ],
+  [
+    '新增对象和规则',
+    '新增供应商对象 Supplier，包含必填的供应商名称 name 和合作天数 days。建立准入规则，合作满 30 天才可通过。保留现有模型。',
+  ],
+  [
+    '调整访问范围',
+    '让业务经办只能查看 D1010-L1 和 D1011-L1，同时保留工作流和 Agent 两个入口，空闲 30 分钟退出。',
+  ],
+]
+
+function Proposal({ p, intent: v }: { p: Plan; intent: Intent }) {
+  const { base, report: r } = p.body
+  const { changes = [], proofs = [], routes = [] } = r ?? {}
+  return (
+    <>
+      <div className="cc-heading">
+        <h2>{v.title}</h2>
+        <small>
+          基于本体 V{base.model} · 规则 R{base.rules ?? 0} · 岗位 V{base.org} · 权限 V{base.access}
+        </small>
+      </div>
+      {r && (
+        <div className="cc-proof">
+          <FileCheck2 size={20} />
+          <div>
+            <strong>模拟通过</strong>
+            <p>
+              {r.total ? r.passed + ' / ' + r.total + ' 项规则测试' : '模型与权限结构检查通过'}
+              {proofs.length ? ' · ' + proofs.length + ' 次凭证验真 · ' + proofs.length + ' 次反向拦截' : ''}
+            </p>
+          </div>
+        </div>
+      )}
+      {!!r?.impact?.length && (
+        <details open className="cc-impact">
+          <summary>原单预演 · {r?.impact.length} 条补证路径</summary>
+          <p>按四张演练原单的已发布事实逐节点比对，列出可能需要补证的环节。</p>
+          {r?.impact.map((row) => (
+            <p key={row.scenario + row.entry}>
+              {row.scenario} · {row.entry === 'native' ? '原生' : 'Agent'}　
+              {row.nodes.map((n) => nodes[n as keyof typeof nodes]).join(' → ')}
+            </p>
+          ))}
+        </details>
+      )}
+      <div className="cc-track">
+        <div>
+          <Boxes />
+          <div>
+            <h3>本体模型</h3>
+            <p>
+              {v.reuse.length ? '复用 ' + v.reuse.length + ' 类对象，' : ''}
+              {v.types.length || v.links.length
+                ? '合并 ' + v.types.length + ' 类对象和 ' + v.links.length + ' 个关系'
+                : '保留现有模型'}
+            </p>
+            {v.reuse.length > 0 && (
+              <details>
+                <summary>查看复用清单</summary>
+                <p>{(r?.reuse ?? v.reuse).join('、')}</p>
+              </details>
+            )}
+            {changes.map((c) => (
+              <p key={c}>{c}</p>
+            ))}
+            {v.types.map((t) => (
+              <p key={t.key}>
+                {t.label} · {t.key}　
+                {t.fields
+                  .map((f) => f.label + ' ' + f.key + ' (' + f.type + (f.required ? ' 必填' : '') + ')')
+                  .join('，')}
+              </p>
+            ))}
+            {v.links.map((l) => (
+              <p key={l.key}>
+                {l.from} → {l.to} · {l.label} ({l.key})
+              </p>
+            ))}
+          </div>
+        </div>
+        <div>
+          <FileCheck2 />
+          <div>
+            <h3>业务规则</h3>
+            {v.routes.map((t) => {
+              const rule = routes.find((k) => k.node === t.node)
+              return (
+                <div className="cc-item" key={t.node}>
+                  <b>{nodes[t.node]}</b>
+                  <p>
+                    {t.node === 'O04'
+                      ? '核对物流匹配标志'
+                      : t.node === 'O09'
+                        ? '实退金额等于核准金额'
+                        : '未分摊金额 ≤ ¥' + ((t.thresholdFen ?? 0) / 100).toFixed(2)}
+                  </p>
+                  {rule && (
+                    <code>
+                      {rule.before && rule.before !== rule.expression ? rule.before + ' → ' : ''}
+                      {rule.expression}
+                    </code>
+                  )}
+                </div>
+              )
+            })}
+            {v.rules.map((t) => (
+              <details key={t.step}>
+                <summary>
+                  {t.label} · {t.expression}
+                </summary>
+                {t.samples?.map((m, i) => (
+                  <p key={i}>
+                    {JSON.stringify(m.values)} → {m.expected ? '通过' : '拦截'}
+                  </p>
+                ))}
+              </details>
+            ))}
+            {!v.routes.length && !v.rules.length && <p>保留现行规则</p>}
+          </div>
+        </div>
+        <div>
+          <Network />
+          <div>
+            <h3>工作流与 Agent</h3>
+            {v.routes.length ? (
+              <>
+                <p>差异转补证，审核后自动续办</p>
+                {v.routes.map((t) => (
+                  <p key={t.node}>
+                    <b>{t.node}</b>　
+                    {t.entries.map((e) => (e === 'native' ? '原生工作流' : 'Agent')).join(' + ')} ·{' '}
+                    {roles[t.reviewer]}审核 · 重算 {t.targets.join(' / ')}
+                  </p>
+                ))}
+                {routes.length > 0 && (
+                  <details>
+                    <summary>字段映射与流程版本</summary>
+                    <p>{base.flow}</p>
+                    {routes.map((t) => (
+                      <p key={t.node}>
+                        {t.node}　
+                        {Object.entries(t.mapping)
+                          .map(([k, f]) => f + ' → ' + k)
+                          .join('，')}
+                      </p>
+                    ))}
+                  </details>
+                )}
+              </>
+            ) : (
+              <p>保持原有绑定</p>
+            )}
+          </div>
+        </div>
+        <div>
+          <Database />
+          <div>
+            <h3>验真数据源</h3>
+            {v.routes.map((t) => {
+              const source = routes.find((k) => k.node === t.node)
+              return (
+                <p key={t.node}>
+                  <b>{t.node}</b>　
+                  {source
+                    ? (source.created ? '新增' : '复用') +
+                      (source.demo ? '演练连接' : '已授权连接') +
+                      ' · ' +
+                      feedKinds[source.kind as keyof typeof feedKinds] +
+                      ' · 每 ' +
+                      source.every +
+                      ' 分钟'
+                    : t.source === 'existing'
+                      ? '匹配已有连接'
+                      : feedKinds[t.source]}
+                </p>
+              )
+            })}
+            {routes.some((t) => t.columns) && (
+              <details>
+                <summary>凭证模板、台账列与续办条件</summary>
+                {routes.map((t) => (
+                  <div key={t.node}>
+                    <p>
+                      <b>
+                        {t.node} · {t.title}
+                      </b>
+                      　{t.template}
+                    </p>
+                    <p>{t.columns?.join('，')}</p>
+                    <code>{t.conditions?.join(' / ')}</code>
+                  </div>
+                ))}
+              </details>
+            )}
+            {!v.routes.length && <p>无变更</p>}
+          </div>
+        </div>
+        <div>
+          <ShieldCheck />
+          <div>
+            <h3>组织与数据权限</h3>
+            {v.access.map((t, i) => (
+              <p key={i}>{t}</p>
+            ))}
+            {r?.diff.map((t, i) => (
+              <p key={i}>
+                <b>
+                  {t.target} · {t.field}
+                </b>
+                　{t.before || '无'} → {t.after || '无'}
+              </p>
+            ))}
+            {r && <p>{r.diff.length ? '影响 ' + r.affected + ' 名成员' : '未改变现有授权'}</p>}
+            {!v.access.length && !r && <p>无变更</p>}
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}
+
+export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => void }) {
+  const [board, setBoard] = useState<Board>(),
+    [id, select] = useState(''),
+    [text, edit] = useState(''),
+    [note, comment] = useState(''),
+    [busy, run] = useState(''),
+    [error, warn] = useState('')
+  const owner = d.access.current.key === 'owner',
+    p = board?.plans.find((t) => t.id === id)
+  const dirty = !!(text.trim() || note.trim())
+  useUnsaved(dirty || !!busy)
+  const move = (key: string) => {
+    if (dirty && !confirmDiscard()) return
+    edit('')
+    comment('')
+    warn('')
+    select(key)
+  }
+  const call = (action: string, body: object) => api('/api/center/' + action, d.space.id, body)
+  async function load(next?: string) {
+    const b: Board = await call('overview', {})
+    setBoard(b)
+    select(next ?? b.plans[0]?.id ?? '')
+  }
+  useEffect(() => {
+    void load().catch((e) => warn(e.message))
+  }, [])
+  async function act(action: string, extra: object = {}) {
+    if (busy) return
+    run(action)
+    warn('')
+    try {
+      if (action === 'refresh') {
+        await load(id || undefined)
+        return
+      }
+      const x = await call(action, { ...(p ? { id: p.id, revision: p.revision } : {}), ...extra })
+      edit('')
+      comment('')
+      await load(x.id)
+      if (action === 'publish') changed()
+    } catch (e) {
+      warn((e as Error).message)
+    } finally {
+      run('')
+    }
+  }
+  const step = p ? phase[p.stage] : 0
+  const canEdit = owner && p?.stage !== 'published'
+  const v = p?.body.value,
+    r = p?.body.report,
+    counts = board?.counts
+  return (
+    <div className="cc" aria-busy={!!busy}>
+      <div className="cc-top">
+        <div>
+          <h1>AI 配置中心</h1>
+          <p>
+            {counts
+              ? d.space.title +
+                '　·　' +
+                counts.types +
+                ' 类对象　' +
+                counts.rules +
+                ' 条规则　' +
+                counts.sources +
+                ' 条验真连接'
+              : '正在读取当前配置'}
+          </p>
+        </div>
+        <div className="cc-actions">
+          <button disabled={!!busy} onClick={() => void act('refresh')}>
+            <RefreshCw size={15} />
+            刷新
+          </button>
+          {owner && (
+            <button disabled={!!busy} onClick={() => move('')}>
+              <Plus size={16} />
+              新建方案
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="cc-bar">
+        <select aria-label="配置方案" disabled={!!busy} value={id} onChange={(e) => move(e.target.value)}>
+          <option value="">{owner ? '新需求' : '选择待审核方案'}</option>
+          {board?.plans.map((q) => (
+            <option key={q.id} value={q.id}>
+              {stages[q.stage]} · {name(q)} · {q.id.slice(0, 6)}
+            </option>
+          ))}
+        </select>
+        <ol>
+          {['澄清需求', '生成与模拟', '独立审核', '发布'].map((t, i) => (
+            <li key={t} aria-current={step === i ? 'step' : undefined} className={step > i ? 'done' : ''}>
+              <span>{step > i ? <Check size={14} /> : i + 1}</span>
+              {t}
+            </li>
+          ))}
+        </ol>
+      </div>
+      {error && (
+        <div role="alert" className="cc-warning">
+          {error}
+        </div>
+      )}
+      <div className="cc-grid">
+        <section>
+          <div className="cc-line">
+            <h2>需求对话</h2>
+            <small>{board?.provider?.model ?? '模型未启用'}</small>
+          </div>
+          {p ? (
+            <div className="cc-chat">
+              {p.body.turns.map((t, i) => (
+                <div className={t.who} key={i}>
+                  <b>{t.who === 'user' ? p.author : '配置助手'}</b>
+                  <p>{t.text}</p>
+                </div>
+              ))}
+              <small>
+                {p.body.receipts.length} 次模型调用 ·{' '}
+                {p.body.receipts.reduce((sum, t) => sum + t.tokens, 0).toLocaleString()} tokens
+              </small>
+            </div>
+          ) : owner ? (
+            <>
+              <h3 className="cc-question">想让哪个业务流程自动运转？</h3>
+              <p>说清目标、条件和负责人。缺失的信息会在这里追问。</p>
+              <div className="cc-prompts">
+                {prompts
+                  .filter((_, i) => counts?.linked || i === 1)
+                  .map(([label, t]) => (
+                    <button key={label} disabled={!!busy} onClick={() => edit(t)}>
+                      {label}
+                      <ArrowUpRight size={15} />
+                    </button>
+                  ))}
+              </div>
+            </>
+          ) : (
+            <p>选择由建模管理员提交的方案，核对需求与实际变更。</p>
+          )}
+          {canEdit && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                void act('describe', { text })
+              }}
+            >
+              <textarea
+                aria-label="业务需求"
+                placeholder={
+                  p ? '补充条件，或说明要调整的内容…' : '例如，退款到账金额有差异时，请财务审核补证…'
+                }
+                maxLength={2500}
+                value={text}
+                disabled={!!busy}
+                onChange={(e) => edit(e.target.value)}
+              />
+              <div className="cc-line">
+                <small>{text.length} / 2500</small>
+                <button className="primary" disabled={!board?.provider || !!busy || text.trim().length < 3}>
+                  <Send size={15} />
+                  {!p ? '生成方案' : p.stage === 'clarifying' ? '继续回答' : '重新生成'}
+                </button>
+              </div>
+              <small>
+                发送内容包括本次对话和配置目录。请勿输入密码或客户资料。
+                {p && step > 1 ? '重新生成会撤回当前审核。' : ''}
+              </small>
+              {!board?.provider && board && <p>请在服务端选择模型并配置凭据，再重启工作台。</p>}
+            </form>
+          )}
+          {busy && (
+            <div role="status" className="cc-busy">
+              <Orbit size={18} />
+              {busy === 'describe'
+                ? '模型正在核对需求与目录…'
+                : busy === 'simulate'
+                  ? '正在验证规则、凭证和权限…'
+                  : '正在核对版本…'}
+            </div>
+          )}
+        </section>
+        <section key={(p?.id ?? 'new') + p?.revision} className="cc-preview">
+          <div className="cc-line">
+            <h2>变更预览</h2>
+            <strong>{p ? stages[p.stage] : '等待需求'}</strong>
+          </div>
+          {p && v && 'title' in v ? (
+            <Proposal p={p} intent={v} />
+          ) : (
+            <div className="cc-empty">
+              <svg viewBox="0 0 280 112" aria-hidden="true">
+                <g stroke="currentColor" fill="none" strokeWidth="1.6">
+                  {[14, 35, 56, 77, 98].map((y) => (
+                    <path
+                      key={y}
+                      d={'M24 56 H66 C104 56 96 ' + y + ' 138 ' + y + ' H165 C205 ' + y + ' 196 56 233 56 H256'}
+                    />
+                  ))}
+                </g>
+                {[14, 35, 56, 77, 98].map((y, i) => (
+                  <rect
+                    key={y}
+                    x="135"
+                    y={y - 6}
+                    width="32"
+                    height="12"
+                    rx="4"
+                    fill={i === 2 ? '#1c6856' : '#d0e5db'}
+                    stroke="currentColor"
+                  />
+                ))}
+                <circle cx="24" cy="56" r="6" />
+                <circle cx="256" cy="56" r="6" />
+              </svg>
+              <h3>{p ? '等待补充条件' : '一次审核，整套发布'}</h3>
+              <p>
+                本体、规则、流程绑定、验真连接和访问权限
+                <br />
+                会在这里逐项显示变更与模拟结果。
+              </p>
+            </div>
+          )}
+          {p && (
+            <div className="cc-gate">
+              {p.review_note && (
+                <p>
+                  {p.reviewer} · {p.review_note}
+                </p>
+              )}
+              {owner && p.stage === 'draft' && (
+                <button className="primary" disabled={dirty || !!busy} onClick={() => void act('simulate')}>
+                  <Play size={15} />
+                  模拟并送审
+                </button>
+              )}
+              {p.stage === 'pending' &&
+                (owner ? (
+                  <p>模拟结果已保存，等待资料审核员独立审核。业务配置尚未生效。</p>
+                ) : (
+                  <>
+                    <textarea
+                      aria-label="审核意见"
+                      maxLength={180}
+                      placeholder="填写核对结果或退回原因"
+                      value={note}
+                      onChange={(e) => comment(e.target.value)}
+                    />
+                    <div className="cc-actions">
+                      {[false, true].map((accept) => (
+                        <button
+                          key={String(accept)}
+                          className={accept ? 'primary' : ''}
+                          disabled={!!busy || note.trim().length < 3}
+                          onClick={() => void act('review', { accept, note })}
+                        >
+                          {accept ? <Check size={16} /> : <Undo2 size={16} />}
+                          {accept ? '审核通过' : '退回修改'}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ))}
+              {p.stage === 'approved' &&
+                (owner ? (
+                  <button className="primary" disabled={dirty || !!busy} onClick={() => void act('publish')}>
+                    <Check size={16} />
+                    发布整套配置
+                  </button>
+                ) : (
+                  <p>审核通过，等待方案作者发布。</p>
+                ))}
+              {p.stage === 'published' && r && (
+                <strong>
+                  配置已生效 · 本体 V{r.modelRev} · 规则 R{r.ruleRev ?? 0} · 权限 V{r.accessRev}
+                </strong>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}

@@ -56,7 +56,7 @@ try {
     const r = await query
     const out = await r.json()
     assert.ok(r.ok(), out.error)
-    assert.equal(out.count, code === 'R12' ? 6 : 4)
+    assert.equal(out.count, code === 'R12' ? 10 : 4)
     assert.equal(out.rows.length, 3)
     await p.getByText(/^试查通过/).waitFor()
     await shot(prefix + code + '-preview')

@@ -120,7 +120,7 @@ for (const node of ['O04', 'O09', 'R12'])
     for (const k of ['api', 'postgres', 'feishu'] as const) {
       const { config } = sample(node, k)
       const result = await pull(db, node, config, {})
-      assert.equal(result.records.length, node === 'R12' ? 6 : 4)
+      assert.equal(result.records.length, node === 'R12' ? 10 : 4)
       if (last) assert.deepEqual(result, last)
       last = result
       config.filters = []

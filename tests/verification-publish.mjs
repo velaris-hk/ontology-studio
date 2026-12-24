@@ -127,7 +127,7 @@ try {
           await take(node + '-mapping')
           await dialog.locator('summary').filter({ hasText: '来源字段映射' }).click()
           const preview = await actionResult('preview', '试查连接')
-          assert.equal(preview.count, node === 'R12' ? 6 : 4)
+          assert.equal(preview.count, node === 'R12' ? 10 : 4)
           await take(node + '-preview')
           const created = await actionResult('create', '保存并同步')
           assert.equal(created.digest, preview.digest)
