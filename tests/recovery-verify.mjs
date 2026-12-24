@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto'
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
-const orchestration = process.argv.includes('--orchestration')
+const notices = process.argv.includes('--notifications')
+const orchestration = notices || process.argv.includes('--orchestration')
 const background = process.argv.includes('--jobs')
 const center = background || insights || guided || process.argv.includes('--center')
 const studio = process.argv.includes('--studio')
@@ -18,7 +19,7 @@ const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
+  prefix = notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
     ? '.local/insights18-'
     : studio
       ? '.local/studio17-'

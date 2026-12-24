@@ -1,3 +1,4 @@
+import { delegated, type Owner } from './job-grants.ts'
 import { z } from 'zod'
 import { buildPlan, planCommands, planInput, modelReady, invite, collect } from './access-plan.ts'
 import { randomUUID } from 'node:crypto'
@@ -79,7 +80,13 @@ export type Access = {
 }
 const sessions = new Map<string, Session>()
 const setCookie = (res: ServerResponse, value: string) =>
-  res.setHeader('Set-Cookie', 'studio=' + value + '; HttpOnly; SameSite=Strict; Path=/')
+  res.setHeader(
+    'Set-Cookie',
+    'studio=' +
+      value +
+      '; HttpOnly; SameSite=Strict; Path=/' +
+      (process.env.STUDIO_CLOUD_ORIGIN ? '; Secure' : ''),
+  )
 export const cookieId = (req: IncomingMessage) =>
   req.headers.cookie?.match(/(?:^|;\s*)studio=([^;]+)/)?.[1] ?? ''
 export function signout(req: IncomingMessage, res: ServerResponse) {
@@ -87,12 +94,19 @@ export function signout(req: IncomingMessage, res: ServerResponse) {
   setCookie(res, 'out')
 }
 
-export async function principal(c: Connection | null, raw?: string): Promise<Principal> {
+export async function principal(
+  c: Connection | null,
+  raw?: string,
+  headers?: IncomingMessage['headers'],
+): Promise<Principal> {
   if (!c) {
     const directory = demoDirectory()
     return { directory, user: directory.members[0], issuer: 'demo', mode: 'demo' }
   }
-  const { key, mode } = await identify(c, raw)
+  const { key, mode } = await identify(c, raw, headers)
+  return fromDirectory(c, key, mode)
+}
+async function fromDirectory(c: Connection, key: string, mode: Principal['mode']): Promise<Principal> {
   const directory = await readDirectory(c).catch(() => {
     throw new Problem(503, '无法核对智脉组织授权，请稍后重试')
   })
@@ -224,15 +238,14 @@ export async function activity(db: DB, s: string, i: Principal, p: string, event
 
 // Resolve the original principal and current effective grants from trusted sources on every claim.
 // A job is never given a browser login, an upstream cookie or a publish operation.
-export async function jobAccess(
-  db: DB,
-  c: Connection | null,
-  s: string,
-  grant: { issuer: string; member: string; author: string },
-): Promise<Access> {
-  const i = await principal(c)
+export async function jobAccess(db: DB, c: Connection | null, s: string, grant: Owner): Promise<Access> {
+  ensure(!grant.grant_id || c, '请恢复已授权的智脉实例', 403)
+  const i =
+    c && grant.grant_id
+      ? await fromDirectory(c, grant.member, await delegated(db, c, s, grant))
+      : await principal(c)
   ensure(
-    (i.mode === 'demo' || i.mode === 'local_implicit') &&
+    (!!grant.grant_id || i.mode === 'demo' || i.mode === 'local_implicit') &&
       i.issuer === grant.issuer &&
       i.user.key === grant.member,
     '后台任务的组织或成员授权已变化',
@@ -283,7 +296,7 @@ export async function authenticate(
   ensure(explicit || id !== 'out', '已退出工作台，请重新登录', 401)
   let session = explicit ? undefined : sessions.get(id)
   ensure(session || initial, '会话已过期，请重新登录', 401)
-  const i = await principal(c, req.headers.cookie)
+  const i = await principal(c, req.headers.cookie, req.headers)
   if (session && (session.subject !== i.user.key || session.issuer !== i.issuer)) {
     signout(req, res)
     throw new Problem(401, '智脉账号已变更，请重新登录')

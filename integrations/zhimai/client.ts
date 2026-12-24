@@ -54,12 +54,21 @@ export function connection() {
 }
 
 export async function request(c: Connection, path: string, params?: object) {
+  const ctx = hostRequest.getStore()
+  if (ctx?.bearer) {
+    const get = path === 'companies/' + c.companyId + '/org' || path === 'companies/' + c.companyId + '/members'
+    const read =
+      (path === 'plugins/zhimai.plugin-org/data/governance' && z.strictObject({}).safeParse(params).success) ||
+      (path === 'plugins/zhimai.plugin-org/data/flows' &&
+        z.strictObject({ scene: z.literal('return'), limit: z.literal(1) }).safeParse(params).success)
+    ensure((get && !params) || (read && params), '后台委托不允许此智脉操作', 403)
+  }
   const res = await fetch(c.origin + '/api/' + path, {
     method: params ? 'POST' : 'GET',
     headers: {
       origin: c.origin,
       'content-type': 'application/json',
-      ...(hostRequest.getStore()?.cookie ? { cookie: hostRequest.getStore()!.cookie! } : {}),
+      ...(ctx?.bearer ? { authorization: 'Bearer ' + ctx.bearer } : (ctx?.login ?? {})),
     },
     body: params ? JSON.stringify({ companyId: c.companyId, params }) : undefined,
     redirect: 'error',

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import {
   Bell,
+  Settings2,
   ArrowUpRight,
   Clock3,
   ChevronRight,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react'
 import type { Job, JobDetail as Detail } from '../src/studio-jobs.ts'
 import { api } from './data.ts'
+import { JobSettings } from './job-settings.tsx'
 import './jobs.css'
 
 type Summary = Pick<
@@ -30,6 +32,12 @@ const status = {
 const time = (date: string) => new Date(date).toLocaleTimeString('zh-CN', { hour12: false })
 const update = 'studio-jobs'
 export function JobBell({ space, open }: { space: string; open: (id: string) => boolean }) {
+  const [settings, configure] = useState(false)
+  useEffect(() => {
+    const show = () => configure(true)
+    window.addEventListener('studio-settings', show)
+    return () => window.removeEventListener('studio-settings', show)
+  }, [])
   const [jobs, list] = useState<Summary[]>([])
   const [offline, stale] = useState(false)
   const sync = useRef<() => void>(() => {})
@@ -84,47 +92,68 @@ export function JobBell({ space, open }: { space: string; open: (id: string) => 
   }, [space])
   const unread = jobs.filter((j) => j.unread).length
   return (
-    <details className="job-bell" ref={dropdown}>
-      <summary
-        aria-label="后台任务"
-        title="后台任务与通知"
-        onClick={() => {
-          if (!dropdown.current?.open) sync.current()
-        }}
-      >
-        <Bell size={18} />
-        <span role="status" className="job-count">
-          {unread > 0 && <b aria-label={unread + ' 条未读任务通知'}>{unread}</b>}
-        </span>
-      </summary>
-      <section>
-        <h3>
-          后台任务 <small>{offline ? '正在重新连接' : unread ? unread + ' 条未读' : '最近更新'}</small>
-        </h3>
-        {!jobs.length && !offline && <p>提交需求后，可以在这里查看进度和回答问题。</p>}
-        {jobs.map((j) => (
-          <button
-            key={j.id}
-            data-job={j.id}
-            data-unread={j.unread}
-            onClick={() => {
-              if (!open(j.id)) return
-              if (dropdown.current) dropdown.current.open = false
-              if (j.unread)
-                void api('/api/center/job-action', space, { id: j.id, seq: j.seq, action: 'seen' }).catch(
-                  () => {},
-                )
-            }}
-          >
-            <span>{j.title}</span>
-            <small>
-              {j.state === 'queued' && j.phase !== 'interpret' ? '执行中' : status[j.state]} · {j.message}
-            </small>
-            <ArrowUpRight size={15} />
-          </button>
-        ))}
-      </section>
-    </details>
+    <>
+      {settings && (
+        <JobSettings
+          space={space}
+          close={() => {
+            configure(false)
+            dropdown.current?.querySelector('summary')?.focus()
+          }}
+        />
+      )}
+      <details className="job-bell" ref={dropdown}>
+        <summary
+          aria-label="后台任务"
+          title="后台任务与通知"
+          onClick={() => {
+            if (!dropdown.current?.open) sync.current()
+          }}
+        >
+          <Bell size={18} />
+          <span role="status" className="job-count">
+            {unread > 0 && <b aria-label={unread + ' 条未读任务通知'}>{unread}</b>}
+          </span>
+        </summary>
+        <section>
+          <h3>
+            后台任务 <small>{offline ? '正在重新连接' : unread ? unread + ' 条未读' : '最近更新'}</small>
+            <button
+              className="job-configure"
+              onClick={() => {
+                if (dropdown.current) dropdown.current.open = false
+                configure(true)
+              }}
+            >
+              <Settings2 size={14} />
+              通知与授权
+            </button>
+          </h3>
+          {!jobs.length && !offline && <p>提交需求后，可以在这里查看进度和回答问题。</p>}
+          {jobs.map((j) => (
+            <button
+              key={j.id}
+              data-job={j.id}
+              data-unread={j.unread}
+              onClick={() => {
+                if (!open(j.id)) return
+                if (dropdown.current) dropdown.current.open = false
+                if (j.unread)
+                  void api('/api/center/job-action', space, { id: j.id, seq: j.seq, action: 'seen' }).catch(
+                    () => {},
+                  )
+              }}
+            >
+              <span>{j.title}</span>
+              <small>
+                {j.state === 'queued' && j.phase !== 'interpret' ? '执行中' : status[j.state]} · {j.message}
+              </small>
+              <ArrowUpRight size={15} />
+            </button>
+          ))}
+        </section>
+      </details>
+    </>
   )
 }
 

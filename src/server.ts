@@ -1,3 +1,7 @@
+import { startBot } from './job-feishu.ts'
+import { startDelivery } from './job-outbox.ts'
+import { delegate } from './job-grants.ts'
+import { jobSettings } from './job-settings.ts'
 import { jobStreams, startWorker } from './studio-worker.ts'
 import { audience, supportsJobs } from './studio-jobs.ts'
 import { hostRequest } from '../integrations/zhimai/session.ts'
@@ -53,6 +57,16 @@ const port = Number(process.env.PORT ?? 39850)
 const base = 'http://127.0.0.1:' + port
 const db = pool(),
   c = connection()
+const browserOrigin = process.env.STUDIO_CLOUD_ORIGIN ?? base
+if (process.env.STUDIO_CLOUD_ORIGIN || process.env.STUDIO_CLOUD_STACK_ID) {
+  ensure(
+    c &&
+      process.env.STUDIO_CLOUD_STACK_ID?.trim() &&
+      browserOrigin.startsWith('https://') &&
+      new URL(browserOrigin).origin === browserOrigin,
+    '请核对云端网关域名、租户及智脉绑定',
+  )
+}
 await migrate(db)
 await seed(db, !!c)
 await recoverJobs(db)
@@ -65,6 +79,8 @@ await db`update runs set state='error',error='服务重启，回执待人工核�
 if (c) await recoverHolds(db, c)
 const streams = await jobStreams(db)
 const stopJobs = startWorker(db, c)
+const taskBot = await startBot(db, c)
+const stopDelivery = startDelivery(db, c, taskBot)
 const token = randomUUID()
 async function body(req: IncomingMessage, limit = 256000) {
   ensure(req.headers['content-type']?.split(';')[0] === 'application/json', '需要 JSON 请求', 415)
@@ -121,7 +137,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url || '/', base),
       path = url.pathname,
       read = req.method === 'GET'
-    ensure(!req.headers.origin || req.headers.origin === base, '请求来源无效', 403)
+    ensure(!req.headers.origin || req.headers.origin === browserOrigin, '请求来源无效', 403)
     ensure(!['cross-site', 'same-site'].includes(String(req.headers['sec-fetch-site'])), '不接受跨站访问', 403)
     if (read && Object.hasOwn(assets, path)) {
       const [name, mime] = assets[path]
@@ -131,7 +147,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (read && path === '/api/health') {
-      send({ ok: true, local: true, plugin: !!c, login: c?.origin })
+      send({ ok: true, local: true, plugin: !!c, login: browserOrigin === base ? c?.origin : undefined })
       return
     }
     if (path === '/v1/access/plans') {
@@ -153,7 +169,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     const client = !!req.headers.authorization && !internal
     if (client) ensure(path.startsWith('/v1/') && !read, '此应用仅可读取授权事实', 403)
     ensure(
-      read || (req.method === 'POST' && (internal || client || req.headers.origin === base)),
+      read || (req.method === 'POST' && (internal || client || req.headers.origin === browserOrigin)),
       '需要同源请求',
       403,
     )
@@ -166,7 +182,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
         return
       }
       if (!read && path === '/api/access/signin') {
-        const spaces = await spacesFor(db, await principal(c, req.headers.cookie))
+        const spaces = await spacesFor(db, await principal(c, req.headers.cookie, req.headers))
         ensure(spaces.length, '当前账号未分配组织空间', 403)
         signout(req, res)
         await authenticate(
@@ -386,6 +402,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     ensure(a.role !== 'viewer', '当前为只读身份', 403)
+    if (path === '/api/center/communication') {
+      send(await jobSettings(db, s, user, taskBot, x))
+      return
+    }
+    if (path === '/api/center/delegate') {
+      send(await delegate(db, c, s, user, x))
+      return
+    }
     if (path.startsWith('/api/center/')) {
       send(await center(db, s, user, s === 'haohu' ? c : null, path.slice('/api/center/'.length), x))
       return
@@ -569,6 +593,8 @@ const app = createServer((req, res) => hostRequest.run({}, () => handleRequest(r
 app.listen(port, '127.0.0.1', () => console.log('Ontology Studio', base))
 process.once('SIGTERM', () => {
   stopJobs()
+  stopDelivery()
+  taskBot?.close()
   streams.close()
   clearInterval(timer)
   clearInterval(dispatchTimer)

@@ -62,6 +62,8 @@ These workspaces are logically isolated within a Studio installation and a pinne
 
 **Sign-in boundary.** Standalone uses a demo directory. The isolated Haohu host uses one trusted local account and simulated role switching. A compatible private authenticated host on the same loopback hostname can reuse its session cookie. The [session adapter](../integrations/zhimai/session.ts) checks the pinned host revision and account through `/api/auth/get-session`, then checks current membership. It forwards only the matching host session cookie. The login page cannot nominate an account or host. Authenticated members retain one audit identity across profiles. Studio sign-out ends the Studio session. Sign out separately at the host to end its session.
 
+For cloud tenants, the [delegation guide](communications.md) covers trusted gateway headers, company-bound credentials, expiration, consent and revocation. Signing out leaves a separately granted worker credential active until expiration or revocation.
+
 A real deployment needs an explicitly provisioned organization binding, directory read access and a supported workflow connector. The bundled workflow runner is limited to the trusted local Haohu fixture. The authenticated multi-user checks use a test host. Production employee SSO, cross-domain identity federation and live merchant operations have not been verified. Keep the demo server on loopback.
 
 ## Reproduce the checks

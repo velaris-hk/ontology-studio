@@ -4,7 +4,7 @@ import type { Connection } from '../integrations/zhimai/client.ts'
 import { jobAccess } from './access.ts'
 import { center } from './config-center.ts'
 import type { Pool } from './db.ts'
-import { enginesEnabled } from './engines.ts'
+import { proposalEnginesEnabled as enginesEnabled } from './engines.ts'
 import { claim, fail, type Claim } from './studio-jobs.ts'
 import { ensure } from './shared.ts'
 

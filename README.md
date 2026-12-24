@@ -6,7 +6,11 @@ Ontology Studio connects a business decision to its data, rules, evidence and re
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-**New in 0.21.0 · [Background tasks and decisions](docs/jobs.md)**
+**New in 0.22.0 · [Delegated tasks and Feishu replies](docs/communications.md)**
+
+An owner signed in with Zhimai can authorize a time-limited background task and choose where to receive progress, questions, failures and results. Reply to a quoted Feishu direct message to continue validation. A separate reviewer must still approve the proposal in Studio. Delivery is opt-in. The [Haohu exercise](docs/communications.md#皓湖验收) used local receivers and synthetic data.
+
+**[Background tasks and decisions](docs/jobs.md)**
 
 Submit a change and close the tab. Open the bell in any workspace view to check progress, answer a question or resume a failed step. Studio retries temporary errors and saves each completed step. A tighter cost limit in the Haohu exercise would have added 12 evidence requests across 48 signed examples. Studio paused for the owner's decision before continuing. A separate reviewer still has to approve the release.
 

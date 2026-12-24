@@ -66,6 +66,7 @@ type Plan = {
 }
 type Board = {
   background?: boolean
+  needsGrant?: boolean
   engines?: boolean
   plans: Plan[]
   provider: null | { model: string }
@@ -418,6 +419,15 @@ export function ConfigurationCenter({
   useEffect(() => {
     if (!tracked) void load(initialPlan || undefined).catch((e) => warn(e.message))
   }, [])
+  useEffect(() => {
+    const grant = (event: Event) => {
+      const { space, active } = (event as CustomEvent).detail
+      if (space === d.space.id)
+        setBoard((previous) => (previous ? { ...previous, needsGrant: !active } : previous))
+    }
+    window.addEventListener('studio-grant', grant)
+    return () => window.removeEventListener('studio-grant', grant)
+  }, [d.space.id])
   const task = p?.body.dispatch
   const jobId = tracked || (p?.stage === 'draft' || p?.stage === 'clarifying' ? p.job_id : '') || ''
   const { job, problem, refresh } = useJob(d.space.id, jobId, async (j) => {
@@ -489,6 +499,10 @@ export function ConfigurationCenter({
       }
       const background =
         board?.background && (action === 'describe' || action === 'converse') ? crypto.randomUUID() : undefined
+      if (background && board?.needsGrant) {
+        window.dispatchEvent(new Event('studio-settings'))
+        return
+      }
       const x = await call(action, { background, ...(p ? { id: p.id, revision: p.revision } : {}), ...extra })
       if (x.reading) {
         showReading(x.reading)
@@ -581,7 +595,15 @@ export function ConfigurationCenter({
             }
           >
             <Send size={15} />
-            {loaded ? '生成实施方案' : !p ? '发送' : p.stage === 'clarifying' ? '继续回答' : '重新生成'}
+            {board?.needsGrant && board.background
+              ? '授权后台执行'
+              : loaded
+                ? '生成实施方案'
+                : !p
+                  ? '发送'
+                  : p.stage === 'clarifying'
+                    ? '继续回答'
+                    : '重新生成'}
           </button>
         </div>
       </form>
@@ -616,7 +638,9 @@ export function ConfigurationCenter({
           </p>
         </div>
         <div className="cc-actions">
-          {board?.engines && owner && <Engines key={d.space.id} space={d.space.id} />}
+          {board?.engines && owner && d.access.mode === 'local_implicit' && (
+            <Engines key={d.space.id} space={d.space.id} />
+          )}
           <button disabled={!!busy} onClick={() => void act('refresh')}>
             <RefreshCw size={15} />
             刷新

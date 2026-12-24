@@ -17,7 +17,8 @@ import {
   validateReceipt,
   liveCheck,
 } from './orchestration.ts'
-import { enginePanel, enginesEnabled } from './engines.ts'
+import { grantStatus } from './job-grants.ts'
+import { enginePanel, proposalEnginesEnabled as enginesEnabled } from './engines.ts'
 import type postgres from 'postgres'
 import { allowInsights, explain, snapshot, type Decision } from './insights.ts'
 import { understand } from './studio-language.ts'
@@ -162,6 +163,7 @@ export async function center(
     const { base, catalog } = await context(db, s, a, c)
     return {
       background: supportsJobs(a) && !!provider(),
+      needsGrant: owner && (await grantStatus(db, s, a)).active === false,
       engines: enginesEnabled(s, a, !!c),
       provider: provider(),
       plans: rows.map((row) => {

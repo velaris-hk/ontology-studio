@@ -19,11 +19,17 @@ import { ensure, Problem } from './shared.ts'
 
 const local = (name: string) => new URL('../.local/' + name, import.meta.url)
 export function enginesEnabled(space: string, user: Access, online: boolean) {
+  return user.view.mode === 'local_implicit' && proposalEnginesEnabled(space, user, online)
+}
+// Cloud tenants must have a dedicated engine installation pinned to their issuer by the operator.
+export function proposalEnginesEnabled(space: string, user: Access, online: boolean) {
   const p = user.view.current
   return (
     space === 'haohu' &&
     online &&
-    user.view.mode === 'local_implicit' &&
+    (user.view.mode === 'local_implicit' ||
+      (['cloud_tenant', 'session'].includes(user.view.mode) &&
+        process.env.STUDIO_PROPOSAL_ISSUER === user.identity.issuer)) &&
     user.actor.role === 'owner' &&
     p.key === 'owner' &&
     !p.post &&

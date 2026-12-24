@@ -395,22 +395,28 @@ function App() {
           </select>
         </div>
         <div className="spacer" />
-        {owner &&
-          ['local_implicit', 'demo'].includes(d.access.mode) &&
-          d.access.current.menus.includes('center') && (
-            <JobBell
-              key={space + d.access.subject}
-              space={space}
-              open={(job) => {
-                if (busy || !leave()) return false
-                go('center')
-                focus('job:' + job + ':' + Date.now())
-                return true
-              }}
-            />
-          )}
+        {owner && d.access.current.menus.includes('center') && (
+          <JobBell
+            key={space + d.access.subject}
+            space={space}
+            open={(job) => {
+              if (busy || !leave()) return false
+              go('center')
+              focus('job:' + job + ':' + Date.now())
+              return true
+            }}
+          />
+        )}
         <span className={'connected' + (linked ? ' online' : '')}>
-          {linked ? '智脉已连接' : integration ? '智脉连接待核对' : visitor ? '只读浏览' : '独立模式'}
+          {linked
+            ? '智脉已连接'
+            : d.access.mode === 'cloud_tenant'
+              ? '智脉云端登录'
+              : integration
+                ? '智脉连接待核对'
+                : visitor
+                  ? '只读浏览'
+                  : '独立模式'}
         </span>
         <button
           disabled={busy}

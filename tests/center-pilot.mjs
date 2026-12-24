@@ -45,10 +45,9 @@ export async function openPilot(group) {
     const res = await response
     assert.ok(res.ok(), await res.text().then((t) => t.slice(0, 180)))
     const ack = await res.json()
-    const value =
-      group === 'jobs21'
-        ? ack
-        : await proposalResult(page, request, ack, { fixture: true, early: group === 'orchestration20' })
+    const value = ['jobs21', 'jobs22'].includes(group)
+      ? ack
+      : await proposalResult(page, request, ack, { fixture: true, early: group === 'orchestration20' })
     if (value.id && (action === 'converse' || action === 'adopt')) await writeFile(key, value.id)
     await page.locator('.cc[aria-busy=false]').waitFor()
     assert.ok(['', '#center'].includes(new URL(page.url()).hash))
@@ -62,7 +61,7 @@ export async function openPilot(group) {
 
   const capture = async (tag) => {
     await page.evaluate(() => window.scrollTo(0, 0))
-    for (const width of ['insights18', 'orchestration20', 'jobs21'].includes(group)
+    for (const width of ['insights18', 'orchestration20', 'jobs21', 'jobs22'].includes(group)
       ? [1440, 1024, 768, 390, 360]
       : [1440, 390]) {
       await page.setViewportSize({ width, height: 960 })

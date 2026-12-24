@@ -299,6 +299,16 @@ def main(action):
     if action == "implementation-test":
         cmd([NODE, "--test", "tests/implementation.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
+    if action in ("communications-test", "communications-ui"):
+        cmd([NODE, "--test", "tests/communications.test.ts"], {
+            "DATABASE_URL": dsn("studio_test"),
+            "STUDIO_CLOUD_UI": "1" if action == "communications-ui" else "0",
+            "CHROME_BIN": os.environ.get("CHROME_BIN", ""),
+        })
+        return
+    if action in ("communications-pair", "communications-confirm", "communications-receipts"):
+        cmd([NODE, "tests/job-chat-lab.mjs", action], {"DATABASE_URL": dsn("studio"), "ZHIMAI_ORIGIN": f"http://{HOST}:{PC}", "STUDIO_PORT": str(WEB)})
+        return
     if action == "jobs-test":
         cmd([NODE, "--test", "tests/jobs.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
@@ -423,6 +433,11 @@ if __name__ == "__main__":
         "feeds-test",
         "ops-test",
         "center-ui",
+        "communications-test",
+        "communications-ui",
+        "communications-pair",
+        "communications-confirm",
+        "communications-receipts",
         "jobs-test",
         "jobs-ui",
         "center-test",

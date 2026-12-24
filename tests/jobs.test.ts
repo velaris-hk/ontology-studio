@@ -181,6 +181,15 @@ test('ask about tighter cost limits, replay impact or changed access even with l
     expression: 'Allocation.unallocated <= 1000',
   }
   assert.match(impactQuestion({ ...report, routes: [cost] } as Report)!.message, /12 元降至 10 元/)
+  const relaxed = { ...cost, before: cost.expression, expression: cost.before }
+  assert.match(
+    impactQuestion({
+      ...report,
+      routes: [relaxed],
+      replay: { history: { compared: 48, before: 96, after: 84 } },
+    } as Report)!.message,
+    /10 元提高至 12 元.*减少 12 次/,
+  )
   assert.match(
     impactQuestion({ ...report, replay: { history: { compared: 20, before: 0, after: 4 } } } as Report)!
       .message,

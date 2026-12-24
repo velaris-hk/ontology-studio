@@ -1,0 +1,204 @@
+.job-bell section .job-configure {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  font-size: 12px;
+  color: var(--accent);
+  padding: 6px;
+}
+.job-bell h3 {
+  padding-block: 8px;
+  z-index: 1;
+}
+.job-settings {
+  margin: auto;
+  padding: 0;
+  background: white;
+  color: var(--ink);
+  width: min(528px, calc(100vw - 24px));
+  max-width: none;
+  max-height: 88dvh;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+  font-size: 14px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.job-settings[open] {
+  display: flex;
+  flex-direction: column;
+}
+.job-settings::backdrop {
+  background: rgb(14 36 31 / 38%);
+}
+.job-settings header,
+.job-settings .js-line,
+.job-settings .js-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.job-settings header {
+  padding: 18px 22px 10px;
+  border-bottom: 0;
+}
+.job-settings h2 {
+  font-size: 18px;
+  margin: 0;
+  letter-spacing: 0;
+}
+.job-settings header button {
+  padding: 6px;
+  border: none;
+  box-shadow: none;
+}
+.job-settings .js-tabs {
+  justify-content: flex-start;
+  gap: 18px;
+  padding: 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+.js-tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  color: var(--sub);
+  padding: 9px 0;
+  font-size: 13px;
+}
+.js-tabs button[aria-pressed='true'] {
+  font-weight: 650;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.js-content {
+  padding: 20px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.job-settings fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.job-settings h3 {
+  margin: 20px 0 8px;
+  font-size: 14px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.job-settings h3:first-child {
+  margin-top: 0;
+}
+.job-settings p {
+  font-size: 13px;
+  color: var(--ink-secondary);
+  margin: 0 0 12px;
+  line-height: 1.7;
+}
+.job-settings label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  min-height: 36px;
+}
+.job-settings label svg {
+  flex-shrink: 0;
+  color: var(--sub);
+}
+.job-settings input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.job-settings input[type='search'] {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.job-settings .js-options {
+  max-height: 26dvh;
+  overflow: auto;
+}
+.js-options label {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+}
+.js-options label span {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  gap: 4px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.js-options label small {
+  white-space: nowrap;
+}
+.job-settings small {
+  font-size: 12px;
+  color: var(--sub);
+}
+.js-pair,
+.js-consent {
+  background: var(--surface-muted);
+  padding: 12px;
+  border-radius: 8px;
+  line-height: 1.6;
+}
+.js-pair code {
+  display: block;
+  margin-bottom: 8px;
+  user-select: all;
+}
+.js-events {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+}
+.js-save {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.js-receipt {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.js-receipt span {
+  color: var(--accent);
+}
+.job-settings [role='status']:not(:empty),
+.job-settings [role='alert'] {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--accent);
+  line-height: 1.6;
+}
+.job-settings [role='alert'] {
+  color: #944326;
+}
+@media (max-width: 480px) {
+  .job-settings .js-tabs,
+  .job-settings header,
+  .js-content {
+    padding-inline: 16px;
+  }
+  .js-events {
+    grid-template-columns: 1fr 1fr;
+  }
+}

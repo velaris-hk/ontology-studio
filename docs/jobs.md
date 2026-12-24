@@ -6,7 +6,7 @@
 
 Open **本体工作室** as the modeling owner. Describe what should change. If the proposal depends on a policy or workbook, attach it, wait for the intake summary and check the selected materials. Choose **发送** or **生成实施方案**. When the progress panel appears the server has accepted the request. You can switch pages or close the browser.
 
-The bell in the header opens **后台任务** for the current workspace and identity. It shows up to 40 recent tasks with unread decisions and results first. Open one to see its current step and up to 20 recent events. A result notification stays unread until you open it. A question also clears when answered. Notifications are in the app. No customer documents go to an email, chat or webhook channel.
+The bell in the header opens **后台任务** for the current workspace and identity. It shows up to 40 recent tasks with unread decisions and results first. Open one to see its current step and up to 20 recent events. A result notification stays unread until you open it. A question also clears when answered. The inbox is always available. [Optional subscriptions](communications.md) can send notifications to Feishu, SMTP email or HTTPS webhooks. Only the paired direct chat receives the question text.
 
 | What appears | What to do |
 | --- | --- |
@@ -23,7 +23,7 @@ The bell in the header opens **后台任务** for the current workspace and iden
 - Intake reads the selected files before submission. The worker starts with the saved material references and prompt. The model routes a query, requests clarification or proposes a change. Studio simulates writes inside a rolled-back savepoint, checks the impact and selects the required [engines](orchestration.md). The connected Haohu lab can verify a catalog, stage an isolated graph and check its relationships. Local proposals can finish without external engines.
 - [Migration 018](../db/018-studio-jobs.sql) adds the job queue and event log to the existing database. The Studio server starts two workers. They select due jobs with `FOR UPDATE SKIP LOCKED`, renew a 30-second lease every 8 seconds and save progress only while holding the current lease. A stopped server resumes eligible work when it starts again. A running Helix generation is checked every four seconds. A paused question has no worker lease.
 - Each completed step and its plan update commit together. A restart can repeat an uncommitted external request. Previously saved semantic imports, graph generation IDs and documents are checked before reuse. Studio also checks the original account and current owner grants on every claim. Editing a draft invalidates the previous approvals. An obsolete worker cannot commit over a newer lease.
-- Authenticated calls use the regular workspace session. The worker supports locally resolved owners in `demo` and `local_implicit` workspaces. External session and cloud identities keep their existing interactive path because the connector has no delegated background credential. No browser cookies are stored in a job. The three optional engines still require their configured local Haohu environment.
+- Authenticated calls use the regular workspace session. The worker resolves local owners in `demo` and `local_implicit` workspaces. Owners in `session` and `cloud_tenant` mode must explicitly [delegate to the worker](communications.md). The queue stores a grant reference. Browser cookies and cloud headers stay out of the database.
 - The worker has no action for submitting, approving or publishing. The service checks the author, revision, state and receipts again at each release gate.
 
 ## API
@@ -32,7 +32,7 @@ Send requests with the current session, same origin and the normal `space` query
 
 | Operation under `/api/center/` | Contract |
 | --- | --- |
-| `POST overview` | `background` indicates whether the current caller can enqueue model requests. Proposals include a scoped `job_id` when available. |
+| `POST overview` | `background` indicates that the provider supports queued requests for this owner. When `needsGrant` is true, obtain explicit consent before queueing. Proposals include a scoped `job_id` when available. |
 | `POST describe` or `POST converse` | Add a new `background` UUID to the usual prompt and optional discovery reference. Save the returned `job`. Retry an interrupted submission with its original UUID. For a clarification also include the displayed plan ID and revision. |
 | `GET job-stream` | Server-sent events announce a connection or a change. |
 | `POST jobs` | Send an empty object for the inbox. An optional `id` promotes a specific task. |

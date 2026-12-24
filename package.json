@@ -1,6 +1,6 @@
 {
   "name": "ontology-studio",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@9.15.4",
@@ -18,6 +18,15 @@
     "proofs:setup": "python3 scripts/proofs/setup.py",
     "modeling:setup": "python3 scripts/modeling/setup.py",
     "engines:start": "python3 -B scripts/engines.py",
+    "test:communications": "python3 scripts/local.py communications-test",
+    "test:communications:ui": "python3 scripts/local.py communications-ui",
+    "test:communications:pair": "python3 scripts/local.py communications-pair",
+    "test:communications:pilot": "node tests/jobs-pilot.mjs --pilot --notifications",
+    "test:communications:confirm": "python3 scripts/local.py communications-confirm",
+    "test:communications:review": "node tests/jobs-pilot.mjs --pilot --notifications --review",
+    "test:communications:cases": "node tests/recovery-cases.mjs --notifications && node tests/recovery-cases.mjs --notifications --chain",
+    "test:communications:verify": "node tests/recovery-verify.mjs --notifications --with-chain",
+    "test:communications:outcome": "node tests/jobs-pilot.mjs --pilot --notifications --outcome && python3 scripts/local.py communications-receipts",
     "test:jobs": "python3 scripts/local.py jobs-test",
     "test:jobs:ui": "python3 scripts/local.py jobs-ui",
     "test:jobs:pilot": "node tests/jobs-pilot.mjs --pilot",
@@ -124,6 +133,7 @@
     "test:flow": "node tests/flow.mjs"
   },
   "dependencies": {
+    "@larksuiteoapi/node-sdk": "1.78.0",
     "csv-parse": "6.1.0",
     "lucide-react": "1.48.0",
     "postgres": "3.4.9",

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { createHmac, randomUUID } from 'node:crypto'
 import { request as local } from 'node:http'
@@ -51,10 +52,14 @@ function post(url: URL, ip: string, id: string, body: object, token?: string, de
 }
 function mail(job: object) {
   return new Promise<void>((resolve, reject) => {
-    const child = spawn('python3', ['-I', '-B', 'scripts/notice_mail.py'], {
-      stdio: ['pipe', 'pipe', 'ignore'],
-      timeout: 18000,
-    })
+    const child = spawn(
+      'python3',
+      ['-I', '-B', fileURLToPath(new URL('../scripts/notice_mail.py', import.meta.url))],
+      {
+        stdio: ['pipe', 'pipe', 'ignore'],
+        timeout: 18000,
+      },
+    )
     let answer = ''
     child.on('error', reject)
     child.stdin.on('error', reject)
@@ -80,8 +85,16 @@ type Delivery = {
   payload: Message
 }
 export async function deliver(job: Delivery) {
-  const { id, kind, payload, demo } = job
-  const body = displayMessage(payload)
+  const { payload } = job
+  return sendNotice(job, payload.subject + ' · ' + payload.ticket, displayMessage(payload), payload)
+}
+export async function sendNotice(
+  job: Omit<Delivery, 'payload'>,
+  subject: string,
+  body: string,
+  payload: object,
+) {
+  const { id, kind, demo } = job
   const route: Destination | undefined = demo
     ? undefined
     : destination.parse(await unlock('notice/' + job.channel, job.sealed))
@@ -97,7 +110,7 @@ export async function deliver(job: Delivery) {
         ip: demo ? '127.0.0.1' : await address(config.host),
         demo,
         id,
-        subject: payload.subject + ' · ' + payload.ticket,
+        subject,
         body,
       })
       return

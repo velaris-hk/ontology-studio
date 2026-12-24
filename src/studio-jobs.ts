@@ -1,3 +1,5 @@
+import { currentGrant } from './job-grants.ts'
+import { queueDelivery } from './job-outbox.ts'
 import type postgres from 'postgres'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -26,6 +28,7 @@ export type Job = {
   member: string
   kind: Kind
   engines: boolean
+  grant_id?: string | null
   plan: string | null
   revision: number | null
   title: string
@@ -41,7 +44,7 @@ export type Job = {
 export type Claim = Job & { lease: string }
 export function supportsJobs(a: Access) {
   return (
-    ['local_implicit', 'demo'].includes(a.view.mode) &&
+    ['local_implicit', 'demo', 'session', 'cloud_tenant'].includes(a.view.mode) &&
     a.view.current.key === 'owner' &&
     a.actor.role === 'owner'
   )
@@ -57,7 +60,9 @@ export const phaseName: Record<Stage, string> = {
 }
 const tag = (j: Job) => fingerprint([j.space, j.issuer, j.member, j.author])
 async function event(tx: DB, j: Job, message: string, notice = false) {
-  await tx`insert into studio_job_events(space,job,state,phase,message,notice) values(${j.space},${j.id},${j.state},${j.phase},${message},${notice})`
+  const [record] =
+    await tx`insert into studio_job_events(space,job,state,phase,message,notice) values(${j.space},${j.id},${j.state},${j.phase},${message},${notice}) returning seq`
+  await queueDelivery(tx, j, record.seq)
   await tx`select pg_notify('studio_progress',${tag(j)})`
 }
 export const audience = (space: string, a: Access) =>
@@ -96,6 +101,7 @@ export async function enqueue(
   await tx`select pg_advisory_xact_lock(hashtextextended(${s + ':' + request},0))`
   const [seen] = await tx<Job[]>`select * from studio_jobs where ${scope(tx, s, a)} and id=${request}`
   if (seen) return { job: seen.id }
+  const grant = await currentGrant(tx, s, a)
   let previous: Job | undefined
   if (ref) {
     const [p] =
@@ -114,7 +120,7 @@ export async function enqueue(
         await markSeen(tx, previous)
         const [next] = await tx<
           Job[]
-        >`update studio_jobs set state='queued',phase='interpret',kind=${kind},input=${tx.json(input as postgres.JSONValue)},attempt=0,error=null,question=null,due_at=now(),changed_at=clock_timestamp()
+        >`update studio_jobs set grant_id=${grant},state='queued',phase='interpret',kind=${kind},input=${tx.json(input as postgres.JSONValue)},attempt=0,error=null,question=null,due_at=now(),changed_at=clock_timestamp()
           where space=${s} and id=${previous.id} returning *`
         await event(tx, next, '已收到补充信息，继续生成方案')
         return { job: next.id }
@@ -127,8 +133,8 @@ export async function enqueue(
   const title = String(input.text ?? '继续验证方案').slice(0, 65)
   const [job] = await tx<
     Job[]
-  >`insert into studio_jobs(space,id,issuer,member,author,kind,engines,plan,revision,input,title,phase,state)
-    values(${s},${request},${a.identity.issuer},${a.identity.user.key},${a.actor.id},${kind},${engines},${ref?.id ?? null},${ref?.revision ?? null},${kind === 'validate' ? null : tx.json(input as postgres.JSONValue)},${title},${kind === 'validate' ? start : 'interpret'},'queued') returning *`
+  >`insert into studio_jobs(space,id,issuer,member,author,kind,engines,grant_id,plan,revision,input,title,phase,state)
+    values(${s},${request},${a.identity.issuer},${a.identity.user.key},${a.actor.id},${kind},${engines},${grant},${ref?.id ?? null},${ref?.revision ?? null},${kind === 'validate' ? null : tx.json(input as postgres.JSONValue)},${title},${kind === 'validate' ? start : 'interpret'},'queued') returning *`
   await event(tx, job, '已加入后台任务')
   await audit(tx, s, a.actor.id, '创建后台任务', job.id, { kind, engines })
   return { job: job.id }
@@ -172,6 +178,11 @@ type Progress = {
   step?: number
 }
 export async function checkpoint(tx: DB, j: Claim, p: Progress) {
+  if (j.grant_id) {
+    const [ok] =
+      await tx`select 1 from studio_grants where space=${j.space} and id=${j.grant_id} and revoked_at is null and expires_at>clock_timestamp() for share`
+    ensure(ok, '当前委托已失效', 403)
+  }
   const state = p.question ? 'waiting' : p.phase === 'done' ? 'done' : 'queued'
   const delay = p.phase === 'build' && j.phase === 'build' ? 4 : 0
   const [next] = await tx<
@@ -204,9 +215,12 @@ export function impactQuestion(report: Report): Question | undefined {
   const history = report.replay?.history
   const extra = history ? history.after - history.before : 0
   const changes: string[] = []
+  if (after > before) changes.push('未分摊上限将从 ' + yuan(before) + '提高至 ' + yuan(after) + '。')
   if (after < before) changes.push('未分摊上限将从 ' + yuan(before) + '降至 ' + yuan(after) + '。')
   if (history && extra > 0)
     changes.push('回放 ' + history.compared + ' 份已办案卷，预计增加 ' + extra + ' 次补证。')
+  if (history && extra < 0)
+    changes.push('回放 ' + history.compared + ' 份已办案卷，预计减少 ' + Math.abs(extra) + ' 次补证。')
   const decisions = new Set([
     '审核岗位',
     '处理岗位',
@@ -268,6 +282,10 @@ export async function jobCommand(db: Pool, s: string, a: Access, verb: string, i
     const { id } = jobRequest.parse(input)
     return readJob(db, s, a, id)
   }
+  return db.begin(async (tx) => applyJobAction(tx, s, a, input))
+}
+export async function applyJobAction(tx: DB, s: string, a: Access, input: unknown) {
+  ensure(supportsJobs(a), '无权处理后台任务', 403)
   const x = jobRequest
     .extend({
       seq: z.string().regex(/^\d{1,19}$/),
@@ -275,65 +293,62 @@ export async function jobCommand(db: Pool, s: string, a: Access, verb: string, i
       answers: z.array(z.string().trim().min(1).max(600)).max(20).optional(),
     })
     .parse(input)
-  return db.begin(async (tx) => {
-    const [initial] = await tx<Job[]>`select * from studio_jobs where id=${x.id} and ${scope(tx, s, a)}`
-    ensure(initial, '后台任务不存在', 404)
-    if (x.action === 'seen') {
-      await tx`update studio_job_events set seen_at=clock_timestamp() where space=${s} and job=${x.id} and seq<=${x.seq} and notice and seen_at is null`
-      await tx`select pg_notify('studio_progress',${tag(initial)})`
-      return { id: x.id }
-    }
-    if (initial.plan) {
-      const [plan] =
-        await tx`select * from configuration_plans where space=${s} and id=${initial.plan} for update`
-      ensure(
-        plan?.revision === initial.revision &&
-          plan.author === a.actor.id &&
-          !['published'].includes(plan.stage),
-        '方案版本已变化',
-      )
-    }
-    const [job] = await tx<Job[]>`select * from studio_jobs where id=${x.id} and ${scope(tx, s, a)} for update`
-    const [last] = await tx`select max(seq)::text seq from studio_job_events where space=${s} and job=${x.id}`
-    ensure(last.seq === x.seq && initial.revision === job.revision, '任务已变化，请刷新')
-    let payload = job.input
-    if (x.action === 'retry') {
-      ensure(job.state === 'failed', '只能重试已暂停的任务')
-      if (job.plan) {
-        const [other] =
-          await tx`select 1 from studio_jobs where space=${s} and plan=${job.plan} and id<>${job.id} and state in ('queued','running','retrying','waiting')`
-        ensure(!other, '该方案已有新任务')
-      }
-    } else {
-      ensure(
-        job.state === 'waiting' && job.question?.kind === (x.action === 'confirm' ? 'confirm' : 'graph'),
-        '当前没有这项待确认决定',
-      )
-      if (x.action === 'answer') {
-        ensure(x.answers?.length && x.answers.length === job.question.prompts?.length, '请回答全部图谱问题')
-        assertSafe(x.answers)
-        payload = { answers: x.answers, round: job.question.round }
-      }
-    }
-    await markSeen(tx, job)
-    const finished = x.action === 'confirm' && job.phase === 'done'
-    const [next] = await tx<
-      Job[]
-    >`update studio_jobs set state=${finished ? 'done' : 'queued'},attempt=0,error=null,question=null,input=${payload ? tx.json(payload as postgres.JSONValue) : null},due_at=clock_timestamp(),changed_at=clock_timestamp()
-      where space=${s} and id=${x.id} returning *`
-    await event(
-      tx,
-      next,
-      finished
-        ? '已确认影响，可以提交审核'
-        : x.action === 'retry'
-          ? '已安排手动重试'
-          : x.action === 'confirm'
-            ? '已确认影响，继续验证'
-            : '已收到图谱答复',
-      finished,
-    )
-    await audit(tx, s, a.actor.id, '后台任务 · ' + x.action, x.id, { event: x.seq })
+  const [initial] = await tx<Job[]>`select * from studio_jobs where id=${x.id} and ${scope(tx, s, a)}`
+  ensure(initial, '后台任务不存在', 404)
+  if (x.action === 'seen') {
+    await tx`update studio_job_events set seen_at=clock_timestamp() where space=${s} and job=${x.id} and seq<=${x.seq} and notice and seen_at is null`
+    await tx`select pg_notify('studio_progress',${tag(initial)})`
     return { id: x.id }
-  })
+  }
+  if (initial.plan) {
+    const [plan] =
+      await tx`select * from configuration_plans where space=${s} and id=${initial.plan} for update`
+    ensure(
+      plan?.revision === initial.revision && plan.author === a.actor.id && !['published'].includes(plan.stage),
+      '方案版本已变化',
+    )
+  }
+  const [job] = await tx<Job[]>`select * from studio_jobs where id=${x.id} and ${scope(tx, s, a)} for update`
+  const [last] = await tx`select max(seq)::text seq from studio_job_events where space=${s} and job=${x.id}`
+  ensure(last.seq === x.seq && initial.revision === job.revision, '任务已变化，请刷新')
+  let payload = job.input
+  if (x.action === 'retry') {
+    ensure(job.state === 'failed', '只能重试已暂停的任务')
+    if (job.plan) {
+      const [other] =
+        await tx`select 1 from studio_jobs where space=${s} and plan=${job.plan} and id<>${job.id} and state in ('queued','running','retrying','waiting')`
+      ensure(!other, '该方案已有新任务')
+    }
+  } else {
+    ensure(
+      job.state === 'waiting' && job.question?.kind === (x.action === 'confirm' ? 'confirm' : 'graph'),
+      '当前没有这项待确认决定',
+    )
+    if (x.action === 'answer') {
+      ensure(x.answers?.length && x.answers.length === job.question.prompts?.length, '请回答全部图谱问题')
+      assertSafe(x.answers)
+      payload = { answers: x.answers, round: job.question.round }
+    }
+  }
+  await markSeen(tx, job)
+  const grant = await currentGrant(tx, s, a)
+  const finished = x.action === 'confirm' && job.phase === 'done'
+  const [next] = await tx<
+    Job[]
+  >`update studio_jobs set grant_id=${grant},state=${finished ? 'done' : 'queued'},attempt=0,error=null,question=null,input=${payload ? tx.json(payload as postgres.JSONValue) : null},due_at=clock_timestamp(),changed_at=clock_timestamp()
+      where space=${s} and id=${x.id} returning *`
+  await event(
+    tx,
+    next,
+    finished
+      ? '已确认影响，可以提交审核'
+      : x.action === 'retry'
+        ? '已安排手动重试'
+        : x.action === 'confirm'
+          ? '已确认影响，继续验证'
+          : '已收到图谱答复',
+    finished,
+  )
+  await audit(tx, s, a.actor.id, '后台任务 · ' + x.action, x.id, { event: x.seq })
+  return { id: x.id }
 }

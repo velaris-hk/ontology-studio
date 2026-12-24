@@ -8,6 +8,7 @@ Run from the repository root with Node 24+, pnpm 9.15.4, Python 3.10+ and Postgr
 
 | Change | Start reading | Run |
 | --- | --- | --- |
+| [Delegation and notifications](docs/communications.md) | `db/019-job-communications.sql`, `integrations/zhimai/delegation.ts`, `src/job-grants.ts`, `src/job-outbox.ts`, `src/job-feishu.ts`, `src/job-settings.ts`, `web/job-settings.tsx` | `pnpm test:communications`, `pnpm test:communications:ui`, `pnpm test:jobs`, `pnpm test:iam` and `pnpm test:dispatch`. Keep the R13 to R14 exercise isolated. |
 | [Background work](docs/jobs.md) | `db/018-studio-jobs.sql`, `src/studio-jobs.ts`, `src/studio-worker.ts`, `src/config-center.ts`, `web/jobs.tsx` | `pnpm test:jobs`, `pnpm test:jobs:ui`, `pnpm test:iam:ui` and `pnpm test:orchestration`. The R12 to R13 exercise uses the separate Haohu pilot. |
 | [AI orchestration](docs/orchestration.md) | `src/orchestration.ts`, `integrations/engines/plan.ts`, `integrations/engines/plan-graph.ts`, `web/orchestration.tsx` | `pnpm test:orchestration`, `pnpm test:engines`, `pnpm test:modeling:components`, `pnpm test:center` and `pnpm test:implementation`. The live sequence uses an isolated R11 lab and two test profiles. |
 | [Workspace and task routing](docs/workspace.md) | `web/navigation.tsx`, `web/main.tsx`, `web/page-list.tsx`, `src/permissions.ts` | `pnpm test:workspace:ui`, `pnpm test:center` and the affected page suites |
