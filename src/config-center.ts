@@ -1,3 +1,5 @@
+import type postgres from 'postgres'
+import { allowInsights, explain, snapshot, type Decision } from './insights.ts'
 import { understand } from './studio-language.ts'
 import { settings, readSettings } from './studio-catalog.ts'
 import { editIntent, prepareEdits } from './studio-edits.ts'
@@ -31,6 +33,21 @@ async function current(tx: DB, s: string, x: z.infer<typeof ref>, write = false)
   ensure(row.revision === x.revision, '方案已变更，请刷新后重试')
   return row
 }
+// Run real writers and validators. A failed simulation must never reuse a prior success.
+async function preview<T>(tx: postgres.TransactionSql, run: (inner: DB) => Promise<T>) {
+  const rollback = new Error('simulation')
+  let result: T | undefined
+  try {
+    await tx.savepoint(async (inner) => {
+      result = await run(inner)
+      throw rollback
+    })
+  } catch (error) {
+    if (error !== rollback) throw error
+  }
+  ensure(result, '模拟未完成')
+  return result
+}
 export async function center(
   db: Pool,
   s: string,
@@ -43,6 +60,66 @@ export async function center(
   checkRequest(a.view.current, '/api/center/' + verb)
   const actor = a.actor.id,
     owner = a.view.current.key === 'owner'
+  if (verb === 'insights' || verb === 'adopt') {
+    allowInsights(a)
+    const initial = await context(db, s, a, c)
+    const snap = await snapshot(
+      db,
+      s,
+      c,
+      initial,
+      await settings(db, s, initial),
+      verb === 'insights' ? actor : undefined,
+    )
+    if (verb === 'insights') {
+      const { localOnly } = z.strictObject({ localOnly: z.boolean().optional() }).parse(input)
+      return { ...snap, advice: localOnly ? null : await explain(snap, send), aiEnabled: !!provider() }
+    }
+    const choice = z
+      .strictObject({ stamp: z.string().length(64), option: z.enum(['sync', 'coverage', 'both']) })
+      .parse(input)
+    ensure(choice.stamp === snap.stamp, '洞察依据已变化，请重新分析后确认')
+    const advice = await explain(snap, send)
+    return db.begin(async (tx) => {
+      await lock(tx, s)
+      const ctx = await context(tx, s, a, c)
+      const index = await settings(tx, s, ctx)
+      const fresh = await snapshot(tx, s, c, ctx, index)
+      ensure(fresh.stamp === choice.stamp, '洞察依据已变化，请重新分析后确认')
+      const { options, ...metrics } = fresh.metrics
+      const option = options.find((o) => o.key === choice.option)
+      ensure(option, '当前没有这项可模拟的建议', 422)
+      const [existing] =
+        await tx`select id,stage from configuration_plans where space=${s} and author=${actor} and body->'insight'->>'stamp'=${choice.stamp} and body->'insight'->'option'->>'key'=${choice.option} and stage in ('draft','pending','approved') order by changed_at desc limit 1`
+      if (existing) return { id: existing.id, stage: existing.stage }
+      const prepared = await prepareEdits(db, tx, s, a, c, ctx, index, editIntent(option.title, option.changes))
+      const id = randomUUID()
+      const insight: Decision = { stamp: choice.stamp, metrics, option, advice }
+      const report = await preview(tx, (inner) => applyBundle(db, inner, s, a, c, ctx, prepared.intent))
+      ensure(isDeepStrictEqual(report.differences, prepared.diffs), '模拟与建议不一致，请刷新后重试')
+      const body = {
+        studio: true,
+        stamp: index.stamp,
+        base: ctx.base,
+        value: prepared.intent,
+        differences: prepared.diffs,
+        receipts: advice ? [advice.receipt] : [],
+        insight,
+        report,
+        turns: [
+          { who: 'user', text: '确认按「' + option.title + '」生成模拟方案。' },
+          { who: 'assistant', text: advice?.value.next ?? '请核对回放结果和额外成本再决定是否送审。' },
+        ],
+      }
+      await tx`insert into configuration_plans(space,id,author,stage,body) values(${s},${id},${actor},'draft',${tx.json(body)})`
+      await audit(tx, s, actor, '确认业务洞察并模拟', id, {
+        option: option.key,
+        stamp: choice.stamp,
+        model: advice?.receipt.model ?? 'local',
+      })
+      return { id, stage: 'draft' }
+    })
+  }
   if (verb === 'discover') return discover(db, s, a, c, await context(db, s, a, c), input)
   if (verb === 'tasks') {
     return db`select id,stage,coalesce(body->'value'->>'title',left(body->'turns'->0->>'text',60)) as title
@@ -184,7 +261,13 @@ export async function center(
       ensure(!owner && author !== actor, '不能审核本人方案', 403)
       if (x.accept && body.studio) {
         const now = await context(tx, s, a, c)
-        ensure(body.stamp === (await settings(tx, s, now)).stamp, '生效配置已变化，请退回后重新模拟')
+        const index = await settings(tx, s, now)
+        ensure(body.stamp === index.stamp, '生效配置已变化，请退回后重新模拟')
+        if (body.insight)
+          ensure(
+            body.insight.stamp === (await snapshot(tx, s, c, now, index)).stamp,
+            '洞察样本已变化，请退回后重新评估',
+          )
       }
       if (x.accept && body.discovery) {
         const ctx = await context(tx, s, a, c)
@@ -213,7 +296,20 @@ export async function center(
       '模型、权限、岗位、规则或数据源已变化，请补充需求重新生成并模拟',
     )
     if (body.studio) {
-      ensure(body.stamp === (await settings(tx, s, ctx)).stamp, '配置已变化，请重新查询并模拟')
+      const index = await settings(tx, s, ctx)
+      ensure(body.stamp === index.stamp, '配置已变化，请重新查询并模拟')
+      if (body.insight) {
+        allowInsights(a)
+        const live = await snapshot(tx, s, c, ctx, index)
+        const selected = live.metrics.options.find((t) => t.key === body.insight.option.key)
+        ensure(
+          live.stamp === body.insight.stamp &&
+            selected &&
+            isDeepStrictEqual(selected, body.insight.option) &&
+            isDeepStrictEqual(selected.changes, body.value.edits),
+          '洞察样本或建议已变化，请重新分析后确认',
+        )
+      }
       ensure(verb !== 'simulate', '请先预览模拟结果，再提交审核')
     }
     if (verb === 'submit') ensure(body.report, '请先运行模拟验证')
@@ -243,16 +339,9 @@ export async function center(
     } else {
       // Exercise real validators and writes. Only the resulting comparison survives the savepoint.
       const priorReport = body.report
-      const rollback = new Error('simulation')
-      try {
-        await tx.savepoint(async (inner) => {
-          body.report = await applyBundle(db, inner, s, a, c, ctx, intent, undefined, source)
-          throw rollback
-        })
-      } catch (err) {
-        if (err !== rollback) throw err
-      }
-      ensure(body.report, '模拟未完成')
+      body.report = await preview(tx, (inner) =>
+        applyBundle(db, inner, s, a, c, ctx, intent, undefined, source),
+      )
       if (verb === 'submit') ensure(isDeepStrictEqual(priorReport, body.report), '模拟结果已改变，请重新验证')
       if (intent.edits)
         ensure(isDeepStrictEqual(body.differences, body.report.differences), '变更明细已变化，请重新生成方案')

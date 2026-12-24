@@ -6,7 +6,13 @@ Ontology Studio connects a business decision to its data, rules, evidence and re
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-**New in 0.17.0 · [Velaris Studio](docs/studio.md)**
+**New in 0.18.0 · [Proactive business insights](docs/insights.md)**
+
+In the connected Haohu workspace, Studio checks for incompatible rules, slow or repeated reviews, frequent evidence requests and contribution discrepancies. Start with a finding, compare the expected coverage and workload, then confirm a simulation. A separate reviewer must approve publication. After release, compare newly signed cases with the previous rule.
+
+![A simulation comparing verification intervals and cost allocation checks](docs/v0.18/insights.png)
+
+### [Configure by conversation in Velaris Studio](docs/studio.md)
 
 Ask who reviews a refund and how often its settlement data syncs. Follow up with a change in the same conversation. Studio asks for missing values, shows each difference and runs a simulation before you submit it for independent review. The [two-level menu](docs/workspace.md) keeps individual tools available. The interface is in Simplified Chinese.
 
@@ -48,7 +54,7 @@ Open [Organization and permissions](http://127.0.0.1:39850/#organization) as **�
 | --- | --- |
 | [Implementation and replay](docs/implementation.md) | Turn a policy into a proposal and inspect changed evidence requests for each order before release. |
 | [Ontology and evidence](docs/接口与模型.md) | Define objects, properties and edges. Trace a fact to the approved document and model version. |
-| [Assisted modeling](integrations/modeling/) | Extract proposed schema changes from documents and spreadsheets, then edit and review them before publication. |
+| [Assisted modeling](docs/modeling-components.md) | Extract proposed schema changes from documents and spreadsheets, then edit and review them before publication. |
 | [Rules](src/rulebook.ts) | Simulate a rule, require a separate reviewer, and bind its inputs and actions to a workflow step or Agent. |
 | [Verification feeds](docs/验真数据源.md) | Map HTTP API, PostgreSQL or Feishu Base fields to a verification template. Set predicates, refresh intervals and failure handling. |
 | [Identity and data access](docs/access.md) | Map users to profiles and scope menus, actions, order lines, workflow entries and voucher access by workspace. |

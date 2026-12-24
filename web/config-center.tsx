@@ -1,3 +1,5 @@
+import { Insights, DecisionSummary } from './insights.tsx'
+import type { Decision } from '../src/insights.ts'
 import { Comparison, ReadingPanel, StudioHeader, Question } from './studio.tsx'
 import type { Reading, Difference } from '../src/studio-contract.ts'
 import { Materials, Evidence, ReplayPanel } from './implementation.tsx'
@@ -46,6 +48,7 @@ type Plan = {
   review_note: string | null
   changed_at: string
   body: {
+    insight?: Decision
     differences?: Difference[]
     base: { model: number; rules: number | null; access: number; flow: string | null; org: number }
     turns: Turn[]
@@ -125,6 +128,7 @@ function Proposal({ p, intent: v }: { p: Plan; intent: Intent }) {
           基于本体 V{base.model} · 规则 R{base.rules ?? 0} · 岗位 V{base.org} · 权限 V{base.access}
         </small>
       </div>
+      {p.body.insight && <DecisionSummary decision={p.body.insight} />}
       {p.body.differences?.length ? (
         <Comparison items={p.body.differences} />
       ) : (
@@ -409,6 +413,11 @@ export function ConfigurationCenter({
     run(action)
     warn('')
     try {
+      if (action === 'record' && 'selected' in extra && typeof extra.selected === 'string') {
+        await load(extra.selected)
+        window.scrollTo(0, 0)
+        return
+      }
       if (action === 'refresh') {
         await load(id)
         return
@@ -432,6 +441,7 @@ export function ConfigurationCenter({
       setLoaded(undefined)
       setEditing(false)
       await load(x.id)
+      if (action === 'adopt') window.scrollTo(0, 0)
       if (action === 'publish') changed()
     } catch (e) {
       warn((e as Error).message)
@@ -453,7 +463,7 @@ export function ConfigurationCenter({
         ? '正在读取资料与授权结构…'
         : busy === 'describe' || busy === 'converse'
           ? '模型正在核对需求与目录…'
-          : busy === 'simulate' || busy === 'preview' || busy === 'submit'
+          : busy === 'adopt' || busy === 'simulate' || busy === 'preview' || busy === 'submit'
             ? '正在验证规则、凭证和权限…'
             : '正在核对版本…'}
     </div>
@@ -643,6 +653,22 @@ export function ConfigurationCenter({
               <p>管理员送审后，你可以在「日常工作 → 待办审核」查看需要复核的方案。</p>
             </div>
           )}
+          {owner &&
+            !!counts?.linked &&
+            d.space.id === 'haohu' &&
+            (['runs', 'rules', 'bindings', 'feeds'] as const).every((menu) =>
+              d.access.current.menus.includes(menu),
+            ) &&
+            !reading &&
+            !loaded &&
+            !text && (
+              <Insights
+                space={d.space.id}
+                busy={!!busy}
+                onRecord={(next) => void act('record', { selected: next })}
+                confirm={(selection) => void act('adopt', selection)}
+              />
+            )}
           {!reading && !loaded && !text && !!recent?.length && (
             <div className="cc-recent">
               {owner && <h3>最近方案</h3>}

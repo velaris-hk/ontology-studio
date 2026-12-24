@@ -5,14 +5,16 @@ import { bindings, names, threshold, topicName, type StudioContext, type Setting
 import { ensure } from './shared.ts'
 import type { Turn } from './config-language.ts'
 
+// Apply the same creation verbs at the read/write boundary and when routing a new draft.
+const createRequest = /新增|添加|新建|创建|生成|搭建|增加|为.+配置|配置[一三两新]|\b(?:create|add)\s/i
 const verbs =
-  /改|调(?:整|高|低)|换成|更新|开启|启用|停用|设置|设为|调整|修改|变更|增(?:加|补)|新增|创建|生成|配置[一三两新]|为.+配置|只能查|授权|只允许|设成|改成|调到|替换|禁用|加[个上]|隐藏|禁止|授予|仅用|只看|限制|提高|降低|缩短|延长|切换|设定|change|update|set |modify|create|rename|raise|lower/i
+  /改|调(?:整|高|低)|换成|更新|开启|启用|停用|设置|设为|调整|修改|变更|增补|只能查|授权|只允许|设成|改成|调到|替换|禁用|加[个上]|隐藏|禁止|授予|仅用|只看|限制|提高|降低|缩短|延长|切换|设定|change|update|set |modify|rename|raise|lower/i
 const inquiry =
-  /^(?:请|帮我|我想|先|麻烦)*(?:查|看|列出|说说|说明|展示|解释|告诉|了解|梳理|分析|比较|对比|show|list|what|how|which|who|find)|怎么改|如何改|改过什么|有没有改|变更记录|有哪些变化|调整过|是否改|是否调|改了什么|哪些.*变更|^(?:当前|现有).*设置|暂不修改|不要修改|只查询|只看一下/i
+  /^(?:请|帮我|我想|先|麻烦)*(?:查|看|列出|说说|说明|展示|解释|告诉|了解|梳理|分析|比较|对比|show|list|what|how|which|who|find)|(?:怎么|如何|是否)(?:改|新建|搭建|添加|创建|新增)|有哪些新建|改过什么|有没有改|变更记录|有哪些变化|调整过|是否改|是否调|改了什么|哪些.*变更|^(?:当前|现有).*设置|暂不修改|不要修改|只查询|只看一下/i
 export const requestChange = (t: string) =>
-  verbs.test(t) &&
+  (verbs.test(t) || createRequest.test(t)) &&
   (!inquiry.test(t) || /(?:再|然后|并)(?:将|把|改|调)/.test(t)) &&
-  !/别改|不要改|不做修改|不改动|只查不改/.test(t)
+  !/(?:别|不要|暂不|无需)(?:改|新建|搭建|添加|创建|新增)|不做修改|不改动|只查不改/.test(t)
 const hints: Record<string, RegExp> = {
   rules: /规则|条件|上限|阈值|计算|公式|表达式|rule/i,
   bindings: /补证|重算|模板|绑定|流程|路由|映射|审核岗|入口|workflow/i,
@@ -105,11 +107,7 @@ export async function understand(
   if (
     value.mode === 'create' &&
     canEdit &&
-    !turns.some(
-      (t) =>
-        t.who === 'user' &&
-        /新增|添加|新建|创建|生成|从头|搭建|增加|为.+配置|配置[一三两新]|create|add /i.test(t.text),
-    )
+    !turns.some((t) => t.who === 'user' && requestChange(t.text) && createRequest.test(t.text))
   )
     return {
       ...response,

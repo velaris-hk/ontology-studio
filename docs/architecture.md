@@ -10,6 +10,10 @@ For an existing configuration, start with [Velaris Studio](studio.md). [Intent p
 
 [Navigation](../web/navigation.tsx) groups existing menu keys and computes the first available page. [The shell](../web/main.tsx) handles deep links, identity changes and unsaved input. The inbox uses `POST /api/center/tasks` for scoped summaries and passes `selected` to `overview` to fetch a permitted plan outside the recent window. [Server grants](../src/permissions.ts) and [the plan lifecycle](../src/config-center.ts) enforce the workspace, author, stage and independent reviewer. See the [operator path](workspace.md).
 
+## Trace an insight
+
+[The workspace](../web/insights.tsx) requests a local snapshot, then a model explanation when enabled. [The snapshot](../src/insights.ts) joins authorized historical traces, review events and signed amounts. [Deterministic checks](../src/insight-metrics.ts) choose candidate changes and compute their effects on the same sample. [Confirmation](../src/config-center.ts) takes an option key and snapshot fingerprint, recomputes both under the workspace lock and saves a simulated draft. Later decisions check the snapshot again. Read the [metric definitions and limits](insights.md) before interpreting an estimate.
+
 ## Trace a policy through replay
 
 The [implementation panel](../web/implementation.tsx) reads the [bounded document parser](../integrations/modeling/implementation.py) through [discovery](../src/implementation.ts). The [workspace snapshot](../db/016-implementation.sql) separates model-visible metadata from local history. The [replay service](../src/history-replay.ts) uses the same rule evaluator as the workflow. It compares archived requests for evidence and imported cases independently. See the [input contract and example](implementation.md).
@@ -43,7 +47,7 @@ flowchart TD
 | Business term | What owns the decision | Where to read |
 | --- | --- | --- |
 | Object, property, relation | A workspace model defines valid shapes. An object is one instance. | [Catalog](../src/catalog.ts), [core tables](../db/001-core.sql) |
-| Proposed model | Extraction produces candidates. Publish reviewed changes before using them. | [Modeling](../src/modeling.ts), [proposal checks](../src/proposals.ts), [optional engines](../integrations/modeling/) |
+| Proposed model | Extraction produces candidates. Publish reviewed changes before using them. | [Modeling](../src/modeling.ts), [proposal checks](../src/proposals.ts), [component checks](modeling-components.md) |
 | Fact and evidence | A fact has source and access conditions. The evidence binding is scoped to the request. | [Bindings](../src/bindings.ts), [application access](../src/apps.ts) |
 | Rule and trigger | Simulation, submission, review and publication produce a version. A binding maps a workflow step to inputs and actions. | [Rulebook](../src/rulebook.ts), [routing](../src/routing.ts), [evaluation](../src/apply-rules.ts) |
 | Case and supplement | A run links to the host case. Missing evidence can pause the run. The assigned reviewer decides whether it can continue. | [Runs](../src/runs.ts), [supplements](../src/supplements.ts), [host adapter](../integrations/zhimai/) |

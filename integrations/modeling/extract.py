@@ -66,6 +66,8 @@ class Proposals:
             tables=0,
             segments=0,
             terms=0,
+            oaDocuments=0,
+            nvMapped=0,
             llm=0,
             prose=0,
         )
@@ -224,6 +226,7 @@ class Proposals:
                         raw + " 未返回有效术语，使用 NVIDIA 确定性映射。"
                     )
             if not terms or terms.fallback_reason:
+                self.stats["nvMapped"] += 1
                 terms = nv._fallback_result(
                     {"name": raw}, specs, "local schema mapping"
                 )
@@ -491,6 +494,8 @@ def extract(files, deep):
                 raise Invalid("没有可读取的工作表")
         else:
             items = paragraphs(path)
+            if path.suffix not in (".txt", ".md"):
+                p.stats["oaDocuments"] += 1
             if not items:
                 raise Invalid("未找到可读文本。扫描件请先做文字识别。")
             segments.extend((i, at, t) for at, t in items)

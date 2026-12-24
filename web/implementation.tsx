@@ -96,7 +96,10 @@ export function Materials({ busy, run }: { busy: boolean; run: (params: object) 
           >
             仅读取目录
           </button>
-          <small>支持 Word、PDF、文本和 Excel，最多 6 个文件，合计 8 MB。</small>
+          <small>
+            支持 Word、PDF、文本和 Excel，最多 6 个文件，合计 8
+            MB。这里用资料匹配现有本体。如需新增对象、字段或关系，请用「自动建模」。
+          </small>
         </div>
       </details>
       {(invalid || error) && <p role="alert">{invalid ? '请选择 1 至 200 份案卷' : error}</p>}

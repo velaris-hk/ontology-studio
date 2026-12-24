@@ -19,7 +19,7 @@ type Verdict = {
 
 // Reconstruct only the facts referenced by this run. Current scenario facts and approved
 // corrections are not valid replacements for the original pre-supplement snapshot.
-async function cases(tx: DB, s: string, c: Connection, limit: number) {
+export async function historyCases(tx: DB, s: string, c: Connection, limit: number) {
   const list = await tx`with picked as (
    select id,entry,case_id,rule_rev,created_at from runs
    where space=${s} and company=${c.companyId} and version=${c.version} and state='accepted'
@@ -72,10 +72,10 @@ async function cases(tx: DB, s: string, c: Connection, limit: number) {
       visited: [...visited],
       observed: [...observed],
     }
-    return { trace, stamp: fingerprint(r) }
+    return { id: String(r.id), trace, stamp: fingerprint(r) }
   })
 }
-function triggered(model: Model, program: Spec[], node: string, row: Trace) {
+export function triggered(model: Model, program: Spec[], node: string, row: Trace) {
   const rule = program.find(
     (t) =>
       t.binding?.node === node && t.binding.pass === 'resume' && t.binding.entries.some((e) => e === row.entry),
@@ -159,7 +159,7 @@ export async function replayHistory(
   next: Spec[],
   intent: Intent,
 ) {
-  const bound = c && intent.routes.length ? await cases(tx, s, c, source.snapshot.limit) : []
+  const bound = c && intent.routes.length ? await historyCases(tx, s, c, source.snapshot.limit) : []
   const history = compare(
     bound.map((i) => i.trace),
     model,

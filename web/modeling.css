@@ -194,6 +194,20 @@
 .bm-overview .bm-lineage {
   width: 112px;
 }
+.bm-trace {
+  margin-top: 6px;
+  color: var(--detail);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.bm-trace summary {
+  width: fit-content;
+  color: var(--accent);
+  cursor: pointer;
+}
+.bm-trace p {
+  margin: 4px 0 0;
+}
 .bm-tabs {
   padding: 0 var(--gap);
   gap: 4px;

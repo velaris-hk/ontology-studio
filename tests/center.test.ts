@@ -110,6 +110,29 @@ after(async () => {
   await db.end()
 })
 
+test('new workflows reach creation while questions and negations remain read-only', async () => {
+  const s = await space()
+  for (const text of ['如何新建补证流程？', '查询新建的连接', '暂不添加规则', '不要新建补证流程']) {
+    const result = await center(db, s, admin, null, 'converse', { text }, mock({ mode: 'create' }))
+    assert.ok('reading' in result)
+  }
+  let calls = 0
+  const route: typeof fetch = (...args) =>
+    mock(calls++ === 0 ? { mode: 'create' } : { questions: ['未分摊上限是多少元？'] })(...args)
+  const next = await center(
+    db,
+    s,
+    admin,
+    null,
+    'converse',
+    { text: '从头新建皓湖三个补证流程和三条演练连接' },
+    route,
+  )
+  assert.equal(calls, 2)
+  assert.ok('stage' in next && next.stage === 'clarifying')
+  assert.equal((await db`select * from configuration_plans where space=${s}`).length, 1)
+})
+
 test('read-only intent cannot become a draft and catalog access respects the workspace and actor', async () => {
   const s = await space()
   const edit = {
@@ -291,6 +314,17 @@ test('center enforces menu, action, row scope, tenant and actor before model acc
   }
   const s = await space(),
     x = await plan(s)
+  for (const verb of ['insights', 'adopt']) {
+    for (const key of ['reviewer', 'viewer', 'operator'])
+      await assert.rejects(act(s, verb, {}, account(key, 'other')), { status: 403 })
+    await assert.rejects(act(s, verb, {}), { status: 409 })
+    const limited = account('owner', 'author')
+    limited.view = {
+      ...limited.view,
+      current: { ...limited.view.current, menus: limited.view.current.menus.filter((k) => k !== 'runs') },
+    }
+    await assert.rejects(act(s, verb, {}, limited), { status: 403 })
+  }
   await assert.rejects(act(await space(), 'simulate', x), { status: 404 })
   await assert.rejects(act(s, 'simulate', x, account('owner', 'other')), { status: 403 })
   await assert.rejects(act(s, 'describe', { text: 'password: <private>' }), { status: 400 })

@@ -55,7 +55,7 @@ const kinds = { object: '对象', property: '属性', relation: '关系', rule: 
 const icons = { object: Box, property: TextCursorInput, relation: GitFork, rule: BookOpenText }
 const origins = {
   oa: 'Ontology Anything',
-  nv: 'NVIDIA Auto Ontology',
+  nv: 'NVIDIA 术语模块',
   local: '本机语义增强',
   join: '跨表键匹配',
   doc: '原文解析',
@@ -193,7 +193,7 @@ function Intake({
             </strong>
             <span>
               {k === 'standard'
-                ? '从表头、跨表键和原文条款识别模型。'
+                ? '用表头、跨表键与原文条款建模，无需大模型。'
                 : engines.deep
                   ? '增加 Qwen3 术语归纳和段落分析，推断结果需单独复核。'
                   : '需先安装本地模型与 MLX。'}
@@ -311,8 +311,36 @@ function Candidates({
           </h2>
           <p>
             {s.tables} 张表 · {s.segments} 个文本段落 · {s.verified} 个可溯源图实体 · {s.terms} 个表术语
-            {batch.mode === 'deep' ? ' · ' + s.llm + ' 张表、' + s.prose + ' 组段落通过语义增强' : ''}
           </p>
+          <details className="bm-trace">
+            <summary>本批提取记录</summary>
+            {s.oaDocuments == null || s.nvMapped == null ? (
+              <p>旧批次未记录组件明细。请查看各候选的原始依据。</p>
+            ) : (
+              <>
+                {(s.oaDocuments > 0 || s.tables > 0) && (
+                  <p>
+                    Ontology Anything · 转换 {s.oaDocuments} 份文档，离线提取 {s.tables} 张表， 生成{' '}
+                    {s.entities} 个图实体、{s.edges} 条图关系。
+                  </p>
+                )}
+                {s.nvMapped + s.llm > 0 && (
+                  <p>
+                    NVIDIA Auto Ontology 术语模块 ·{' '}
+                    {batch.mode === 'deep'
+                      ? `语义提取 ${s.llm} 张表，回退至确定性映射 ${s.nvMapped} 张表。`
+                      : `确定性映射 ${s.nvMapped} 张表。`}
+                  </p>
+                )}
+                {!s.oaDocuments && !s.tables && <p>纯文本由本机直接读取。</p>}
+              </>
+            )}
+            <p>
+              {batch.mode === 'deep'
+                ? `本机 Qwen3 · ${s.llm} 张表、${s.prose} 组段落通过语义增强。`
+                : '标准提取未调用大模型。'}
+            </p>
+          </details>
         </div>
         {review ? (
           <div className="bm-row">
@@ -674,7 +702,7 @@ export function Modeling({ d, refresh, go }: { d: Data; refresh: () => Promise<v
       <div className="bm-tools bm-row">
         <span className="bm-row bm-fill">
           <Shapes size={17} />
-          NVIDIA Auto Ontology <span>＋</span> Ontology Anything
+          从资料提取本体候选
         </span>
         {!!data?.jobs.length && (
           <select
