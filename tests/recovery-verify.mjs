@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto'
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const center = guided || process.argv.includes('--center')
-const implementation = process.argv.includes('--implementation')
+const studio = process.argv.includes('--studio')
+const implementation = studio || process.argv.includes('--implementation')
 const access = implementation || center || process.argv.includes('--access')
 const org = access || process.argv.includes('--org')
 const dispatch = process.argv.includes('--dispatch')
@@ -14,27 +15,29 @@ const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = guided
-    ? '.local/guided-'
-    : implementation
-      ? '.local/implementation-'
-      : center
-        ? '.local/center-'
-        : access
-          ? '.local/iam-'
-          : org
-            ? '.local/org-'
-            : dispatch
-              ? '.local/dispatch-'
-              : ops
-                ? '.local/ops-'
-                : feed
-                  ? '.local/feeds-'
-                  : policy
-                    ? '.local/policy-'
-                    : proof
-                      ? '.local/voucher-'
-                      : '.local/'
+  prefix = studio
+    ? '.local/studio17-'
+    : guided
+      ? '.local/guided-'
+      : implementation
+        ? '.local/implementation-'
+        : center
+          ? '.local/center-'
+          : access
+            ? '.local/iam-'
+            : org
+              ? '.local/org-'
+              : dispatch
+                ? '.local/dispatch-'
+                : ops
+                  ? '.local/ops-'
+                  : feed
+                    ? '.local/feeds-'
+                    : policy
+                      ? '.local/policy-'
+                      : proof
+                        ? '.local/voucher-'
+                        : '.local/'
 const registry = proof ? JSON.parse(await readFile('examples/vouchers/issued.json')) : []
 if (policy)
   for (const x of registry.filter((t) => t.scenario === 'D1012-L1'))

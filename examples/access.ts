@@ -13,7 +13,7 @@ export const menus = {
   ops: '同步运维',
   dispatch: '通知与工单',
   organization: '组织与权限',
-  center: 'AI 配置中心',
+  center: '本体工作室',
   access: '身份与数据权限',
   audit: '变更记录',
   platform: '平台能力',

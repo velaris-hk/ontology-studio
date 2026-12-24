@@ -10,7 +10,7 @@ import {
   type Organization,
 } from '../examples/organization.ts'
 import { lock } from './catalog.ts'
-import { audit, type DB, type Pool } from './db.ts'
+import { writeIn, audit, type DB, type Pool } from './db.ts'
 import { ensure, type Actor, Problem } from './shared.ts'
 import { authority } from './org-access.ts'
 
@@ -190,7 +190,9 @@ export async function organization(
   c: Connection | null,
   verb: string,
   input: unknown,
+  transaction?: DB,
 ) {
+  ensure(!transaction || verb === 'publish', '事务仅支持发布组织方案')
   ensure(a.role === 'owner' && !a.post, '仅建模管理员可管理组织与权限', 403)
   ensure(!c || s === 'haohu', '组织与工作区不匹配', 403)
   const company = companyKey(c)
@@ -242,7 +244,7 @@ export async function organization(
   const fresh = await fetchSource(c).catch(() => {
     throw new Problem(503, '暂时无法核实智脉授权，未发布')
   })
-  return db.begin(async (tx) => {
+  return writeIn(db, transaction, async (tx) => {
     await lock(tx, s)
     const current = await authority(tx, s)
     const [directory] =

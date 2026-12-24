@@ -2,13 +2,13 @@
 
 [简体中文](工作台导航.md) · [Local setup](../README.md#try-it-locally) · [Open the workspace](http://127.0.0.1:39850/)
 
-A modeling administrator starts in **AI 配置中心**. A reviewer can open pending work directly. A case handler or visitor without configuration access lands on an authorized case or graph page. Menu entries depend on the workspace, current profile and available integrations.
+A modeling administrator starts in **本体工作室**. A reviewer can open pending work directly. A case handler or visitor without configuration access lands on an authorized case or graph page. Menu entries depend on the workspace, current profile and available integrations.
 
 ## Start with the decision
 
 1. Describe the desired change in **业务需求**. For example, “If the amount awaiting allocation exceeds ¥10, request the monthly allocation sheet and ask operations to review it. Recalculate contribution after approval.”
 2. Optionally use **上传资料** for the [synthetic policy](../examples/implementation/returns.md) and [workbook](../examples/implementation/returns-10.xlsx). Inspect **实施依据** before generating. **更多选项** controls the replay window and catalog-only discovery. A [configured provider](ai-center.md#choose-a-provider) is required to generate a proposal. The [implementation guide](implementation.md#privacy-and-integration) explains what leaves the machine.
-3. Select **生成实施方案** with materials or **生成方案** with text. Answer outstanding questions. Check the proposed changes and select **确认并送审** to run simulation and submit the report.
+3. Select **发送** for text or **生成实施方案** for uploaded materials. Answer the question, inspect the differences, then choose **模拟验证**. Review the results and use **提交审核** to send the proposal. [See an existing configuration change](studio.md).
 4. A separate reviewer opens **日常工作 → 待办审核**, checks replay results and records a reason to approve or return the proposal. The author opens the approved task and selects **发布整套配置**. The server checks the reviewed versions again before writing. Editing requires another review.
 
 The home page shows up to three recent plans. **方案记录** opens earlier items. A task links to its exact proposal even when it falls outside the recent list. Use the workspace selector at the top to switch or create a workspace.
@@ -17,7 +17,7 @@ The home page shows up to three recent plans. **方案记录** opens earlier ite
 
 | First level | Second level |
 | --- | --- |
-| AI 配置中心 | Direct entry for proposals and reviews |
+| 本体工作室 | Direct entry for proposals and reviews |
 | 日常工作 | 待办审核 · 业务办理 · 资料审核 |
 | 本体与规则 | 对象图谱 · 本体模型 · 图谱编辑 · 自动建模 · 规则中心 · 规则绑定 |
 | 数据与运维 | 数据接入 · 验真数据源 · 同步运维 · 通知与工单 |

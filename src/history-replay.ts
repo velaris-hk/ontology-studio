@@ -153,7 +153,7 @@ export async function replayHistory(
   tx: DB,
   s: string,
   c: Connection | null,
-  source: { snapshot: Discovery; samples: LocalSample[] },
+  source: { snapshot: Pick<Discovery, 'limit' | 'stamp'>; samples: LocalSample[] },
   model: Model,
   old: Spec[],
   next: Spec[],

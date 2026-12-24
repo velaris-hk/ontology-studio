@@ -110,6 +110,141 @@ after(async () => {
   await db.end()
 })
 
+test('read-only intent cannot become a draft and catalog access respects the workspace and actor', async () => {
+  const s = await space()
+  const edit = {
+    mode: 'edit',
+    title: '显示名修订',
+    changes: [{ kind: 'label', target: 'object', key: 'Supplier', label: '厂商' }],
+  }
+  await assert.rejects(act(s, 'converse', { text: '查询当前模型' }, reviewer), { status: 403 })
+  const readOnly = await center(
+    db,
+    s,
+    admin,
+    null,
+    'converse',
+    { text: '查询现有模型和岗位权限，不要修改。' },
+    mock(edit),
+  )
+  assert.ok('reading' in readOnly && readOnly.reading)
+  assert.ok(readOnly.reading.rows.some((t) => t.name === '登录策略'))
+  assert.equal((await db`select * from configuration_plans where space=${s}`).length, 0)
+  const all = await center(
+    db,
+    s,
+    admin,
+    null,
+    'converse',
+    { text: '查看所有工作区配置' },
+    mock({ mode: 'read', topics: ['inbox', ...admin.view.current.menus.filter((k) => k !== 'center')] }),
+  )
+  assert.ok('reading' in all && all.reading)
+  assert.equal(
+    all.reading.rows.some((t) => t.value.includes('Supplier')),
+    false,
+  )
+  assert.ok(!JSON.stringify(all).includes(user.name))
+  await assert.rejects(
+    center(
+      db,
+      s,
+      admin,
+      null,
+      'converse',
+      { text: '修改一项配置' },
+      mock({ ...edit, changes: [{ kind: 'delete', key: 'Supplier' }] }),
+    ),
+    { status: 422 },
+  )
+  const guessed = await center(
+    db,
+    s,
+    admin,
+    null,
+    'converse',
+    { text: '修改退货物流验真同步间隔' },
+    mock({ mode: 'edit', title: '验真策略', changes: [{ kind: 'feed', node: 'O04', every: 60 }] }),
+  )
+  assert.ok('stage' in guessed && guessed.stage === 'clarifying')
+  const response = await center(
+    db,
+    s,
+    admin,
+    null,
+    'converse',
+    { id: guessed.id, revision: 1, text: '先查一下同步频率' },
+    mock(edit),
+  )
+  assert.ok('reading' in response && response.reading)
+  assert.equal((await read(s, guessed.id)).revision, 1)
+})
+test('existing objects keep their keys and rule program through preview, submission and review', async () => {
+  const s = await space()
+  const seed = await plan(s, { ...goal, access: [] })
+  await act(s, 'publish', await approve(s, seed))
+  const describe = async (text: string, answer: unknown, data: object = {}) =>
+    center(db, s, admin, null, 'converse', { text, ...data }, mock(answer))
+  const first = await describe('查询当前供应商字段', { mode: 'read', topics: ['model'] })
+  assert.ok('reading' in first && first.reading)
+  assert.equal(first.reading.rows[0].name, '供应商')
+  const request = {
+    mode: 'edit',
+    title: '业务显示名',
+    changes: [{ kind: 'label', target: 'object', key: 'Supplier', label: '合作伙伴' }],
+  }
+  const { question, stamp } = first.reading
+  const denied = account('owner', 'author')
+  denied.view = {
+    ...denied.view,
+    current: { ...denied.view.current, menus: denied.view.current.menus.filter((k) => k !== 'model') },
+  }
+  await assert.rejects(
+    center(db, s, denied, null, 'converse', { text: '把供应商显示名改成合作伙伴' }, mock(request)),
+    { status: 403 },
+  )
+  const access = await describe('将空闲时限改为 30 分钟', {
+    mode: 'edit',
+    title: '登录时限',
+    changes: [{ kind: 'access', command: '空闲30分钟后退出' }],
+  })
+  assert.ok('id' in access)
+  await act(s, 'preview', { id: access.id, revision: 1 })
+  assert.equal((await read(s, access.id)).body.report.diff[0].after, '30 分钟')
+  const draft = await describe('把供应商显示名改成合作伙伴', request, { previous: { question, stamp } })
+  assert.ok('id' in draft)
+  const current = async () => read(s, draft.id)
+  const initial = await current()
+  assert.deepEqual(initial.body.differences, [
+    { target: 'Supplier', field: '显示名称', before: '供应商', after: '合作伙伴' },
+  ])
+  await assert.rejects(act(s, 'submit', ref(initial)), /模拟验证/)
+  await assert.rejects(act(s, 'simulate', ref(initial)), /预览/)
+  await act(s, 'preview', ref(initial))
+  const tested = await current()
+  assert.equal(tested.stage, 'draft')
+  assert.equal(tested.body.report.passed, 2)
+  assert.equal((await db`select model_rev from spaces where id=${s}`)[0].model_rev, 1)
+  await assert.rejects(act(s, 'submit', ref(initial)), { status: 409 })
+  await act(s, 'submit', ref(tested))
+  const pending = await current()
+  assert.equal(pending.stage, 'pending')
+  const decision = { ...ref(pending), note: '已核对显示名称', accept: true }
+  await assert.rejects(act(s, 'review', decision, account('reviewer', 'author')), { status: 403 })
+  await act(s, 'review', decision, reviewer)
+  await act(s, 'publish', ref(await current()))
+  await assert.rejects(act(s, 'submit', { id: access.id, revision: 2 }), { status: 409 })
+  const last = await describe('查看对象属性', { mode: 'read', topics: ['model'] })
+  assert.ok('reading' in last && last.reading)
+  assert.equal(last.reading.rows[0].ref, 'Supplier')
+  assert.equal(last.reading.rows[0].name, '合作伙伴')
+  assert.equal(last.reading.rows[0].value, first.reading.rows[0].value)
+  await assert.rejects(
+    describe('把供应商显示名改成合作伙伴', request, { previous: { question, stamp } }),
+    /查询后配置已改变/,
+  )
+})
+
 test('selected provider only, upstream rejection stays separate from the Studio session', async () => {
   const shape = z.strictObject({ ok: z.boolean() })
   for (const status of [401, 403, 429]) {

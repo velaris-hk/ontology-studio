@@ -1,6 +1,6 @@
 {
   "name": "ontology-studio",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@9.15.4",
@@ -26,6 +26,9 @@
     "test:center:verify": "node tests/recovery-verify.mjs --center --with-chain",
     "test:implementation": "python3 scripts/local.py implementation-test",
     "test:implementation:ui": "python3 scripts/local.py implementation-ui",
+    "test:dialogue:pilot": "node tests/studio-dialogue.mjs --pilot",
+    "test:dialogue:cases": "node tests/recovery-cases.mjs --studio && node tests/recovery-cases.mjs --studio --chain",
+    "test:dialogue:verify": "node tests/recovery-verify.mjs --studio --with-chain",
     "test:guided:pilot": "node tests/implementation.mjs --pilot --guided",
     "test:guided:cases": "node tests/recovery-cases.mjs --guided && node tests/recovery-cases.mjs --guided --chain",
     "test:guided:verify": "node tests/recovery-verify.mjs --guided --with-chain",

@@ -1,3 +1,7 @@
+import { understand } from './studio-language.ts'
+import { settings, readSettings } from './studio-catalog.ts'
+import { editIntent, prepareEdits } from './studio-edits.ts'
+import type { Difference } from './studio-contract.ts'
 import { discover, implementation, modelInput, grounded, assertSafe } from './implementation.ts'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -16,7 +20,7 @@ const ref = z.strictObject({ id: z.uuid(), revision: z.number().int().positive()
 const comment = z.string().trim().min(3).max(180)
 const describe = ref
   .partial()
-  .extend({ discovery: z.uuid().optional(), text: z.string().trim().min(3).max(2500) })
+  .extend({ discovery: z.uuid().optional(), text: z.string().trim().min(1).max(2500) })
 const review = ref.extend({ accept: z.boolean(), note: comment })
 const authorStages = ['draft', 'clarifying', 'rejected', 'approved', 'pending']
 const editable = (stage: string) => authorStages.includes(stage)
@@ -68,13 +72,19 @@ export async function center(
       },
     }
   }
-  if (verb === 'describe') {
-    const x = describe.parse(input)
+  if (verb === 'describe' || verb === 'converse') {
+    const x = describe
+      .extend({
+        previous: z.object({ question: z.string().max(2500), stamp: z.string().length(64) }).optional(),
+      })
+      .parse(input)
+    if (x.previous) assertSafe(x.previous.question)
     ensure(!!x.id === !!x.revision, '请提供方案版本', 400)
     assertSafe(x.text)
     const id = x.id ?? randomUUID()
     const reference = x.id ? ref.parse({ id, revision: x.revision }) : null
     const prior = reference ? await current(db, s, reference) : null
+    ensure(x.text.length >= 3 || prior?.stage === 'clarifying', '请描述要查询或调整的设置', 400)
     if (prior) ensure(prior.author === actor && editable(prior.stage), '该方案不可修改', 403)
     const turns: Turn[] = [...(prior?.body.turns ?? []), { who: 'user', text: x.text }]
     ensure(turns.length <= 19, '本方案已有十轮对话，请新建方案', 400)
@@ -85,12 +95,37 @@ export async function center(
     const vocabulary = discovery
       ? { ...catalog, sources: discovery.feeds.map((t) => t.node + '/' + t.kind) }
       : catalog
-    const { value, receipt } = await interpret(
-      vocabulary,
-      turns,
-      send,
-      discovery ? modelInput(discovery) : undefined,
-    )
+    const index =
+      !discovery && (verb === 'converse' || prior?.body.studio) ? await settings(db, s, scope) : null
+    let differences: Difference[] = []
+    const router = index
+      ? await understand(scope, index, turns, send, prior?.body.value?.edits, x.previous?.question)
+      : null
+    if (index && router?.value.mode === 'read') {
+      // A model call may outlive a concurrent publication. Refresh the facts after routing.
+      const live = router.receipt ? await context(db, s, a, c) : scope
+      const facts = router.receipt ? await settings(db, s, live) : index
+      const answer = await readSettings(db, s, a, live, facts, router.value, x.text)
+      return { reading: { ...answer, ...(router.receipt ? { receipt: { model: router.receipt.model } } : {}) } }
+    }
+    if (index && x.previous) ensure(x.previous.stamp === index.stamp, '查询后配置已改变，请重新查询再调整')
+    const receipts = [...(prior?.body.receipts ?? [])]
+    if (router?.receipt) receipts.push(router.receipt)
+    let value
+    if (router?.value.mode === 'ask') {
+      value = { questions: [router.value.question] }
+    } else if (index && router?.value.mode === 'edit') {
+      const instruction = editIntent(router.value.title, router.value.changes)
+      const proposal = await prepareEdits(db, db, s, a, c, scope, index, instruction)
+      differences = proposal.diffs
+      value = proposal.intent
+    } else {
+      const proposal = await interpret(vocabulary, turns, send, discovery ? modelInput(discovery) : undefined)
+      receipts.push(proposal.receipt)
+      value = proposal.value
+    }
+    const receipt = receipts.at(-1)!
+    if (x.previous && !prior) turns.unshift({ who: 'assistant', text: '上次查询 · ' + x.previous.question })
     if (discovery && !('questions' in value)) {
       grounded(discovery, value)
       ensure(
@@ -113,11 +148,16 @@ export async function center(
       turns,
       value,
       ...(discovery ? { discovery } : {}),
-      receipts: [...(prior?.body.receipts ?? []), receipt],
+      receipts,
+      ...(index ? { studio: true, stamp: index.stamp, differences } : {}),
     }
     return db.begin(async (tx) => {
       await lock(tx, s)
-      ensure(isDeepStrictEqual(base, (await context(tx, s, a, c)).base), '生成期间依赖发生变化，请重试')
+      const check = await context(tx, s, a, c)
+      ensure(
+        isDeepStrictEqual(base, check.base) && (!index || (await settings(tx, s, check)).stamp === index.stamp),
+        '生成期间依赖发生变化，请重试',
+      )
       if (reference) {
         await current(tx, s, reference, true)
         await tx`update configuration_plans set revision=revision+1,body=${tx.json(body)},stage=${stage},reviewer=null,review_note=null,reviewed_at=null,changed_at=clock_timestamp() where space=${s} and id=${id}`
@@ -132,7 +172,7 @@ export async function center(
       return { id, stage }
     })
   }
-  ensure(['simulate', 'review', 'publish'].includes(verb), '不存在的配置中心操作', 404)
+  ensure(['simulate', 'preview', 'submit', 'review', 'publish'].includes(verb), '不存在的配置中心操作', 404)
   const x = verb === 'review' ? review.parse(input) : ref.parse(input)
   return db.begin(async (tx) => {
     await lock(tx, s)
@@ -142,6 +182,10 @@ export async function center(
       const x = review.parse(input)
       ensure(row.stage === 'pending' && body.report, '请先完成模拟')
       ensure(!owner && author !== actor, '不能审核本人方案', 403)
+      if (x.accept && body.studio) {
+        const now = await context(tx, s, a, c)
+        ensure(body.stamp === (await settings(tx, s, now)).stamp, '生效配置已变化，请退回后重新模拟')
+      }
       if (x.accept && body.discovery) {
         const ctx = await context(tx, s, a, c)
         const original = await implementation(tx, s, body.discovery.id, author, c, ctx)
@@ -168,6 +212,11 @@ export async function center(
       isDeepStrictEqual(ctx.base, body.base),
       '模型、权限、岗位、规则或数据源已变化，请补充需求重新生成并模拟',
     )
+    if (body.studio) {
+      ensure(body.stamp === (await settings(tx, s, ctx)).stamp, '配置已变化，请重新查询并模拟')
+      ensure(verb !== 'simulate', '请先预览模拟结果，再提交审核')
+    }
+    if (verb === 'submit') ensure(body.report, '请先运行模拟验证')
     const intent = resultSchema.parse(body.value)
     ensure(!('questions' in intent), '请先回答追问')
     const source = body.discovery ? await implementation(tx, s, body.discovery.id, author, c, ctx) : undefined
@@ -193,6 +242,7 @@ export async function center(
       ensure(isDeepStrictEqual(body.report, actual), '实际变更与已审核的模拟结果不一致，请重新生成并模拟')
     } else {
       // Exercise real validators and writes. Only the resulting comparison survives the savepoint.
+      const priorReport = body.report
       const rollback = new Error('simulation')
       try {
         await tx.savepoint(async (inner) => {
@@ -203,14 +253,24 @@ export async function center(
         if (err !== rollback) throw err
       }
       ensure(body.report, '模拟未完成')
+      if (verb === 'submit') ensure(isDeepStrictEqual(priorReport, body.report), '模拟结果已改变，请重新验证')
+      if (intent.edits)
+        ensure(isDeepStrictEqual(body.differences, body.report.differences), '变更明细已变化，请重新生成方案')
     }
-    const stage = publish ? 'published' : 'pending'
+    const stage = publish ? 'published' : verb === 'preview' ? 'draft' : 'pending'
     await tx`update configuration_plans set stage=${stage},revision=revision+1,body=${tx.json(body)},changed_at=clock_timestamp() where space=${s} and id=${id}`
-    await audit(tx, s, actor, publish ? '发布整套配置' : '模拟配置并送审', id, {
-      revision: x.revision,
-      passed: body.report.passed,
-      proofs: body.report.proofs.length,
-    })
+    await audit(
+      tx,
+      s,
+      actor,
+      publish ? '发布整套配置' : verb === 'preview' ? '模拟验证配置' : '模拟配置并送审',
+      id,
+      {
+        revision: x.revision,
+        passed: body.report.passed,
+        proofs: body.report.proofs.length,
+      },
+    )
     return { id, stage }
   })
 }

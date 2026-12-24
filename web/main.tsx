@@ -42,6 +42,7 @@ import './rules.css'
 import { Unsaved, confirmDiscard } from './edit-guard.ts'
 import { CanvasEditor } from './canvas-editor.tsx'
 import './canvas-editor.css'
+import './atelier.css'
 const firstPage = known(location.hash.slice(1)) ? location.hash.slice(1) : 'center'
 function App() {
   const [focusPlan, focus] = useState('')
@@ -235,7 +236,7 @@ function App() {
     return (
       <div className="loading">
         <img width="38" src="/icon.svg" />
-        {error || '正在打开本体工作台…'}
+        {error || '正在打开本体工作室…'}
         {error && loginUrl && (
           <a href={loginUrl} target="_blank" rel="noreferrer">
             在智脉登录
@@ -371,7 +372,7 @@ function App() {
         </button>
         <div className="brand">
           <img width="32" height="32" alt="" src="/icon.svg" />
-          <strong>本体工作台</strong>
+          <strong>Velaris</strong>
         </div>
         <div className="ws">
           <Building2 size={16} />

@@ -249,7 +249,8 @@ try {
       if (node === 'R12') assert.equal(t.thresholdFen, guided ? 1000 : 1200)
     }
     if (p.stage === 'draft') {
-      await fire('simulate', '确认并送审')
+      await fire('preview', p.body.report ? '重新验证' : '模拟验证')
+      await fire('submit', '提交审核')
       p = await read()
     }
     const { report: r, base: prev } = p.body

@@ -1,3 +1,5 @@
+import { prepareEdits } from './studio-edits.ts'
+import { settings } from './studio-catalog.ts'
 import { replayHistory } from './history-replay.ts'
 import type { Discovery, LocalSample } from './implementation.ts'
 import { isDeepStrictEqual } from 'node:util'
@@ -93,12 +95,26 @@ export async function applyBundle(
   review?: { id: string; note: string },
   source?: { snapshot: Discovery; samples: LocalSample[] },
 ) {
+  const original = ctx
+  const patch = intent.edits
+    ? await prepareEdits(db, tx, s, a, c, ctx, await settings(tx, s, ctx), intent, true)
+    : null
+  if (patch) {
+    intent = patch.intent
+    ctx = patch.next
+  }
   const { base, catalog, org, feeds } = ctx
-  const note = 'AI 配置中心 · ' + intent.title.slice(0, 90)
-  const { changes, reuse, definition } = mergeOntology(catalog.model, intent)
+  const note = '本体工作室 · ' + intent.title.slice(0, 90)
+  const { changes, reuse, definition } = patch
+    ? {
+        definition: catalog.model,
+        reuse: [] as string[],
+        changes: patch.diffs.filter((t) => t.field === '显示名称').map((t) => t.before + ' → ' + t.after),
+      }
+    : mergeOntology(catalog.model, intent)
   let modelRev = base.model
   if (changes.length) {
-    ensure(isDeepStrictEqual(ctx.draft, catalog.model), '工作台有未发布的模型草稿，请先处理草稿')
+    ensure(isDeepStrictEqual(ctx.draft, original.catalog.model), '工作台有未发布的模型草稿，请先处理草稿')
     modelRev = (await saveModel(tx, s, a.actor, { definition, seq: base.seq, note }, true)).rev
   }
   const program = structuredClone(ctx.program.length ? ctx.program : defaultProgram(s))
@@ -131,7 +147,11 @@ export async function applyBundle(
     program.push(extra)
   }
   const proofs = [] as { node: string; entry: string; fields: number; digest: string }[]
-  const replaceRules = !!(intent.routes.length || intent.rules.length || (changes.length && ctx.program.length))
+  const replaceRules = !!(
+    (patch ? intent.edits?.some((t) => t.kind === 'rule' || t.kind === 'route') : intent.routes.length) ||
+    intent.rules.length ||
+    (changes.length && ctx.program.length)
+  )
   if (replaceRules) {
     const [active] = await tx`select 1 from runs where space=${s} and state in ('running','waiting') limit 1`
     ensure(!active, '请先办结进行中的案件')
@@ -144,10 +164,33 @@ export async function applyBundle(
       const assignment = routeFor(org?.config ?? undefined, node, entry)
       ensure(!assignment || assignment.reviewer === reviewer, node + ' 与组织分派的审核岗位冲突，请确认岗位')
     }
-    const rule = routeRule(spec, program, c)
+    const previous = program.find((r) => r.binding?.node === node && r.binding.pass === 'resume')
+    const rule = patch && previous ? structuredClone(previous) : routeRule(spec, program, c)
     const p = rule.binding!.recovery!
+    ensure(p.policy, '请先配置当前规则的凭证模板和验真连接', 422)
+    if (patch) {
+      const edit = intent.edits?.find((t) => t.kind === 'route' && t.node === node)
+      if (edit?.kind === 'route') {
+        if (edit.thresholdFen != null) {
+          const candidate = routeRule(spec, program, c)
+          rule.expression = candidate.expression
+          rule.samples = candidate.samples
+        }
+        rule.binding!.entries = spec.entries
+        p.reviewer = spec.reviewer
+        p.targets = spec.targets
+        if (edit.template) p.policy!.name = edit.template
+        if (edit.sourceTitle) {
+          const options =
+            await tx`select id from proof_feeds where space=${s} and node=${node} and title=${edit.sourceTitle}`
+          ensure(options.length === 1, '请确认唯一的验真连接')
+          p.policy!.source = options[0].id
+        }
+      }
+    }
     const matches = feeds.filter((f) => f.node === node && (source === 'existing' || f.kind === source))
-    const found = matches.find((f) => f.id === p.policy!.source) ?? (matches.length === 1 ? matches[0] : null)
+    const found =
+      matches.find((f) => f.id === p.policy!.source) ?? (!patch && matches.length === 1 ? matches[0] : null)
     if (found) {
       p.policy!.source = found.id
     } else {
@@ -196,7 +239,7 @@ export async function applyBundle(
   let passed = 0,
     total = 0,
     ruleRev = base.rules
-  if (replaceRules) {
+  if (replaceRules || (patch && intent.routes.length)) {
     for (const { binding: b } of program) {
       if (!b?.recovery?.policy) continue
       const spec = intent.routes.find((t) => t.node === b.node)
@@ -212,6 +255,8 @@ export async function applyBundle(
         proofs.push({ node: b.node, entry, fields: trial.report.rows.length, digest: trial.report.digest })
       }
     }
+  }
+  if (replaceRules) {
     const result = await editRules(db, s, a.actor, 'simulate', { program, modelRev, parent: base.rules }, c, tx)
     ensure('rev' in result, '未生成规则模拟记录')
     ruleRev = result.rev
@@ -243,7 +288,7 @@ export async function applyBundle(
       accessRev++
     }
   }
-  ensure(changes.length || replaceRules || diff.length, '配置已经相同，无需再次发布')
+  ensure(patch?.diffs.length || changes.length || replaceRules || diff.length, '配置已经相同，无需再次发布')
   const impact = await impacts(tx, s, definition, program, intent)
   // Resolve the effective policy after proposed changes, including real member and post grants.
   const directory = a.identity.directory
@@ -261,11 +306,15 @@ export async function applyBundle(
         node + ' 审核岗位无法覆盖 ' + entry + ' 的访问范围',
       )
     }
-  const replay = source
-    ? await replayHistory(tx, s, c, source, definition, ctx.program, program, intent)
+  const history =
+    source ??
+    (patch && intent.routes.length ? { snapshot: { limit: 48, stamp: 'studio' }, samples: [] } : undefined)
+  const replay = history
+    ? await replayHistory(tx, s, c, history, definition, original.program, program, intent)
     : undefined
   return {
     ...(replay ? { replay } : {}),
+    ...(patch ? { differences: patch.diffs } : {}),
     impact,
     modelRev,
     ruleRev,

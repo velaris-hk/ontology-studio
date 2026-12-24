@@ -6,7 +6,7 @@ import { allow, roster } from '../integrations/zhimai/runtime.ts'
 import type { Connection } from '../integrations/zhimai/client.ts'
 import type { Message, Policy } from '../examples/dispatch.ts'
 import { lock } from './catalog.ts'
-import { audit, type Pool, type DB } from './db.ts'
+import { writeIn, audit, type Pool, type DB } from './db.ts'
 import { ensure, type Actor } from './shared.ts'
 import { seal } from './local-secrets.ts'
 import { checkSchedule, move, newChannel, publish } from './notice-schema.ts'
@@ -133,7 +133,9 @@ export async function dispatch(
   c: Connection | null | undefined,
   verb: string,
   input: unknown,
+  transaction?: DB,
 ) {
+  ensure(!transaction || verb === 'policy', '事务仅支持更新通知策略')
   ensure(s === 'haohu' && (a.role === 'owner' || a.role === 'reviewer'), '无工单权限', 403)
   if (a.post) {
     ensure(c && a.role === 'reviewer', '须连接智脉岗位', 403)
@@ -168,7 +170,7 @@ export async function dispatch(
           const member = roles.find((r) => r.role === level.handler)
           for (const entry of config.entry === 'all' ? ['native', 'agent'] : [config.entry])
             await requireDuty(
-              db,
+              transaction ?? db,
               s,
               level.handler,
               level === config ? 'handle' : 'escalate',
@@ -183,7 +185,7 @@ export async function dispatch(
         }
       }
     }
-    return db.begin((tx) => configure(tx, s, a.id, verb, input))
+    return writeIn(db, transaction, (tx) => configure(tx, s, a.id, verb, input))
   }
   const x = move.parse(input),
     t = await details(db, s, x.ticket)

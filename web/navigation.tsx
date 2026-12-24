@@ -80,7 +80,9 @@ export function WorkspaceNav({ d, page, openPage, narrow, toggle, busy }: NavPro
     .map((g) => ({
       title: g.title,
       pages: g.pages.filter((k) =>
-        (g.title + label(k) + (k === 'runs' ? menus.runs : '') + k).toLowerCase().includes(needle),
+        (g.title + label(k) + (k === 'center' ? 'AI 配置中心' : '') + (k === 'runs' ? menus.runs : '') + k)
+          .toLowerCase()
+          .includes(needle),
       ),
     }))
     .filter((g) => g.pages.length)

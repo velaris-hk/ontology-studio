@@ -85,10 +85,18 @@ try {
     assert.match(await label('业务需求').inputValue(), /Supplier/)
     await capture('compose')
     const configured = !!(await board()).provider
-    assert.equal(await button('生成方案').isEnabled(), configured)
+    await page.locator('.cc-top p').filter({ hasText: '类对象' }).waitFor()
+    assert.equal(await button('发送').isEnabled(), true)
+    if (!configured) {
+      await label('业务需求').fill('查询本体的对象和属性')
+      await fire('converse', '发送')
+      await panel.getByText(/仅查询，未修改/).waitFor()
+      await button('结束查询').click()
+    }
     if (configured && process.argv.includes('--model')) {
-      await fire('describe', '生成方案')
-      await fire('simulate', '确认并送审')
+      await fire('converse', '发送')
+      await fire('preview', '模拟验证')
+      await fire('submit', '提交审核')
       const submitted = await label('配置方案').inputValue()
       await capture('simulation')
       await login('reviewer')
@@ -121,7 +129,7 @@ try {
       await label('业务需求').fill(
         '为皓湖电商配置退货物流、退款到账和成本分摊差异的异常补证，复用原有本体，绑定智脉原生工作流和 Agent 双入口。希望补证审核后自动续办并重算，按限定的订单范围给业务经办授权。',
       )
-      await fire('describe', '生成方案')
+      await fire('converse', '发送')
       const [q] = (await board()).plans.filter((r) => r.stage === 'clarifying')
       assert.ok(q)
       await writeFile(key, q.id)
@@ -133,7 +141,7 @@ try {
       await label('业务需求').fill(
         '退货物流 O04 用 API，售后审核；退款到账 O09 用 PostgreSQL，财务审核；成本分摊 R12 用飞书多维表格，运营审核，未分摊金额不能超过10元。复用现有三条演练连接和凭证模板，按各节点默认范围重算。业务经办只看 D1010-L1、D1011-L1、D1012-L1、D1013-L1，仅用双入口。会话空闲30分钟后退出。其余权限保留。',
       )
-      await fire('describe', '继续回答')
+      await fire('converse', '继续回答')
       p = await read()
     }
     const { value, receipts } = p.body
@@ -153,7 +161,8 @@ try {
       if (node === 'R12') assert.equal(t.thresholdFen, 1000)
     }
     if (p.stage === 'draft') {
-      await fire('simulate', '确认并送审')
+      await fire('preview', '模拟验证')
+      await fire('submit', '提交审核')
       p = await read()
     }
     const { report: r, base: prev } = p.body

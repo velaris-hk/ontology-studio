@@ -15,6 +15,7 @@ const nav = page.locator('nav[aria-label="工作台"]')
 const current = () => nav.locator('[aria-current=page]').getAttribute('title')
 const btn = (name) => nav.getByRole('button', { name, exact: true })
 const screen = async (name) => {
+  if (name.startsWith('home-')) await page.locator('.cc-top p').filter({ hasText: '类对象' }).waitFor()
   await page.evaluate(() => document.fonts.ready)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), name)
   await page.screenshot({ path: '.local/screens/workspace-' + name + '.png', animations: 'disabled' })
@@ -26,7 +27,7 @@ try {
   assert.ok((await ready).ok())
   const input = page.getByLabel('业务需求', { exact: true })
   await input.waitFor()
-  assert.equal(await current(), 'AI 配置中心')
+  assert.equal(await current(), '本体工作室')
   assert.equal((await page.locator('.cc-recent button').count()) <= 3, true)
   assert.equal(await page.getByLabel('回放案卷数').isVisible(), false)
   assert.deepEqual(await nav.locator('.nav-parent').locator('span').allTextContents(), [
@@ -59,7 +60,7 @@ try {
   await btn('验真数据源').waitFor()
   assert.equal(await current(), '验真数据源')
   assert.equal(await btn('数据与运维').getAttribute('aria-expanded'), 'true')
-  await navigate(page, 'AI 配置中心')
+  await navigate(page, '本体工作室')
   await input.waitFor()
   await btn('折叠导航').click()
   await navigate(page, '待办审核')
@@ -67,7 +68,7 @@ try {
   await btn('展开导航').click()
   for (const width of [1280, 1024, 768, 390, 360]) {
     await page.setViewportSize({ width, height: 820 })
-    await navigate(page, 'AI 配置中心')
+    await navigate(page, '本体工作室')
     await input.waitFor()
     await screen('home-' + width)
     if (width < 940) {
@@ -87,7 +88,7 @@ try {
     ['graph', '对象图谱'],
     ['access', '身份与数据权限'],
     ['ops', '同步运维'],
-    ['center', 'AI 配置中心'],
+    ['center', '本体工作室'],
   ]) {
     await page.goto(base + '/#' + key)
     await nav.locator('button[aria-current=page][title="' + name + '"]').waitFor()
@@ -127,7 +128,7 @@ try {
     await page.getByLabel('切换演练身份').selectOption('viewer')
     await nav.locator('[aria-current=page][title="对象图谱"]').waitFor()
     assert.equal(
-      await nav.locator('[title="AI 配置中心"],[title="待办审核"],[title="身份与数据权限"]').count(),
+      await nav.locator('[title="本体工作室"],[title="待办审核"],[title="身份与数据权限"]').count(),
       0,
     )
     await page.goto(base + '/#center')

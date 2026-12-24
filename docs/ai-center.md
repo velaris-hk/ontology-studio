@@ -1,6 +1,6 @@
 # Configure a business change by conversation
 
-[简体中文](AI配置中心.md) · [Open the center](http://127.0.0.1:39850/#center) · [Architecture](architecture.md) · [Access control](access.md)
+[简体中文](AI配置中心.md) · [Open Velaris Studio](http://127.0.0.1:39850/#center) · [Architecture](architecture.md) · [Access control](access.md)
 
 An administrator describes an outcome. The model asks for missing conditions and returns a proposal. Studio resolves identifiers against published objects, tests the proposed behavior and shows the changes to a reviewer. One publication applies the approved model, rules, bindings, feeds and access policy together. The UI is in Simplified Chinese.
 
@@ -19,16 +19,16 @@ The local launcher also accepts the provider name alone in `.local/ai-provider`.
 
 For [document-driven implementation](implementation.md), generation also sends policy clauses, supported rule cells, sheet headers and authorized field mappings. Replay rows stay local. The launcher can read a dedicated 97API key from `.local/api97-gemini.key` (owner-only permissions, no symlink) and the gateway origin from `.local/api97-base`. A Google key is never used at this gateway.
 
-**What leaves the machine** when you select **生成方案** or continue the conversation includes the conversation, type and property metadata, relation endpoints, rule labels, workflow step codes, feed kinds and role labels. The server does not attach case records, files, authentication cookies, source passwords or directory members. Use synthetic identifiers. Never paste credentials or personal information. Prompts, responses and review notes are stored in the workspace. Provider usage charges may apply.
+**What leaves the machine** when you select **发送** or continue the conversation includes the conversation, type and property metadata, relation endpoints, rule labels, workflow step codes, feed kinds and role labels. The server does not attach case records, files, authentication cookies, source passwords or directory members. Use synthetic identifiers. Never paste credentials or personal information. Prompts, responses and review notes are stored in the workspace. Provider usage charges may apply.
 
 ## Try it on a standalone instance
 
-Start with the [local setup](../README.md#try-it-locally). With a Gemini key already available to the launcher, use `STUDIO_AI_PROVIDER=gemini pnpm start`. For an existing integrated workspace keep its normal integrated launch command. Open [**AI 配置中心**](workspace.md) as the modeling administrator. Select **新增对象和规则** and send the example.
+Start with the [local setup](../README.md#try-it-locally). With a Gemini key already available to the launcher, use `STUDIO_AI_PROVIDER=gemini pnpm start`. For an existing integrated workspace keep its normal integrated launch command. Open [**本体工作室**](workspace.md) as the modeling administrator. Select **新增对象和规则** and send the example.
 
 > 新增供应商对象 Supplier，包含必填的供应商名称 name 和合作天数 days。建立准入规则，合作满 30 天才可通过。保留现有模型。
 
 1. Check the object fields, expression and positive and negative examples. Reply to clarify or refine the proposal.
-2. Choose **确认并送审**. The engine runs inside a savepoint. Only the plan, its audit event and the simulation report persist.
+2. Choose **模拟验证**. Review the results, then choose **提交审核**. The engine runs inside a savepoint. Only the plan, its audit event and the simulation report persist.
 3. A separate authorized reviewer opens the plan, checks changes and leaves a reason with **审核通过** or **退回修改**. The local fixture can simulate different people. A signed-in user keeps the same audit identity across profiles.
 4. The author chooses **发布整套配置**. The server rechecks the original dependencies, simulates again and compares the result with the reviewed report. A mismatch rolls back the transaction. Revisions prevent replay. Rewriting a plan invalidates prior approval.
 
@@ -64,5 +64,5 @@ On the dedicated integrated fixture only, run `pnpm test:center:pilot`, `pnpm te
 
 - New objects, optional additions to existing objects, links and independent comparison rules are supported. Required fields on existing types, incompatible types and ambiguous connections block simulation.
 - The automatic Zhimai bindings currently cover O04, O09 and R12. A new node needs a trusted adapter, evidence mapping and test samples. Existing organization assignments take precedence. Resolve conflicts before publication.
-- Studio can reuse a matching authorized feed or create a **demo** connection with mappings and interval. Provision external destinations and secrets in [verification feeds](../README.md#try-it-locally) first. A paused, stale or conflicting feed cannot silently become a demo source. Existing shared schedules are preserved.
-- The [server contract](../src/config-center.ts) accepts session-scoped POST requests under `/api/center/` with a workspace query parameter. `overview` lists plans, `describe` takes text, `simulate` submits a successful simulation, `review` records a decision and `publish` applies it. Send the plan ID and revision after the first request. The model never receives an execution token. The [access-only Agent inbox](access.md#connect-an-agent) remains separate.
+- Studio can reuse a matching authorized feed or create a **demo** connection with mappings and interval. Provision external destinations and secrets in [verification feeds](../README.md#try-it-locally) first. A paused, stale or conflicting feed cannot silently become a demo source. Schedules stay fixed during creation. To adjust an existing feed explicitly, see [Velaris Studio](studio.md).
+- The [server contract](../src/config-center.ts) accepts session-scoped POST requests under `/api/center/` with a workspace query parameter. `overview` lists plans, `converse` reads settings or proposes a change, `describe` accepts implementation materials, `preview` runs the checks, `submit` verifies the report again, `review` records a decision and `publish` applies it. Send the plan ID and revision after the first request. The model never receives an execution token. The [access-only Agent inbox](access.md#connect-an-agent) remains separate.

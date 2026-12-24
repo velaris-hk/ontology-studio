@@ -6,6 +6,8 @@ Start with a question a refund reviewer might ask. **Which return record justifi
 
 ## Locate a task
 
+For an existing configuration, start with [Velaris Studio](studio.md). [Intent parsing](../src/studio-language.ts) returns a [validated operation](../src/studio-contract.ts). The [catalog](../src/studio-catalog.ts) reads scoped facts. [Proposed edits](../src/studio-edits.ts) reuse the current configuration and produce the differences for review. The same code runs during preview, submission and publication.
+
 [Navigation](../web/navigation.tsx) groups existing menu keys and computes the first available page. [The shell](../web/main.tsx) handles deep links, identity changes and unsaved input. The inbox uses `POST /api/center/tasks` for scoped summaries and passes `selected` to `overview` to fetch a permitted plan outside the recent window. [Server grants](../src/permissions.ts) and [the plan lifecycle](../src/config-center.ts) enforce the workspace, author, stage and independent reviewer. See the [operator path](workspace.md).
 
 ## Trace a policy through replay

@@ -10,7 +10,8 @@ Run from the repository root with Node 24+, pnpm 9.15.4, Python 3.10+ and Postgr
 | --- | --- | --- |
 | [Workspace and task routing](docs/workspace.md) | `web/navigation.tsx`, `web/main.tsx`, `web/page-list.tsx`, `src/permissions.ts` | `pnpm test:workspace:ui`, `pnpm test:center` and the affected page suites |
 | [Policy intake and history](docs/implementation.md) | `src/implementation.ts`, `integrations/modeling/implementation.py`, `src/history-replay.ts`, `web/implementation.tsx` | `pnpm test:implementation` and `pnpm test:implementation:ui` after installing readers |
-| [AI configuration center](docs/ai-center.md) | `src/config-center.ts`, `src/config-language.ts`, `src/config-runtime.ts`, `web/config-center.tsx` | `pnpm test:center`, `pnpm test:center:ui` after `pnpm proofs:setup` |
+| [Velaris Studio](docs/studio.md) | `src/studio-contract.ts`, `src/studio-language.ts`, `src/studio-catalog.ts`, `src/studio-edits.ts`, `web/studio.tsx` | `pnpm test:center`, `pnpm test:workspace:ui` and `pnpm test:center:ui` |
+| [Proposal compiler](docs/ai-center.md) | `src/config-center.ts`, `src/config-language.ts`, `src/config-runtime.ts`, `web/config-center.tsx` | `pnpm test:center`, `pnpm test:center:ui` after `pnpm proofs:setup` |
 | Object, relation or approval | `src/catalog.ts`, `src/modeling.ts`, `src/proposals.ts` | `pnpm test` |
 | Rule, simulation, role or Agent | `src/rulebook.ts`, `src/routing.ts`, `src/runs.ts`, `integrations/zhimai/runtime.ts` | `pnpm test` |
 | Evidence and verification | `src/supplements.ts`, `src/proof-store.ts`, `src/policy-engine.ts` | `pnpm test:policy`, `pnpm test:vouchers` with local recognition dependencies |

@@ -6,11 +6,11 @@ Ontology Studio connects a business decision to its data, rules, evidence and re
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-**New in 0.16.0 · [AI configuration and two-level navigation](docs/workspace.md)**
+**New in 0.17.0 · [Velaris Studio](docs/studio.md)**
 
-Start from a request or an [example workbook](examples/implementation/returns-10.xlsx). The home page shows three recent proposals. Review tasks open the exact proposal and its simulation report. Four collapsible groups organize daily work, modeling, operations and administration. Search authorized tools with **⌘K** or **Ctrl K**. The workbench UI is in Simplified Chinese.
+Ask who reviews a refund and how often its settlement data syncs. Follow up with a change in the same conversation. Studio asks for missing values, shows each difference and runs a simulation before you submit it for independent review. The [two-level menu](docs/workspace.md) keeps individual tools available. The interface is in Simplified Chinese.
 
-![Haohu AI configuration home with the daily work group expanded](docs/v0.16/workspace.png)
+![Velaris Studio with three interactive Haohu scenarios](docs/v0.17/studio.png)
 
 ## Try it locally
 
@@ -23,7 +23,7 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm start
 ```
 
-Open the [AI configuration center](http://127.0.0.1:39850/) to describe a request. See [provider setup](docs/ai-center.md#choose-a-provider) for generation and [materials and replay](docs/implementation.md) for document readers. For a local exercise that needs no model, try the following steps.
+Open the [Velaris Studio](http://127.0.0.1:39850/) to describe a request. See [provider setup](docs/ai-center.md#choose-a-provider) for generation and [materials and replay](docs/implementation.md) for document readers. For a local exercise that needs no model, try the following steps.
 
 1. Open [Verification feeds](http://127.0.0.1:39850/#feeds) in the **皓湖电商** demo workspace. Select **O04** and **HTTP API**. Keep **演练数据** (demo data).
 2. Review the mapping, select **试查连接** (preview), then **保存并同步** (save and sync). No external account is required.
@@ -34,7 +34,7 @@ The standalone runner creates a local PostgreSQL cluster and binds the workbench
 
 ## Configure by conversation
 
-[Choose a model](docs/ai-center.md#choose-a-provider) on the server, then open the [configuration center](http://127.0.0.1:39850/#center). Try **新增对象和规则** to model supplier eligibility. A connected Zhimai lab adds the [three Haohu scenarios](docs/ai-center.md#haohu-pilot). Model calls are off by default.
+[Choose a model](docs/ai-center.md#choose-a-provider) on the server, then open the [studio](http://127.0.0.1:39850/#center). Try **新增对象和规则** to model supplier eligibility. A connected Zhimai lab adds the [three Haohu scenarios](docs/ai-center.md#haohu-pilot). Model calls are off by default.
 
 ## Who can do what?
 
