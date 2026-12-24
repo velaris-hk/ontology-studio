@@ -10,9 +10,12 @@
 
 | 选择 | 配置方法 |
 | --- | --- |
+| `97api` | 使用独立的 `API97_GEMINI_KEY`。`STUDIO_AI_MODEL` 默认 `gemini-4-neon`。`API97_BASE_URL` 只接受 `https://www.97api.com`（默认）或 `https://nocfapi.97api.com`。 |
 | `gemini` | 以环境变量提供 `GEMINI_API_KEY` 或优先级更高的 `ZHIMAI_GEMINI_KEY`。可用 `STUDIO_AI_MODEL` 指定已获授权的模型，未指定时取 `ZHIMAI_KNOWLEDGE_MODEL` 或 `gemini-3.6-flash`。只调用 Google 官方接口。 |
 | `anthropic` | 配置 `ANTHROPIC_BASE_URL`、`ANTHROPIC_MODEL`，并按服务商要求选择 Bearer 令牌 `ANTHROPIC_AUTH_TOKEN` 或 API 密钥 `ANTHROPIC_API_KEY`。如同时提供则优先使用令牌。 |
 | `off` | 关闭模型服务。原有可视化编辑及本地权限指令仍可使用。 |
+
+[AI 自主实施](AI自主实施.md)在生成时还会发送制度条款、允许的规则单元格、表头及授权字段映射。历史明细留在本地。97API 也可单独使用 `.local/api97-gemini.key`（仅本人可读写的普通文件）和 `.local/api97-base`。不会把 Google 密钥转交给网关。
 
 启动器也可以从 `.local/ai-provider` 读取服务名，显式环境变量优先。凭据由环境或密钥管理器提供。上游返回 401 或 403 时，工作台会标明模型认证失败，保留本地会话，不会把凭据转发到其他服务。
 

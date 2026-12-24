@@ -1,3 +1,5 @@
+import { replayHistory } from './history-replay.ts'
+import type { Discovery, LocalSample } from './implementation.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { createHash } from 'node:crypto'
 import type { DB, Pool } from './db.ts'
@@ -89,6 +91,7 @@ export async function applyBundle(
   ctx: Awaited<ReturnType<typeof context>>,
   intent: Intent,
   review?: { id: string; note: string },
+  source?: { snapshot: Discovery; samples: LocalSample[] },
 ) {
   const { base, catalog, org, feeds } = ctx
   const note = 'AI 配置中心 · ' + intent.title.slice(0, 90)
@@ -258,5 +261,22 @@ export async function applyBundle(
         node + ' 审核岗位无法覆盖 ' + entry + ' 的访问范围',
       )
     }
-  return { impact, modelRev, ruleRev, accessRev, changes, reuse, routes, proofs, total, passed, diff, affected }
+  const replay = source
+    ? await replayHistory(tx, s, c, source, definition, ctx.program, program, intent)
+    : undefined
+  return {
+    ...(replay ? { replay } : {}),
+    impact,
+    modelRev,
+    ruleRev,
+    accessRev,
+    changes,
+    reuse,
+    routes,
+    proofs,
+    total,
+    passed,
+    diff,
+    affected,
+  }
 }

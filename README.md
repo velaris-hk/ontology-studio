@@ -6,11 +6,11 @@ Ontology Studio connects a business decision to the objects, evidence, rules and
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-**New in 0.14.0 · [AI configuration center](docs/ai-center.md)**
+**New in 0.15.0 · [AI-assisted implementation and historical replay](docs/implementation.md)**
 
-Describe a business change, answer follow-up questions and review one proposal across the ontology, rules, workflow bindings, verification feeds and access policy. Studio runs the checks locally. An independent reviewer signs off before the author can publish the bundle. The workbench UI is in Simplified Chinese.
+Upload a policy and a workbook. Studio matches the authorized columns to the current workflow, drafts one change across scenarios and compares the proposed decisions with past cases. A reviewer checks the evidence and the impact before the author publishes. The [Haohu workbook](examples/implementation/returns.xlsx) includes a rule matrix and eight synthetic orders. The workbench UI is in Simplified Chinese.
 
-![Simulated supplier onboarding rule and model changes awaiting independent review in a standalone demo](docs/v0.14/center.png)
+![Haohu policy, workflow discovery and separate replay results for archived and imported samples](docs/v0.15/implementation.png)
 
 ## Try it locally
 
@@ -44,6 +44,7 @@ Open [Organization and permissions](http://127.0.0.1:39850/#organization) as **�
 
 | Capability | Example |
 | --- | --- |
+| [Implementation and replay](docs/implementation.md) | Turn a policy into a proposal and inspect changed evidence requests for each order before release. |
 | [Ontology and evidence](docs/接口与模型.md) | Define objects, properties and edges. Trace a fact to the approved document and model version. |
 | [Assisted modeling](integrations/modeling/) | Extract proposed schema changes from documents and spreadsheets, then edit and review them before publication. |
 | [Rules](src/rulebook.ts) | Simulate a rule, require a separate reviewer, and bind its inputs and actions to a workflow step or Agent. |
@@ -83,9 +84,11 @@ pnpm test:iam
 pnpm test:iam:ui
 pnpm test:center
 pnpm test:center:ui
+pnpm test:implementation
+pnpm test:implementation:ui
 ```
 
-Run tests sequentially. Database tests use a dedicated `studio_test` database. Browser tests require Chrome and accept `CHROME_BIN`. Local role switching is for development. Do not expose the demo server to an untrusted network.
+Install the [local readers](docs/implementation.md#try-the-example) for the evidence and implementation tests. Run tests sequentially. Database tests use a dedicated `studio_test` database. Browser tests require Chrome and accept `CHROME_BIN`. Local role switching is for development. Do not expose the demo server to an untrusted network.
 
 ## Licensing
 

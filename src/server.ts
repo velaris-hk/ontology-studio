@@ -330,7 +330,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       ['/api/vouchers/inspect', '/api/vouchers/trial', '/api/vouchers/import-ledger'].includes(path) &&
       a?.role === 'owner'
         ? 7050000
-        : path === '/api/modeling/extract' && a?.role === 'owner'
+        : ['/api/modeling/extract', '/api/center/discover'].includes(path) && a?.role === 'owner'
           ? 11200000
           : path === '/api/modeling/review' && a?.role === 'reviewer'
             ? 1500000

@@ -10,7 +10,7 @@ import { model, lock, saveModel } from './catalog.ts'
 import { ensure, Problem, type Actor, type Model } from './shared.ts'
 import { extraction, plan, proposals, reconcile, vote, type Proposal } from './proposals.ts'
 
-const validFile = z.object({
+export const validFile = z.object({
   name: z
     .string()
     .trim()
@@ -38,7 +38,7 @@ function installed() {
   return { oa, nv, deep }
 }
 type Input = { name: string; bytes: Buffer }
-export async function analyze(files: Input[], deep: boolean) {
+export async function parseFiles(files: Input[], deep: boolean, worker: 'extract' | 'implementation') {
   const root = resolve('.local/intake')
   await mkdir(root, { mode: 0o700, recursive: true })
   const dir = await mkdtemp(join(root, 'batch-'))
@@ -52,7 +52,7 @@ export async function analyze(files: Input[], deep: boolean) {
     const output = await new Promise<string>((ok, fail) => {
       const sub = execFile(
         python,
-        ['-B', '-s', resolve('integrations/modeling/extract.py')],
+        ['-B', '-s', resolve('integrations/modeling/' + worker + '.py')],
         {
           timeout: deep ? 300000 : 90000,
           maxBuffer: 6 * 1024 * 1024,
@@ -81,16 +81,20 @@ export async function analyze(files: Input[], deep: boolean) {
     })
     const parsed = JSON.parse(output)
     if (typeof parsed.error === 'string') throw new Problem(422, parsed.error.slice(0, 180))
-    const result = extraction.parse(parsed)
-    ensure(
-      result.items.every((t) => t.evidence.every((e) => e.file < files.length)),
-      '来源定位不完整',
-    )
-    return result
+    return parsed as unknown
   } finally {
     await rm(dir, { force: true, recursive: true })
   }
 }
+export async function analyze(files: Input[], deep: boolean) {
+  const result = extraction.parse(await parseFiles(files, deep, 'extract'))
+  ensure(
+    result.items.every((t) => t.evidence.every((e) => e.file < files.length)),
+    '来源定位不完整',
+  )
+  return result
+}
+
 export async function recoverJobs(db: Pool) {
   await db`update modeling_jobs set state='failed',failure='工作台已重启，请重新上传原文件',changed_at=now() where state='running'`
 }

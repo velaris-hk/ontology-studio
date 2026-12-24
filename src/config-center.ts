@@ -1,3 +1,4 @@
+import { discover, implementation, modelInput, grounded, assertSafe } from './implementation.ts'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
@@ -13,7 +14,9 @@ import type { Connection } from '../integrations/zhimai/client.ts'
 
 const ref = z.strictObject({ id: z.uuid(), revision: z.number().int().positive() })
 const comment = z.string().trim().min(3).max(180)
-const describe = ref.partial().extend({ text: z.string().trim().min(3).max(2500) })
+const describe = ref
+  .partial()
+  .extend({ discovery: z.uuid().optional(), text: z.string().trim().min(3).max(2500) })
 const review = ref.extend({ accept: z.boolean(), note: comment })
 const authorStages = ['draft', 'clarifying', 'rejected', 'approved', 'pending']
 const editable = (stage: string) => authorStages.includes(stage)
@@ -36,6 +39,7 @@ export async function center(
   checkRequest(a.view.current, '/api/center/' + verb)
   const actor = a.actor.id,
     owner = a.view.current.key === 'owner'
+  if (verb === 'discover') return discover(db, s, a, c, await context(db, s, a, c), input)
   if (verb === 'overview') {
     const rows = await db`select * from configuration_plans where space=${s}
       and ${owner ? db`author=${actor}` : db`stage in ('pending','approved','rejected','published')`}
@@ -60,24 +64,50 @@ export async function center(
   if (verb === 'describe') {
     const x = describe.parse(input)
     ensure(!!x.id === !!x.revision, '请提供方案版本', 400)
-    ensure(
-      !/(?:-----BEGIN .*PRIVATE KEY|\bBearer\s+\S{8}|\b(?:api[_-]?key|token|password|密码|密钥)\s*[=:：]|AIza[\w-]{20}|sk-[\w-]{18})/i.test(
-        x.text,
-      ),
-      '请移除凭据后重试',
-      400,
-    )
+    assertSafe(x.text)
     const id = x.id ?? randomUUID()
     const reference = x.id ? ref.parse({ id, revision: x.revision }) : null
     const prior = reference ? await current(db, s, reference) : null
     if (prior) ensure(prior.author === actor && editable(prior.stage), '该方案不可修改', 403)
     const turns: Turn[] = [...(prior?.body.turns ?? []), { who: 'user', text: x.text }]
     ensure(turns.length <= 19, '本方案已有十轮对话，请新建方案', 400)
-    const { base, catalog } = await context(db, s, a, c)
-    const { value, receipt } = await interpret(catalog, turns, send)
+    const scope = await context(db, s, a, c)
+    const { base, catalog } = scope
+    const sourceId = x.discovery ?? prior?.body.discovery?.id
+    const discovery = sourceId ? (await implementation(db, s, sourceId, actor, c, scope)).snapshot : undefined
+    const vocabulary = discovery
+      ? { ...catalog, sources: discovery.feeds.map((t) => t.node + '/' + t.kind) }
+      : catalog
+    const { value, receipt } = await interpret(
+      vocabulary,
+      turns,
+      send,
+      discovery ? modelInput(discovery) : undefined,
+    )
+    if (discovery && !('questions' in value)) {
+      grounded(discovery, value)
+      ensure(
+        !value.access.length ||
+          turns.some(
+            (t) =>
+              t.who === 'user' &&
+              /(授权给|仅可|只看|只能|授予|调整权限|更改权限|修改权限|限制|空闲|访问范围|grant|restrict)/i.test(
+                t.text,
+              ),
+          ),
+        '实施资料不能单独触发权限变更，请在对话中明确授权要求',
+        422,
+      )
+    }
     const stage = 'questions' in value ? 'clarifying' : 'draft'
     turns.push({ who: 'assistant', text: 'questions' in value ? value.questions.join('\n') : value.summary })
-    const body = { base, turns, value, receipts: [...(prior?.body.receipts ?? []), receipt] }
+    const body = {
+      base,
+      turns,
+      value,
+      ...(discovery ? { discovery } : {}),
+      receipts: [...(prior?.body.receipts ?? []), receipt],
+    }
     return db.begin(async (tx) => {
       await lock(tx, s)
       ensure(isDeepStrictEqual(base, (await context(tx, s, a, c)).base), '生成期间依赖发生变化，请重试')
@@ -105,6 +135,11 @@ export async function center(
       const x = review.parse(input)
       ensure(row.stage === 'pending' && body.report, '请先完成模拟')
       ensure(!owner && author !== actor, '不能审核本人方案', 403)
+      if (x.accept && body.discovery) {
+        const ctx = await context(tx, s, a, c)
+        const original = await implementation(tx, s, body.discovery.id, author, c, ctx)
+        ensure(isDeepStrictEqual(original.snapshot, body.discovery), '提案依据已变化，请重新读取')
+      }
       const stage = x.accept ? 'approved' : 'rejected'
       await tx`update configuration_plans set stage=${stage},reviewer=${actor},review_note=${x.note},reviewed_at=clock_timestamp(),revision=revision+1,changed_at=clock_timestamp() where space=${s} and id=${id}`
       await audit(tx, s, actor, x.accept ? '审核通过配置' : '退回配置', id, {
@@ -128,18 +163,33 @@ export async function center(
     )
     const intent = resultSchema.parse(body.value)
     ensure(!('questions' in intent), '请先回答追问')
+    const source = body.discovery ? await implementation(tx, s, body.discovery.id, author, c, ctx) : undefined
+    if (source) {
+      ensure(isDeepStrictEqual(source.snapshot, body.discovery), '提案依据已变化，请重新读取')
+      grounded(source.snapshot, intent)
+    }
     if (publish) {
-      const actual = await applyBundle(db, tx, s, a, c, ctx, intent, {
-        id: row.reviewer,
-        note: row.review_note,
-      })
+      const actual = await applyBundle(
+        db,
+        tx,
+        s,
+        a,
+        c,
+        ctx,
+        intent,
+        {
+          id: row.reviewer,
+          note: row.review_note,
+        },
+        source,
+      )
       ensure(isDeepStrictEqual(body.report, actual), '实际变更与已审核的模拟结果不一致，请重新生成并模拟')
     } else {
       // Exercise real validators and writes. Only the resulting comparison survives the savepoint.
       const rollback = new Error('simulation')
       try {
         await tx.savepoint(async (inner) => {
-          body.report = await applyBundle(db, inner, s, a, c, ctx, intent)
+          body.report = await applyBundle(db, inner, s, a, c, ctx, intent, undefined, source)
           throw rollback
         })
       } catch (err) {

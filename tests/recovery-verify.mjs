@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { assignment } from './org-fixture.mjs'
 const center = process.argv.includes('--center')
-const access = center || process.argv.includes('--access')
+const implementation = process.argv.includes('--implementation')
+const access = implementation || center || process.argv.includes('--access')
 const org = access || process.argv.includes('--org')
 const dispatch = process.argv.includes('--dispatch')
 const ops = org || dispatch || process.argv.includes('--ops')
@@ -12,23 +13,25 @@ const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = center
-    ? '.local/center-'
-    : access
-      ? '.local/iam-'
-      : org
-        ? '.local/org-'
-        : dispatch
-          ? '.local/dispatch-'
-          : ops
-            ? '.local/ops-'
-            : feed
-              ? '.local/feeds-'
-              : policy
-                ? '.local/policy-'
-                : proof
-                  ? '.local/voucher-'
-                  : '.local/'
+  prefix = implementation
+    ? '.local/implementation-'
+    : center
+      ? '.local/center-'
+      : access
+        ? '.local/iam-'
+        : org
+          ? '.local/org-'
+          : dispatch
+            ? '.local/dispatch-'
+            : ops
+              ? '.local/ops-'
+              : feed
+                ? '.local/feeds-'
+                : policy
+                  ? '.local/policy-'
+                  : proof
+                    ? '.local/voucher-'
+                    : '.local/'
 const registry = proof ? JSON.parse(await readFile('examples/vouchers/issued.json')) : []
 if (policy)
   for (const x of registry.filter((t) => t.scenario === 'D1012-L1'))
@@ -117,7 +120,9 @@ const verifyFiles = (r) => {
 }
 const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 const { rules, items } = JSON.parse(await readFile(prefix + 'recovery-lab.json'))
-const plans = JSON.parse(await readFile(ops && !center ? '.local/feeds-plans.json' : prefix + 'plans.json'))
+const plans = JSON.parse(
+  await readFile(ops && !implementation && !center ? '.local/feeds-plans.json' : prefix + 'plans.json'),
+)
 const req = await fetch(url + '/api/state?space=haohu', { redirect: 'error' })
 const { integration: c, runs, facts, scenarios, space, access: login } = await req.json()
 if (access) assert.equal(login.mode, 'local_implicit')

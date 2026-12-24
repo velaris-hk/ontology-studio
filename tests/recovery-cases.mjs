@@ -8,31 +8,36 @@ import { reviewFixture } from './reviewer.mjs'
 const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 import { assignment } from './org-fixture.mjs'
 const center = process.argv.includes('--center')
-const access = center || process.argv.includes('--access')
+const implementation = process.argv.includes('--implementation')
+const access = implementation || center || process.argv.includes('--access')
 const org = access || process.argv.includes('--org')
 const dispatch = process.argv.includes('--dispatch')
 const ops = org || dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers')
-const prefix = center
-  ? '.local/center-'
-  : access
-    ? '.local/iam-'
-    : org
-      ? '.local/org-'
-      : dispatch
-        ? '.local/dispatch-'
-        : ops
-          ? '.local/ops-'
-          : feed
-            ? '.local/feeds-'
-            : policy
-              ? '.local/policy-'
-              : proof
-                ? '.local/voucher-'
-                : '.local/'
-const plans = JSON.parse(await readFile(ops && !center ? '.local/feeds-plans.json' : prefix + 'plans.json'))
+const prefix = implementation
+  ? '.local/implementation-'
+  : center
+    ? '.local/center-'
+    : access
+      ? '.local/iam-'
+      : org
+        ? '.local/org-'
+        : dispatch
+          ? '.local/dispatch-'
+          : ops
+            ? '.local/ops-'
+            : feed
+              ? '.local/feeds-'
+              : policy
+                ? '.local/policy-'
+                : proof
+                  ? '.local/voucher-'
+                  : '.local/'
+const plans = JSON.parse(
+  await readFile(ops && !implementation && !center ? '.local/feeds-plans.json' : prefix + 'plans.json'),
+)
 const chain = process.argv.includes('--chain')
 const path = prefix + (chain ? 'chain-lab.json' : 'recovery-lab.json')
 const journal = existsSync(path) ? JSON.parse(await readFile(path)) : { rules: plans.rev, items: [] }
@@ -72,19 +77,21 @@ const snap = async (name) => {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (center
-        ? 'center-case-'
-        : access
-          ? 'iam-'
-          : ops
-            ? 'v10-'
-            : feed
-              ? 'v9-'
-              : policy
-                ? 'v8-'
-                : proof
-                  ? 'proof-'
-                  : 'case-') +
+      (implementation
+        ? 'implementation-case-'
+        : center
+          ? 'center-case-'
+          : access
+            ? 'iam-'
+            : ops
+              ? 'v10-'
+              : feed
+                ? 'v9-'
+                : policy
+                  ? 'v8-'
+                  : proof
+                    ? 'proof-'
+                    : 'case-') +
       name +
       '.png',
     fullPage: true,
@@ -161,7 +168,7 @@ try {
   assert.ok(
     active === plans.rev &&
       version.publish_note.includes(
-        center
+        center || implementation
           ? 'AI 配置中心'
           : feed
             ? '合成验真连接'

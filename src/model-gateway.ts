@@ -4,6 +4,15 @@ import { z } from 'zod'
 export function provider() {
   const e = process.env
   const kind = e.STUDIO_AI_PROVIDER ?? (e.STUDIO_ACCESS_AI === '1' ? 'anthropic' : 'off')
+  if (kind === '97api' && e.API97_GEMINI_KEY) {
+    const model = e.STUDIO_AI_MODEL || 'gemini-4-neon'
+    const base = e.API97_BASE_URL || 'https://www.97api.com'
+    if (
+      ['https://www.97api.com', 'https://nocfapi.97api.com'].includes(base) &&
+      /^gemini-[a-zA-Z0-9._-]{1,88}$/.test(model)
+    )
+      return { kind, model, base } as const
+  }
   if (kind === 'gemini' && (e.ZHIMAI_GEMINI_KEY || e.GEMINI_API_KEY)) {
     const model = e.STUDIO_AI_MODEL || e.ZHIMAI_KNOWLEDGE_MODEL || 'gemini-3.6-flash'
     if (/^[a-zA-Z0-9._-]{1,96}$/.test(model)) return { kind, model } as const
@@ -30,12 +39,16 @@ export async function askModel<T>(
   ensure(inFlight < 3, '有其他生成任务，请稍后重试', 429)
   const { kind, model } = settings
   const e = process.env
-  const google = kind === 'gemini'
+  const google = kind === 'gemini' || kind === '97api'
   const url = google
-    ? 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent'
+    ? (settings.kind === '97api' ? settings.base : 'https://generativelanguage.googleapis.com') +
+      '/v1beta/models/' +
+      model +
+      ':generateContent'
     : e.ANTHROPIC_BASE_URL!.replace(/\/$/, '') + '/v1/messages'
   const headers: Record<string, string> = { 'content-type': 'application/json' }
-  if (google) headers['x-goog-api-key'] = e.ZHIMAI_GEMINI_KEY || e.GEMINI_API_KEY!
+  if (kind === '97api') headers['x-goog-api-key'] = e.API97_GEMINI_KEY!
+  else if (google) headers['x-goog-api-key'] = e.ZHIMAI_GEMINI_KEY || e.GEMINI_API_KEY!
   else {
     headers['anthropic-version'] = '2023-06-01'
     if (e.ANTHROPIC_AUTH_TOKEN) headers.authorization = 'Bearer ' + e.ANTHROPIC_AUTH_TOKEN

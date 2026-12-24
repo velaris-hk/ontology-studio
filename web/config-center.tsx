@@ -1,3 +1,5 @@
+import { Materials, Evidence, ReplayPanel } from './implementation.tsx'
+import type { Discovery } from '../src/implementation.ts'
 import { useEffect, useState } from 'react'
 import {
   ArrowUpRight,
@@ -44,6 +46,7 @@ type Plan = {
     value: Intent | { questions: string[] }
     receipts: { model: string; tokens: number; elapsed: number }[]
     report?: Report
+    discovery?: Discovery
   }
 }
 type Board = {
@@ -92,8 +95,9 @@ function Proposal({ p, intent: v }: { p: Plan; intent: Intent }) {
           </div>
         </div>
       )}
+      {r?.replay && <ReplayPanel data={r.replay} />}
       {!!r?.impact?.length && (
-        <details open className="cc-impact">
+        <details open={!r?.replay} className="cc-impact">
           <summary>原单预演 · {r?.impact.length} 条补证路径</summary>
           <p>按四张演练原单的已发布事实逐节点比对，列出可能需要补证的环节。</p>
           {r?.impact.map((row) => (
@@ -282,6 +286,7 @@ function Proposal({ p, intent: v }: { p: Plan; intent: Intent }) {
 
 export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => void }) {
   const [board, setBoard] = useState<Board>(),
+    [loaded, setLoaded] = useState<Discovery>(),
     [id, select] = useState(''),
     [text, edit] = useState(''),
     [note, comment] = useState(''),
@@ -289,13 +294,14 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
     [error, warn] = useState('')
   const owner = d.access.current.key === 'owner',
     p = board?.plans.find((t) => t.id === id)
-  const dirty = !!(text.trim() || note.trim())
+  const dirty = !!(loaded || text.trim() || note.trim())
   useUnsaved(dirty || !!busy)
   const move = (key: string) => {
     if (dirty && !confirmDiscard()) return
     edit('')
     comment('')
     warn('')
+    setLoaded(undefined)
     select(key)
   }
   const call = (action: string, body: object) => api('/api/center/' + action, d.space.id, body)
@@ -313,12 +319,22 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
     warn('')
     try {
       if (action === 'refresh') {
-        await load(id || undefined)
+        await load(id)
+        return
+      }
+      if (action === 'discover') {
+        const next = await call('discover', extra)
+        setLoaded(next)
+        if (!text.trim() && next.files.length)
+          edit(
+            '请按所附实施制度和规则表覆盖全部场景，自动匹配当前智脉流程和已授权来源，保留其他权限和规则。生成方案后按历史记录评估补证影响。',
+          )
         return
       }
       const x = await call(action, { ...(p ? { id: p.id, revision: p.revision } : {}), ...extra })
       edit('')
       comment('')
+      setLoaded(undefined)
       await load(x.id)
       if (action === 'publish') changed()
     } catch (e) {
@@ -423,11 +439,13 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
           ) : (
             <p>选择由建模管理员提交的方案，核对需求与实际变更。</p>
           )}
+          {canEdit && <Materials busy={!!busy} run={(params) => void act('discover', params)} />}
+          {p?.body.discovery && !loaded && <Evidence data={p.body.discovery} />}
           {canEdit && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
-                void act('describe', { text })
+                void act('describe', { text, ...(loaded ? { discovery: loaded.id } : {}) })
               }}
             >
               <textarea
@@ -444,11 +462,17 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
                 <small>{text.length} / 2500</small>
                 <button className="primary" disabled={!board?.provider || !!busy || text.trim().length < 3}>
                   <Send size={15} />
-                  {!p ? '生成方案' : p.stage === 'clarifying' ? '继续回答' : '重新生成'}
+                  {loaded
+                    ? '生成实施方案'
+                    : !p
+                      ? '生成方案'
+                      : p.stage === 'clarifying'
+                        ? '继续回答'
+                        : '重新生成'}
                 </button>
               </div>
               <small>
-                发送内容包括本次对话和配置目录。请勿输入密码或客户资料。
+                生成时发送对话、配置目录及所选制度、规则行和表头，历史订单行留在本地。请先脱敏。
                 {p && step > 1 ? '重新生成会撤回当前审核。' : ''}
               </small>
               {!board?.provider && board && <p>请在服务端选择模型并配置凭据，再重启工作台。</p>}
@@ -457,20 +481,24 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
           {busy && (
             <div role="status" className="cc-busy">
               <Orbit size={18} />
-              {busy === 'describe'
-                ? '模型正在核对需求与目录…'
-                : busy === 'simulate'
-                  ? '正在验证规则、凭证和权限…'
-                  : '正在核对版本…'}
+              {busy === 'discover'
+                ? '正在读取资料与授权结构…'
+                : busy === 'describe'
+                  ? '模型正在核对需求与目录…'
+                  : busy === 'simulate'
+                    ? '正在验证规则、凭证和权限…'
+                    : '正在核对版本…'}
             </div>
           )}
         </section>
         <section key={(p?.id ?? 'new') + p?.revision} className="cc-preview">
           <div className="cc-line">
             <h2>变更预览</h2>
-            <strong>{p ? stages[p.stage] : '等待需求'}</strong>
+            <strong>{loaded ? '待生成' : p ? stages[p.stage] : '等待需求'}</strong>
           </div>
-          {p && v && 'title' in v ? (
+          {loaded ? (
+            <Evidence data={loaded} />
+          ) : p && v && 'title' in v ? (
             <Proposal p={p} intent={v} />
           ) : (
             <div className="cc-empty">
@@ -506,7 +534,7 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
               </p>
             </div>
           )}
-          {p && (
+          {!loaded && p && (
             <div className="cc-gate">
               {p.review_note && (
                 <p>

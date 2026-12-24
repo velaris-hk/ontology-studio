@@ -249,8 +249,21 @@ def configure_ai(extra):
     )
     if provider == "off":
         return
+    if provider == "97api":
+        extra["STUDIO_AI_PROVIDER"] = provider
+        for setting, path in (("API97_GEMINI_KEY", "api97-gemini.key"), ("API97_BASE_URL", "api97-base")):
+            filename = HOME / path
+            if os.environ.get(setting):
+                extra[setting] = os.environ[setting]
+            elif filename.is_file():
+                if setting.endswith("_KEY") and (filename.is_symlink() or filename.stat().st_mode & 0o077):
+                    raise RuntimeError("Restrict access to the private key file first")
+                extra[setting] = filename.read_text().strip()
+        if os.environ.get("STUDIO_AI_MODEL"):
+            extra["STUDIO_AI_MODEL"] = os.environ["STUDIO_AI_MODEL"]
+        return
     if provider not in ("gemini", "anthropic"):
-        raise RuntimeError("STUDIO_AI_PROVIDER must be gemini, anthropic or off")
+        raise RuntimeError("STUDIO_AI_PROVIDER must be gemini, 97api, anthropic or off")
     extra["STUDIO_AI_PROVIDER"] = provider
     names = ("STUDIO_AI_MODEL", "ZHIMAI_KNOWLEDGE_MODEL", "ZHIMAI_GEMINI_KEY", "GEMINI_API_KEY") if provider == "gemini" else (
         "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"
@@ -283,6 +296,9 @@ def main(action):
     postgres()
     if action == "db":
         return
+    if action == "implementation-test":
+        cmd([NODE, "--test", "tests/implementation.test.ts"], {"DATABASE_URL": dsn("studio_test")})
+        return
     if action == "center-test":
         cmd([NODE, "--test", "tests/center.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
@@ -313,7 +329,7 @@ def main(action):
             {"DATABASE_URL": dsn("studio_test")},
         )
         return
-    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui"):
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "implementation-ui"):
         testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
         portfree(testport)
         cmd([NODE, "scripts/build.mjs"])
@@ -341,6 +357,7 @@ def main(action):
                         "org-ui": "tests/organization.mjs",
                         "access-ui": "tests/iam.mjs",
                         "center-ui": "tests/center.mjs",
+                        "implementation-ui": "tests/implementation.mjs",
                         "dispatch-ui": "tests/dispatch.mjs",
                         "modeling-test": "tests/modeling.mjs",
                         "canvas-test": "tests/canvas.mjs",
@@ -402,6 +419,8 @@ if __name__ == "__main__":
         "ops-test",
         "center-ui",
         "center-test",
+        "implementation-ui",
+        "implementation-test",
         "access-test",
         "access-ui",
         "org-test",

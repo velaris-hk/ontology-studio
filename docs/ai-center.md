@@ -10,11 +10,14 @@ Model calls are disabled by default. Configure **one** provider in the environme
 
 | Selection | Server settings | Request destination |
 | --- | --- | --- |
+| `STUDIO_AI_PROVIDER=97api` | Use a dedicated `API97_GEMINI_KEY` and an optional `STUDIO_AI_MODEL` (default `gemini-4-neon`). | `API97_BASE_URL` accepts `https://www.97api.com` (default) or `https://nocfapi.97api.com`. The gateway uses the Gemini generateContent format. |
 | `STUDIO_AI_PROVIDER=gemini` | `GEMINI_API_KEY` or `ZHIMAI_GEMINI_KEY`, which takes precedence. Optional `STUDIO_AI_MODEL` overrides `ZHIMAI_KNOWLEDGE_MODEL` and the default `gemini-3.6-flash`. Select a model enabled for your account. | Google [generateContent](https://ai.google.dev/api/generate-content) |
 | `STUDIO_AI_PROVIDER=anthropic` | `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL` and a matching `ANTHROPIC_AUTH_TOKEN` for Bearer auth or `ANTHROPIC_API_KEY` for API key auth. The token has priority. | Your configured HTTPS base plus `/v1/messages` |
 | `STUDIO_AI_PROVIDER=off` | Overrides the optional local choice and legacy `STUDIO_ACCESS_AI=1` flag. | No model request |
 
 The local launcher also accepts the provider name alone in `.local/ai-provider`. The environment takes precedence. It passes the selected provider settings to Studio only. If the provider rejects authentication, Studio reports the upstream 401 or 403 separately from session errors. It never retries with another provider. Check that the credential, endpoint and model belong together.
+
+For [document-driven implementation](implementation.md), generation also sends policy clauses, supported rule cells, sheet headers and authorized field mappings. Replay rows stay local. The launcher can read a dedicated 97API key from `.local/api97-gemini.key` (owner-only permissions, no symlink) and the gateway origin from `.local/api97-base`. A Google key is never used at this gateway.
 
 **What leaves the machine** when you select **生成方案** or continue the conversation includes the conversation, type and property metadata, relation endpoints, rule labels, workflow step codes, feed kinds and role labels. The server does not attach case records, files, authentication cookies, source passwords or directory members. Use synthetic identifiers. Never paste credentials or personal information. Prompts, responses and review notes are stored in the workspace. Provider usage charges may apply.
 
