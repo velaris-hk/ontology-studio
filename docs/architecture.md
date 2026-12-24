@@ -10,6 +10,14 @@ For an existing configuration, start with [Velaris Studio](studio.md). [Intent p
 
 [Navigation](../web/navigation.tsx) groups existing menu keys and computes the first available page. [The shell](../web/main.tsx) handles deep links, identity changes and unsaved input. The inbox uses `POST /api/center/tasks` for scoped summaries and passes `selected` to `overview` to fetch a permitted plan outside the recent window. [Server grants](../src/permissions.ts) and [the plan lifecycle](../src/config-center.ts) enforce the workspace, author, stage and independent reviewer. See the [operator path](workspace.md).
 
+## Trace an automatically routed proposal
+
+[Studio](../web/config-center.tsx) requests one scoped step at a time. [The server](../src/config-center.ts) locks the draft by organization, ID and revision. [The orchestrator](../src/orchestration.ts) selects tools based on validated intent and tracks a fingerprint and receipts in the plan body. [The semantic adapter](../integrations/engines/plan.ts) verifies NVIDIA exports before [the graph adapter](../integrations/engines/plan-graph.ts) sends a minimal projection to a separate Helix tenant. [Outcome checks](../src/orchestration-outcome.ts) pair signed runs after release. See [the verification guide](orchestration.md) for input, authorization and retry boundaries.
+
+## Trace an engine request
+
+The optional [local lab](engines.md) starts in [the engine panel](../web/engines.tsx). It posts a versioned action to [the owner-only controller](../src/engines.ts) via `/api/center/engines`. [Projection](../integrations/engines/snapshot.ts) filters the signed cases. [Helix](../integrations/engines/foundry.ts) and [NVIDIA](../integrations/engines/nvidia.ts) own their respective services. [Verification](../integrations/engines/verify.ts) reads the selected load and checks amounts, provenance and graph edges. Business publication still runs through the existing approval path.
+
 ## Trace an insight
 
 [The workspace](../web/insights.tsx) requests a local snapshot, then a model explanation when enabled. [The snapshot](../src/insights.ts) joins authorized historical traces, review events and signed amounts. [Deterministic checks](../src/insight-metrics.ts) choose candidate changes and compute their effects on the same sample. [Confirmation](../src/config-center.ts) takes an option key and snapshot fingerprint, recomputes both under the workspace lock and saves a simulated draft. Later decisions check the snapshot again. Read the [metric definitions and limits](insights.md) before interpreting an estimate.

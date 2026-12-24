@@ -8,6 +8,7 @@ Run from the repository root with Node 24+, pnpm 9.15.4, Python 3.10+ and Postgr
 
 | Change | Start reading | Run |
 | --- | --- | --- |
+| [AI orchestration](docs/orchestration.md) | `src/orchestration.ts`, `integrations/engines/plan.ts`, `integrations/engines/plan-graph.ts`, `web/orchestration.tsx` | `pnpm test:orchestration`, `pnpm test:engines`, `pnpm test:modeling:components`, `pnpm test:center` and `pnpm test:implementation`. The live sequence uses an isolated R11 lab and two test profiles. |
 | [Workspace and task routing](docs/workspace.md) | `web/navigation.tsx`, `web/main.tsx`, `web/page-list.tsx`, `src/permissions.ts` | `pnpm test:workspace:ui`, `pnpm test:center` and the affected page suites |
 | [Policy intake and history](docs/implementation.md) | `src/implementation.ts`, `integrations/modeling/implementation.py`, `src/history-replay.ts`, `web/implementation.tsx` | `pnpm test:implementation` and `pnpm test:implementation:ui` after installing readers |
 | [Business insights](docs/insights.md) | `src/insight-metrics.ts`, `src/insights.ts`, `web/insights.tsx` and the plan lifecycle in `src/config-center.ts` | `pnpm test:insights`, `pnpm test:center`. Use the integration scripts only on the R10 exercise described in the guide. |

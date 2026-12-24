@@ -6,7 +6,17 @@ Ontology Studio connects a business decision to its data, rules, evidence and re
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-**New in 0.18.0 · [Proactive business insights](docs/insights.md)**
+**New in 0.20.0 · [AI orchestration from one workspace](docs/orchestration.md)**
+
+Describe a change and attach a policy or spreadsheet. Studio asks for missing details, selects tools and shows the expected impact. Ontology Anything extracts structure, NVIDIA Auto Ontology verifies the semantic catalog and Helix Foundry builds a separate graph for the proposal. Reviewers see the evidence before release. The owner can compare signed results from both Zhimai entries on the same page.
+
+The connected Haohu lab passed eight synthetic cases across return tracking, refund settlement, cost allocation and a combined recovery path. The optional engines require local setup. [See the walkthrough and test results](docs/orchestration.md#皓湖演练).
+
+**[Helix Foundry and NVIDIA Auto Ontology](docs/engines.md)**
+
+Open **本体工作室 → 本体引擎** in the optional single-owner Haohu lab. Trace a signed decision from a source row into HelixDB, compare a staged graph with the current version and ask Analyst for supporting evidence. The native and Agent verification paths use the Foundry API and MCP respectively. NVIDIA's own service imports the semantic catalog and exports it for field and formula checks. The pinned upstream services run separately and require local setup.
+
+**[Proactive business insights](docs/insights.md)**
 
 In the connected Haohu workspace, Studio checks for incompatible rules, slow or repeated reviews, frequent evidence requests and contribution discrepancies. Start with a finding, compare the expected coverage and workload, then confirm a simulation. A separate reviewer must approve publication. After release, compare newly signed cases with the previous rule.
 

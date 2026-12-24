@@ -38,7 +38,12 @@ function installed() {
   return { oa, nv, deep }
 }
 type Input = { name: string; bytes: Buffer }
-export async function parseFiles(files: Input[], deep: boolean, worker: 'extract' | 'implementation') {
+export async function parseFiles(
+  files: Input[],
+  deep: boolean,
+  worker: 'extract' | 'implementation',
+  orchestrate = false,
+) {
   const root = resolve('.local/intake')
   await mkdir(root, { mode: 0o700, recursive: true })
   const dir = await mkdtemp(join(root, 'batch-'))
@@ -77,7 +82,7 @@ export async function parseFiles(files: Input[], deep: boolean, worker: 'extract
         },
       )
       sub.stdin?.on('error', () => {})
-      sub.stdin?.end(JSON.stringify({ files: manifest, deep }))
+      sub.stdin?.end(JSON.stringify({ files: manifest, deep, orchestrate }))
     })
     const parsed = JSON.parse(output)
     if (typeof parsed.error === 'string') throw new Problem(422, parsed.error.slice(0, 180))

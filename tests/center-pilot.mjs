@@ -57,7 +57,9 @@ export async function openPilot(group) {
 
   const capture = async (tag) => {
     await page.evaluate(() => window.scrollTo(0, 0))
-    for (const width of group === 'insights18' ? [1440, 1024, 768, 390, 360] : [1440, 390]) {
+    for (const width of ['insights18', 'orchestration20'].includes(group)
+      ? [1440, 1024, 768, 390, 360]
+      : [1440, 390]) {
       await page.setViewportSize({ width, height: 960 })
       await page.evaluate(() => document.fonts.ready)
       await page.screenshot({

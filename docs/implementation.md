@@ -8,6 +8,8 @@ An administrator can ask one question across return tracking, refund settlement 
 
 [Workspace navigation](workspace.md) covers the current home page and task inbox.
 
+When the [optional orchestrator](orchestration.md) is connected, the owner sees automatic validation after generating a proposal. The manual simulation step below applies to a workspace without that binding.
+
 ## Try the example
 
 1. Follow [local setup](../README.md#try-it-locally). Install the document readers with `pnpm modeling:setup` and the macOS proof reader with `pnpm proofs:setup`. Start as the modeling administrator. The standalone installation can inspect the documents offline. The workflow example needs the separate Zhimai fixture described below.

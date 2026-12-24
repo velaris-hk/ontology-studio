@@ -1,3 +1,6 @@
+import { Orchestration, OutcomeCheck } from './orchestration.tsx'
+import type { Dispatch } from '../src/orchestration.ts'
+import { Engines } from './engines.tsx'
 import { Insights, DecisionSummary } from './insights.tsx'
 import type { Decision } from '../src/insights.ts'
 import { Comparison, ReadingPanel, StudioHeader, Question } from './studio.tsx'
@@ -48,6 +51,7 @@ type Plan = {
   review_note: string | null
   changed_at: string
   body: {
+    dispatch?: Dispatch
     insight?: Decision
     differences?: Difference[]
     base: { model: number; rules: number | null; access: number; flow: string | null; org: number }
@@ -59,6 +63,7 @@ type Plan = {
   }
 }
 type Board = {
+  engines?: boolean
   plans: Plan[]
   provider: null | { model: string }
   counts: { types: number; model: number; rules: number; sources: number; access: number; linked: boolean }
@@ -408,6 +413,56 @@ export function ConfigurationCenter({
   useEffect(() => {
     void load(initialPlan || undefined).catch((e) => warn(e.message))
   }, [])
+  const task = p?.body.dispatch
+  const [retry, setRetry] = useState(0)
+  const [paused, setPaused] = useState('')
+  useEffect(() => {
+    setPaused('')
+    setRetry(0)
+  }, [id, p?.revision])
+  useEffect(() => {
+    if (
+      !p ||
+      !owner ||
+      p.stage !== 'draft' ||
+      !task ||
+      task.phase === 'done' ||
+      busy ||
+      editing ||
+      dirty ||
+      paused ||
+      (task.error && !retry)
+    )
+      return
+    let live = true
+    const timer = setTimeout(
+      async () => {
+        try {
+          const result = await call('orchestrate', { id: p.id, revision: p.revision, retry: !!retry })
+          if (!live) return
+          setRetry(0)
+          setBoard(
+            (b) =>
+              b && {
+                ...b,
+                plans: b.plans.map((item) =>
+                  item.id === p.id && item.revision === p.revision
+                    ? { ...item, body: { ...item.body, dispatch: result.dispatch, report: result.report } }
+                    : item,
+                ),
+              },
+          )
+        } catch (e) {
+          if (live) setPaused((e as Error).message)
+        }
+      },
+      task.phase === 'build' && !retry ? 4000 : 180,
+    )
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [p, task, busy, editing, dirty, owner, retry, paused])
   async function act(action: string, extra: object = {}) {
     if (busy) return
     run(action)
@@ -520,10 +575,15 @@ export function ConfigurationCenter({
         </div>
       </form>
       <div className="cc-policy">
-        <small>{board?.provider?.model ?? '本地查询'}</small>
+        <small>
+          {board?.provider?.model ?? '本地查询'}
+          {board?.engines && board.provider ? ' · 自动调度' : ''}
+        </small>
         <small>
           {loaded
-            ? '生成时发送需求、制度、规则和字段信息。历史明细留在本地。'
+            ? board?.engines
+              ? '按需调用建模引擎，发送制度、规则和字段信息。历史明细留在本地。'
+              : '生成时发送需求、制度、规则和字段信息。历史明细留在本地。'
             : board?.provider
               ? '模型读取对话和配置摘要，订单明细留在本地。'
               : '未启用模型，可查询当前配置。'}
@@ -545,6 +605,7 @@ export function ConfigurationCenter({
           </p>
         </div>
         <div className="cc-actions">
+          {board?.engines && owner && <Engines key={d.space.id} space={d.space.id} />}
           <button disabled={!!busy} onClick={() => void act('refresh')}>
             <RefreshCw size={15} />
             刷新
@@ -553,7 +614,12 @@ export function ConfigurationCenter({
             <option value="">{owner ? '方案记录' : '全部方案'}</option>
             {board?.plans.map((q) => (
               <option key={q.id} value={q.id}>
-                {stages[q.stage]} · {name(q)} · {q.id.slice(0, 6)}
+                {q.body.dispatch && q.body.dispatch.phase !== 'done'
+                  ? q.body.dispatch.error
+                    ? '待处理'
+                    : '验证中'
+                  : stages[q.stage]}{' '}
+                · {name(q)} · {q.id.slice(0, 6)}
               </option>
             ))}
           </select>
@@ -758,9 +824,32 @@ export function ConfigurationCenter({
               <div className="cc-line">
                 <h2>{loaded ? '实施依据' : p?.stage === 'published' ? '生效方案' : '变更预览'}</h2>
                 <strong>
-                  {loaded ? '回放最近 ' + loaded.limit + ' 份案卷' : p ? stages[p.stage] : '等待需求'}
+                  {loaded
+                    ? '回放最近 ' + loaded.limit + ' 份案卷'
+                    : task && task.phase !== 'done'
+                      ? task.error || paused
+                        ? '待处理'
+                        : '自动验证中'
+                      : p
+                        ? stages[p.stage]
+                        : '等待需求'}
                 </strong>
               </div>
+              {!loaded && task && (
+                <Orchestration
+                  task={task}
+                  input={p?.body.discovery}
+                  error={paused}
+                  retry={
+                    owner && !dirty && !busy
+                      ? () => {
+                          setPaused('')
+                          setRetry((n) => n + 1)
+                        }
+                      : undefined
+                  }
+                />
+              )}
               {loaded ? (
                 <Evidence data={loaded} compact />
               ) : p && v && 'title' in v ? (
@@ -782,16 +871,18 @@ export function ConfigurationCenter({
                       </p>
                     )
                   )}
-                  {owner && p.stage === 'draft' && (
+                  {owner && p.stage === 'draft' && (!task || task.phase === 'done') && (
                     <div className="cc-actions">
-                      <button
-                        className={r ? '' : 'primary'}
-                        disabled={dirty || !!busy}
-                        onClick={() => void act('preview')}
-                      >
-                        <Play size={15} />
-                        {r ? '重新验证' : '模拟验证'}
-                      </button>
+                      {!task && (
+                        <button
+                          className={r ? '' : 'primary'}
+                          disabled={dirty || !!busy}
+                          onClick={() => void act('preview')}
+                        >
+                          <Play size={15} />
+                          {r ? '重新验证' : '模拟验证'}
+                        </button>
+                      )}
                       {r && (
                         <button
                           className="primary"
@@ -844,6 +935,17 @@ export function ConfigurationCenter({
                     ) : (
                       <p>审核通过，等待方案作者发布。</p>
                     ))}
+                  {p.stage === 'published' &&
+                  task &&
+                  owner &&
+                  board?.engines &&
+                  r?.routes.length &&
+                  r.ruleRev !== p.body.base.rules &&
+                  (['runs', 'rules', 'bindings', 'feeds'] as const).every((m) =>
+                    d.access.current.menus.includes(m),
+                  ) ? (
+                    <OutcomeCheck check={() => call('outcome', { id: p.id, revision: p.revision })} />
+                  ) : null}
                   {p.stage === 'published' && r && (
                     <strong>
                       配置已生效 · 本体 V{r.modelRev} · 规则 R{r.ruleRev ?? 0} · 权限 V{r.accessRev}

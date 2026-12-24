@@ -1,3 +1,13 @@
+import { outcome } from './orchestration-outcome.ts'
+import {
+  initialDispatch,
+  simulated,
+  advance,
+  interrupted,
+  validateReceipt,
+  liveCheck,
+} from './orchestration.ts'
+import { enginePanel, enginesEnabled } from './engines.ts'
 import type postgres from 'postgres'
 import { allowInsights, explain, snapshot, type Decision } from './insights.ts'
 import { understand } from './studio-language.ts'
@@ -60,6 +70,7 @@ export async function center(
   checkRequest(a.view.current, '/api/center/' + verb)
   const actor = a.actor.id,
     owner = a.view.current.key === 'owner'
+  if (verb === 'engines') return enginePanel(db, s, a, !!c, input)
   if (verb === 'insights' || verb === 'adopt') {
     allowInsights(a)
     const initial = await context(db, s, a, c)
@@ -120,7 +131,8 @@ export async function center(
       return { id, stage: 'draft' }
     })
   }
-  if (verb === 'discover') return discover(db, s, a, c, await context(db, s, a, c), input)
+  if (verb === 'discover')
+    return discover(db, s, a, c, await context(db, s, a, c), input, undefined, enginesEnabled(s, a, !!c))
   if (verb === 'tasks') {
     return db`select id,stage,coalesce(body->'value'->>'title',left(body->'turns'->0->>'text',60)) as title
       from configuration_plans where space=${s}
@@ -134,6 +146,7 @@ export async function center(
       order by (id=${selected ?? null}::uuid) desc,(stage='pending') desc,changed_at desc limit 40`
     const { base, catalog } = await context(db, s, a, c)
     return {
+      engines: enginesEnabled(s, a, !!c),
       provider: provider(),
       plans: rows.map((row) => {
         const { model, rules, flow, access, org } = row.body.base
@@ -162,7 +175,10 @@ export async function center(
     const reference = x.id ? ref.parse({ id, revision: x.revision }) : null
     const prior = reference ? await current(db, s, reference) : null
     ensure(x.text.length >= 3 || prior?.stage === 'clarifying', '请描述要查询或调整的设置', 400)
-    if (prior) ensure(prior.author === actor && editable(prior.stage), '该方案不可修改', 403)
+    if (prior) {
+      ensure(prior.author === actor && editable(prior.stage), '该方案不可修改', 403)
+      if (prior.body.dispatch) ensure(enginesEnabled(s, a, !!c), '请先恢复本组织的调度引擎', 403)
+    }
     const turns: Turn[] = [...(prior?.body.turns ?? []), { who: 'user', text: x.text }]
     ensure(turns.length <= 19, '本方案已有十轮对话，请新建方案', 400)
     const scope = await context(db, s, a, c)
@@ -225,6 +241,7 @@ export async function center(
       turns,
       value,
       ...(discovery ? { discovery } : {}),
+      ...(stage === 'draft' && enginesEnabled(s, a, !!c) ? { dispatch: initialDispatch() } : {}),
       receipts,
       ...(index ? { studio: true, stamp: index.stamp, differences } : {}),
     }
@@ -249,6 +266,83 @@ export async function center(
       return { id, stage }
     })
   }
+  if (verb === 'outcome') {
+    ensure(c && enginesEnabled(s, a, true), '此组织或身份未启用自动调度', 403)
+    allowInsights(a)
+    const x = ref.parse(input)
+    const row = await current(db, s, x)
+    const { id, body } = row
+    ensure(
+      row.author === actor &&
+        row.stage === 'published' &&
+        body.dispatch &&
+        body.report?.routes.length &&
+        body.report.ruleRev !== body.base.rules &&
+        body.base.flow === c.version,
+      '请选择本人已发布的流程变更',
+      403,
+    )
+    const scope = await context(db, s, a, c)
+    ensure(!scope.org || scope.org.company === c.companyId, '组织绑定已变化')
+    await liveCheck(s, id, body)
+    return outcome(db, s, body.report, c, row.changed_at)
+  }
+  if (verb === 'orchestrate') {
+    ensure(enginesEnabled(s, a, !!c), '此组织或身份未启用自动调度', 403)
+    const x = ref.extend({ retry: z.boolean().optional() }).parse(input)
+    return db.begin(async (tx) => {
+      const state = await current(tx, s, x)
+      ensure(
+        state.author === actor && state.stage === 'draft' && state.body.dispatch,
+        '仅本人未提交的调度方案可继续',
+        403,
+      )
+      if (state.body.dispatch.phase === 'simulate') await lock(tx, s)
+      const row = await current(tx, s, x, true)
+      const { body, id } = row
+      const d = body.dispatch
+      if (d.phase === 'done' || (d.error && !x.retry)) return { id, dispatch: d, report: body.report }
+      const previous = structuredClone(d)
+      const before = d.phase
+      try {
+        if (d.phase === 'simulate') {
+          const ctx = await context(tx, s, a, c)
+          ensure(isDeepStrictEqual(ctx.base, body.base), '配置已变化，请重新生成方案')
+          if (body.studio)
+            ensure(body.stamp === (await settings(tx, s, ctx)).stamp, '配置已变化，请重新生成方案')
+          const intent = resultSchema.parse(body.value)
+          ensure(!('questions' in intent), '请先回答追问')
+          const source = body.discovery
+            ? await implementation(tx, s, body.discovery.id, actor, c, ctx)
+            : undefined
+          if (source) {
+            ensure(isDeepStrictEqual(source.snapshot, body.discovery), '资料已变化，请重新读取')
+            grounded(source.snapshot, intent)
+          }
+          const report = await preview(tx, (inner) =>
+            applyBundle(db, inner, s, a, c, ctx, intent, undefined, source, true),
+          )
+          if (intent.edits)
+            ensure(isDeepStrictEqual(body.differences, report.differences), '变更明细已变化，请重新生成')
+          body.report = report
+          delete d.error
+          simulated(s, id, body)
+        } else await advance(s, id, body, !!x.retry)
+      } catch (error) {
+        interrupted(d, error)
+      }
+      if (isDeepStrictEqual(previous, d)) return { id, dispatch: d, report: body.report }
+      if (d.error || before !== d.phase)
+        await audit(tx, s, actor, d.error ? '自动调度暂停' : '自动调度验证', id, {
+          step: before,
+          next: d.phase,
+          stamp: d.key ?? '',
+          revision: x.revision,
+        })
+      await tx`update configuration_plans set body=${tx.json(body)},changed_at=clock_timestamp() where space=${s} and id=${id}`
+      return { id, dispatch: d, report: body.report }
+    })
+  }
   ensure(['simulate', 'preview', 'submit', 'review', 'publish'].includes(verb), '不存在的配置中心操作', 404)
   const x = verb === 'review' ? review.parse(input) : ref.parse(input)
   return db.begin(async (tx) => {
@@ -259,6 +353,7 @@ export async function center(
       const x = review.parse(input)
       ensure(row.stage === 'pending' && body.report, '请先完成模拟')
       ensure(!owner && author !== actor, '不能审核本人方案', 403)
+      if (x.accept && body.dispatch) validateReceipt(s, id, body)
       if (x.accept && body.studio) {
         const now = await context(tx, s, a, c)
         const index = await settings(tx, s, now)
@@ -290,6 +385,11 @@ export async function center(
         : row.stage === 'draft',
       '请先完成方案、模拟及独立审核',
     )
+    if (body.dispatch) {
+      ensure(enginesEnabled(s, a, !!c), '请先恢复本组织的调度引擎', 403)
+      ensure(publish || verb === 'submit', '请在当前方案完成自动验证')
+      await liveCheck(s, id, body)
+    }
     const ctx = await context(tx, s, a, c)
     ensure(
       isDeepStrictEqual(ctx.base, body.base),
@@ -334,13 +434,14 @@ export async function center(
           note: row.review_note,
         },
         source,
+        !!body.dispatch,
       )
       ensure(isDeepStrictEqual(body.report, actual), '实际变更与已审核的模拟结果不一致，请重新生成并模拟')
     } else {
       // Exercise real validators and writes. Only the resulting comparison survives the savepoint.
       const priorReport = body.report
       body.report = await preview(tx, (inner) =>
-        applyBundle(db, inner, s, a, c, ctx, intent, undefined, source),
+        applyBundle(db, inner, s, a, c, ctx, intent, undefined, source, !!body.dispatch),
       )
       if (verb === 'submit') ensure(isDeepStrictEqual(priorReport, body.report), '模拟结果已改变，请重新验证')
       if (intent.edits)

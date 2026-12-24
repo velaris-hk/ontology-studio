@@ -1,0 +1,94 @@
+.cc-run {
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--pine);
+  margin: 12px 0;
+}
+.cc .cc-run details {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.cc .cc-run summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: inherit;
+  list-style: none;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cc-run summary::-webkit-details-marker {
+  display: none;
+}
+.cc-run summary small {
+  margin-left: auto;
+  white-space: nowrap;
+  font-weight: 400;
+}
+.cc-run svg {
+  flex-shrink: 0;
+}
+.cc-run details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.cc-run dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 7px 14px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.cc-run dt {
+  max-width: none;
+  font-weight: 500;
+}
+.cc-run dd {
+  margin: 0;
+  color: #48586a;
+}
+.cc-run[data-failed='true'] {
+  color: #8b4116;
+  background: #fff3e6;
+}
+.cc-run [role='alert'] p {
+  margin: 8px 0;
+  color: inherit;
+}
+@media (max-width: 520px) {
+  .cc-run dl {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .cc-run dt {
+    margin-top: 6px;
+  }
+  .cc-run dd {
+    text-align: left;
+  }
+  .cc-run summary small {
+    display: none;
+  }
+  .cc-run summary svg:last-child {
+    margin-left: auto;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cc-run .cc-spin {
+    animation: cc-running 1.2s linear infinite;
+  }
+  @keyframes cc-running {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+.cc-outcome [role='status'] {
+  margin: 10px 0;
+}
+.cc-outcome [role='alert'] {
+  color: #8b4116;
+}

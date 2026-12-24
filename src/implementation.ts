@@ -21,6 +21,14 @@ const selection = z.strictObject({
   limit: z.number().int().min(1).max(200).default(48),
 })
 const sourceData = z.strictObject({
+  extraction: z
+    .strictObject({
+      graphs: z.int().nonnegative(),
+      entities: z.int().nonnegative(),
+      documents: z.int().nonnegative(),
+      fields: z.int().nonnegative(),
+    })
+    .optional(),
   clauses: z
     .array(
       z.strictObject({ file: z.number().int(), at: z.string().max(160), text: z.string().min(1).max(2000) }),
@@ -34,7 +42,15 @@ const sourceData = z.strictObject({
         row: z.number().int(),
         count: z.number().int(),
         history: z.boolean(),
-        fields: z.array(z.strictObject({ name: z.string().min(1).max(90), kind: z.string().max(10) })).max(48),
+        fields: z
+          .array(
+            z.strictObject({
+              name: z.string().min(1).max(90),
+              kind: z.string().max(10),
+              inferred: z.enum(['string', 'number', 'boolean', 'integer']).optional(),
+            }),
+          )
+          .max(48),
         samples: z
           .array(z.strictObject({ line: z.number().int(), values: z.array(z.string().max(180)).max(48) }))
           .max(300),
@@ -262,6 +278,7 @@ export async function discover(
   scope: Scope,
   input: unknown,
   reader?: FlowReader,
+  orchestrate = false,
 ) {
   const x = selection.parse(input)
   ensure(!(x.demo && x.files?.length), '请选择上传资料或演练资料', 400)
@@ -281,7 +298,7 @@ export async function discover(
     400,
   )
   const data = sourceData.parse(
-    files.length ? await parseFiles(files, false, 'implementation') : { tables: [], clauses: [] },
+    files.length ? await parseFiles(files, false, 'implementation', orchestrate) : { tables: [], clauses: [] },
   )
   const catalog = await inspectCatalog(db, s, c, scope, reader)
   const { tables, samples } = discoverTables(data, scope.catalog.model, catalog)
@@ -291,6 +308,7 @@ export async function discover(
     limit: x.limit,
     files: files.map((f) => ({ name: f.name, digest: createHash('sha256').update(f.bytes).digest('hex') })),
     clauses: data.clauses,
+    ...(data.extraction ? { extraction: data.extraction } : {}),
     tables,
     ...catalog,
   }
@@ -328,7 +346,7 @@ export async function implementation(
 export function modelInput(x: Discovery) {
   return {
     制度: x.clauses.map((v) => [v.file + 1, v.at, v.text]),
-    工作表: x.tables.map((t) => [t.name, t.columns.map((c) => [c.name, c.key || c.kind])]),
+    工作表: x.tables.map((t) => [t.name, t.columns.map((c) => [c.name, c.key || c.inferred || c.kind])]),
     流程: x.flow?.steps.map((t) => [t.code, t.name, t.role, t.supported, t.fields]),
     验真: [
       ...new Map(

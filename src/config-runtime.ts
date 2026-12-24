@@ -94,6 +94,7 @@ export async function applyBundle(
   intent: Intent,
   review?: { id: string; note: string },
   source?: { snapshot: Discovery; samples: LocalSample[] },
+  replayWithoutFiles = false,
 ) {
   const original = ctx
   const patch = intent.edits
@@ -308,7 +309,9 @@ export async function applyBundle(
     }
   const history =
     source ??
-    (patch && intent.routes.length ? { snapshot: { limit: 48, stamp: 'studio' }, samples: [] } : undefined)
+    (intent.routes.length && (patch || replayWithoutFiles)
+      ? { snapshot: { limit: 48, stamp: 'studio' }, samples: [] }
+      : undefined)
   const replay = history
     ? await replayHistory(tx, s, c, history, definition, original.program, program, intent)
     : undefined

@@ -43,6 +43,21 @@ class ModelingComponents(unittest.TestCase):
         self.assertEqual(mapped.call_count, 6)
         self.assertEqual(result["stats"]["verified"], 22)
 
+    def test_orchestrated_sheets_are_checked_without_merging_replay_rows(self):
+        path = self.folder / "returns.xlsx"
+        shutil.copyfile(ROOT / "examples/implementation/returns.xlsx", path)
+        files = [self.files[0], {"path": str(path), "name": path.name}]
+        with patch.object(readers, "native", wraps=readers.native) as cli:
+            snapshot = implementation.read(files, orchestrate=True)
+        self.assertEqual([c.args[0] for c in cli.call_args_list], ["oa-convert", "ontology-anything", "ontology-anything"])
+        self.assertEqual(snapshot["extraction"]["graphs"], 2)
+        self.assertGreater(snapshot["extraction"]["fields"], 0)
+        self.assertEqual(len(snapshot["tables"][1]["samples"]), 8)
+        self.assertNotIn("entities", snapshot["tables"][1])
+        with patch.object(readers, "native", side_effect=readers.Invalid("offline")):
+            with self.assertRaises(readers.Invalid):
+                implementation.read(files[1:], orchestrate=True)
+
     def test_studio_matches_existing_fields_without_running_table_extraction(self):
         with (
             patch.object(readers, "native", wraps=readers.native) as cli,

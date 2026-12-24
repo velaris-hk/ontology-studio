@@ -98,7 +98,7 @@ export function Materials({ busy, run }: { busy: boolean; run: (params: object) 
           </button>
           <small>
             支持 Word、PDF、文本和 Excel，最多 6 个文件，合计 8
-            MB。这里用资料匹配现有本体。如需新增对象、字段或关系，请用「自动建模」。
+            MB。优先匹配现有本体。新增对象、字段和关系可直接写在需求里。
           </small>
         </div>
       </details>

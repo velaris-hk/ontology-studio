@@ -3,7 +3,7 @@
 import json
 import sys
 from pathlib import Path
-from readers import Invalid, validate_file, matrices, paragraphs
+from readers import Invalid, validate_file, matrices, paragraphs, tables
 
 RULE_FIELDS = {
     "业务场景",
@@ -23,7 +23,8 @@ RULE_FIELDS = {
 }
 
 
-def read(files):
+def read(files, orchestrate=False):
+    receipt = dict(graphs=0, entities=0, documents=0, fields=0)
     output = []
     clauses = []
     total = 0
@@ -32,6 +33,8 @@ def read(files):
         validate_file(path)
         if path.suffix not in (".xlsx", ".xls", ".csv", ".tsv"):
             parts = paragraphs(path)
+            if path.suffix not in (".md", ".txt"):
+                receipt["documents"] += 1
             if not parts:
                 raise Invalid("制度没有可读文字，请先进行文字识别")
             for at, line in parts:
@@ -130,12 +133,36 @@ def read(files):
         raise Invalid(
             "资料过多，请分批读取。上限为 16 张表、300 行回放、180 条制度与 12000 字"
         )
-    return dict(clauses=clauses, tables=output)
+    result = dict(clauses=clauses, tables=output)
+    if not orchestrate:
+        return result
+    # The graph can coalesce repeated entities. Keep every source row for replay.
+    for i, file in enumerate(files):
+        shapes = [t for t in output if t["file"] == i and t["count"]]
+        if not shapes:
+            continue
+        graphs = tables(Path(file["path"]), file["name"])
+        for shape, graph in zip(shapes, graphs, strict=True):
+            if (shape["name"] != graph["name"] or shape["count"] != graph["count"]
+                    or graph["header"] != [f["name"] for f in shape["fields"]]):
+                raise Invalid("Ontology Anything 与工作表结构不符，请核对表头和记录数")
+            receipt["graphs"] += 1
+            receipt["entities"] += len(graph["graph"]["entities"])
+            for field in shape["fields"]:
+                # Do not assume a normalized or primary key column is the same field.
+                kind = graph["columns"].get(field["name"])
+                if kind in ("string", "number", "boolean", "integer"):
+                    field["inferred"] = kind
+                    receipt["fields"] += 1
+    if receipt["documents"] or receipt["graphs"]:
+        result["extraction"] = receipt
+    return result
 
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(read(json.load(sys.stdin)["files"]), ensure_ascii=False))
+        params = json.load(sys.stdin)
+        print(json.dumps(read(params["files"], params.get("orchestrate")), ensure_ascii=False))
     except Invalid as error:
         print(json.dumps({"error": str(error)}, ensure_ascii=False))
     except Exception:

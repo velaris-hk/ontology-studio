@@ -9,9 +9,10 @@ const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
+const orchestration = process.argv.includes('--orchestration')
 const center = insights || guided || process.argv.includes('--center')
 const studio = process.argv.includes('--studio')
-const implementation = studio || process.argv.includes('--implementation')
+const implementation = orchestration || studio || process.argv.includes('--implementation')
 const access = implementation || center || process.argv.includes('--access')
 const org = access || process.argv.includes('--org')
 const dispatch = process.argv.includes('--dispatch')
@@ -19,7 +20,7 @@ const ops = org || dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers')
-const prefix = insights
+const prefix = orchestration ? '.local/orchestration20-' : insights
   ? '.local/insights18-'
   : studio
     ? '.local/studio17-'
@@ -86,7 +87,7 @@ const snap = async (name) => {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (insights
+      (orchestration ? 'orchestration20-case-' : insights
         ? 'insights18-case-'
         : studio
           ? 'studio17-case-'
@@ -374,7 +375,7 @@ try {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') +
+      (orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') +
       'error.png',
     fullPage: true,
   })
@@ -610,7 +611,7 @@ async function runProof(entry, scenario, stage) {
         await report.screenshot({
           path:
             '.local/screens/' +
-            (ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : 'proof-') +
+            (orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : 'proof-') +
             tag +
             '-comparison.png',
         })

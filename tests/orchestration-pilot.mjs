@@ -1,0 +1,170 @@
+import { openPilot } from './center-pilot.mjs'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const group = 'orchestration20'
+const {
+  page,
+  panel,
+  base,
+  key,
+  errors,
+  browser,
+  button,
+  label,
+  fire,
+  ref,
+  login,
+  state,
+  request,
+  focus,
+  rules,
+  capture,
+  read,
+} = await openPilot(group)
+try {
+  await mkdir('.local/screens', { recursive: true })
+  await page.goto(base + '/')
+  await label('业务需求').waitFor()
+  const initial = await state()
+  assert.equal(initial.access.mode, 'local_implicit')
+  assert.ok(initial.integration.online && initial.integration.name === '皓湖电商 · 本体隔离联调')
+  let p = existsSync(key) ? await read() : null
+
+  if (process.argv.includes('--outcome')) assert.equal(p?.stage, 'published')
+  if (!p) {
+    assert.equal((await rules()).active, 11)
+    await label('业务需求').fill(
+      '读取制度和实施规则表，复用现有对象及对应的授权验真连接，为皓湖电商退货物流、退款到账、成本分摊配置智脉原生工作流与 Agent 双入口。按表中审核岗位、重算范围和未分摊上限修改，保持权限、同步周期和其他规则不变。回放历史订单评估影响。',
+    )
+    const discovery = page.waitForResponse((r) => r.url().includes('/api/center/discover?'), { timeout: 90000 })
+    await label('选择实施资料').setInputFiles([
+      'examples/implementation/returns.md',
+      'examples/implementation/returns.xlsx',
+    ])
+    const data = await (await discovery).json()
+    assert.equal(data.extraction?.graphs, 2, data.error)
+    console.log('Ontology Anything', data.extraction)
+    const plan = await fire('describe', '生成实施方案')
+    await writeFile(key, plan.id)
+    p = await read()
+    if (p.stage === 'clarifying') throw new Error(p.body.value.questions.join(' '))
+  } else await focus(p)
+  if (p.stage === 'draft') {
+    const before = p.body.dispatch
+    assert.ok(before)
+    if (before.phase !== 'done') {
+      await request('center/submit', ref(p), 409)
+      await request('center/simulate', ref(p), 409)
+      await request('center/preview', ref(p), 409)
+      await request('center/publish', ref(p), 409)
+      if (before.error) await button('重试本步').click()
+      await capture('progress')
+      let last = ''
+      for (let i = 0; i < 310; i++) {
+        await page.waitForTimeout(4200)
+        p = await read()
+        const d = p.body.dispatch
+        const msg = [d.phase, d.graph?.step, !!d.graph?.load].join(' ')
+        if (msg !== last) console.log(msg)
+        last = msg
+        if (d.error) throw new Error(d.error)
+        if (d.phase === 'done') break
+        if (await panel.locator('.cc-run [role=alert]').count())
+          throw new Error(await panel.locator('.cc-run [role=alert]').innerText())
+      }
+    }
+    const d = p.body.dispatch,
+      r = p.body.report
+    assert.equal(d.phase, 'done')
+    assert.ok(d.semantic.columns > 4 && d.graph.load && d.verified.links >= 6)
+    assert.ok(['native', 'agent'].every((t) => d.verified.entries.includes(t)))
+    assert.equal(r.proofs.length, 6)
+    assert.equal(r.total, r.passed)
+    assert.equal(r.ruleRev, 12)
+    assert.equal(r.replay.uploaded.compared, 8)
+    assert.equal(p.body.value.routes.find((t) => t.node === 'R12').thresholdFen, 1200)
+    console.log(
+      'Verified',
+      d.verified,
+      'model',
+      p.body.receipts.at(-1).model,
+      'terms',
+      d.semantic.terms,
+      'fields',
+      d.semantic.columns,
+      'tests',
+      r.total,
+      'proofs',
+      r.proofs.length,
+      'history',
+      r.replay.history.compared,
+      'changes',
+      r.replay.uploaded.changed,
+      r.replay.history.changed,
+    )
+    await panel.locator('.cc-run summary').click()
+    await capture('ready')
+    assert.equal((await rules()).active, 11)
+    if (process.argv.includes('--review')) {
+      await fire('submit', '提交审核')
+      p = await read()
+    }
+  }
+  if (process.argv.includes('--review') || process.argv.includes('--outcome')) {
+    if (p.stage === 'pending') {
+      await request('center/review', { ...ref(p), accept: true, note: '作者自审应拒绝' }, 403)
+      await request('center/publish', ref(p), 409)
+      await login('reviewer')
+      await focus(p)
+      await request('center/orchestrate', ref(p), 403)
+      await label('审核意见').fill('隔离演练分岗审核，已核对三个节点的双入口、12 元分摊上限及回放差异。')
+      await fire('review', '审核通过')
+      await login('owner')
+      p = await read()
+      await focus(p)
+    }
+    if (p.stage === 'approved') {
+      assert.ok(p.reviewer && p.reviewer !== p.author)
+      await fire('publish', '发布整套配置')
+      p = await read()
+    }
+    assert.equal(p.stage, 'published')
+    const { active, version } = await rules()
+    assert.equal(active, 12)
+    assert.equal(active, p.body.report.ruleRev)
+    assert.equal(version.reviewer, p.reviewer)
+    assert.equal(version.author, p.author)
+    const after = await state()
+    const plans = {
+      workflow: after.integration.version,
+      model: after.space.model_rev,
+      rev: active,
+      report: version.report,
+      policies: version.program.filter((t) => t.binding?.recovery),
+    }
+    assert.equal(plans.policies.length, 3)
+    if (!process.argv.includes('--outcome'))
+      await writeFile('.local/' + group + '-plans.json', JSON.stringify(plans))
+    await panel.getByText(/配置已生效/).waitFor()
+    if (process.argv.includes('--outcome')) {
+      const result = await fire('outcome', '核对发布后签收')
+      assert.deepEqual(result, {
+        native: 4,
+        agent: 4,
+        pairs: 4,
+        differences: 0,
+        unbalanced: 0,
+        calls: 100,
+        recalculations: 18,
+      })
+      await panel.getByText(/同场景配对/).waitFor()
+      await capture('signed')
+      console.log('Verified signed pairs', result)
+    } else await capture('published')
+    console.log('Published in pilot', active)
+  }
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}
