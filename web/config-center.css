@@ -161,24 +161,18 @@
   display: block;
   margin: 10px 0 0;
 }
-.cc .cc-question {
-  font-size: 19px;
-  margin: 26px 0 6px;
-}
 .cc-prompts {
-  margin-top: 12px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
 }
 .cc-prompts button {
-  display: flex;
-  justify-content: space-between;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  width: 100%;
-  padding: 12px 0;
-  box-shadow: none;
-  font-weight: 500;
+  padding: 7px 9px;
+  font-size: 12px;
+  gap: 4px;
   color: var(--pine);
+  box-shadow: none;
 }
 .cc-preview {
   animation: cc-in 0.32s var(--ease);
@@ -334,5 +328,92 @@
   .cc .cc-empty path,
   .cc .cc-busy svg {
     animation: none;
+  }
+}
+.cc .cc-brief {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  font-size: 14px;
+  line-height: 1.75;
+  color: inherit;
+}
+.cc .cc-dialogue {
+  margin: 10px 0;
+}
+.cc-chat {
+  max-height: 330px;
+  overflow: auto;
+}
+.cc .cc-revise {
+  margin-top: 8px;
+}
+.cc .cc-routes > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.6fr;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cc-routes span {
+  color: #536277;
+}
+.cc-routes strong {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.cc-routes small {
+  display: block;
+  margin-top: 8px;
+}
+.cc .cc-proof {
+  padding: 10px 12px;
+  margin: 10px 0;
+}
+.cc-proof svg {
+  flex: none;
+}
+.cc-proof div {
+  flex: 1;
+}
+.cc .cc-more {
+  padding: 12px 0 14px;
+  margin: 0;
+}
+.cc .cc-more[open] > summary {
+  margin-bottom: 16px;
+}
+.cc-gate .cc-note {
+  margin: 0 0 10px;
+}
+.cc-gate textarea {
+  height: 72px;
+  margin-top: 0;
+}
+.cc .cc-gate:not(:empty) {
+  padding-top: 12px;
+}
+.cc summary {
+  cursor: pointer;
+}
+@media (max-width: 920px) {
+  .cc-decide .cc-preview {
+    order: -1;
+  }
+}
+@media (min-width: 921px) {
+  .cc-grid section > .cc-line {
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+  }
+}
+@media (max-width: 510px) {
+  .cc .cc-routes > div {
+    font-size: 12px;
+    grid-template-columns: auto auto 1fr;
   }
 }

@@ -6,9 +6,9 @@ Ontology Studio connects a business decision to the objects, evidence, rules and
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-**New in 0.15.0 · [AI-assisted implementation and historical replay](docs/implementation.md)**
+**New in 0.15.1 · [AI-assisted implementation and historical replay](docs/implementation.md)**
 
-Upload a policy and a workbook. Studio matches the authorized columns to the current workflow, drafts one change across scenarios and compares the proposed decisions with past cases. A reviewer checks the evidence and the impact before the author publishes. The [Haohu workbook](examples/implementation/returns.xlsx) includes a rule matrix and eight synthetic orders. The workbench UI is in Simplified Chinese.
+Upload a policy and the [sample workbook](examples/implementation/returns.xlsx). Review the proposed rules, assigned reviewers and expected impact together. Each workflow step occupies one row, even with dozens of connections. Search by name or field when you need the underlying mapping. The workbench UI is in Simplified Chinese.
 
 ![Haohu policy, workflow discovery and separate replay results for archived and imported samples](docs/v0.15/implementation.png)
 

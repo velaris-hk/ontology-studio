@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { FolderUp, ScanSearch, History } from 'lucide-react'
+import { feedKinds } from '../examples/feeds.ts'
+import { FolderUp, ScanSearch, History, Search, ChevronRight, X } from 'lucide-react'
 import type { Discovery } from '../src/implementation.ts'
 import type { Replay } from '../src/history-replay.ts'
 import './implementation.css'
@@ -99,17 +100,153 @@ export function Materials({ busy, run }: { busy: boolean; run: (params: object) 
   )
 }
 
-export function Evidence({ data: x }: { data: Discovery }) {
+type Feed = Discovery['feeds'][number]
+const kind = (f: Feed) => feedKinds[f.kind as keyof typeof feedKinds] ?? f.kind
+const size = 5
+function Connections({ feeds }: { feeds: Feed[] }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [node, pick] = useState(''),
+    [term, search] = useState(''),
+    [page, go] = useState(0)
+  if (!feeds.length) return null
+  const groups = [...new Set(feeds.map((f) => f.node))]
+  const matching = feeds
+    .filter(
+      (f) =>
+        (!node || node === f.node) &&
+        (!term.trim() ||
+          [f.title, kind(f), f.node, labels[f.node], ...f.columns.flatMap((c) => [c.from, c.column, c.target])]
+            .join(' ')
+            .toLowerCase()
+            .includes(term.trim().toLowerCase())),
+    )
+    .sort((a, b) => Number(b.linked) - Number(a.linked))
+  const count = Math.ceil(matching.length / size)
+  const open = (code: string) => {
+    pick(code)
+    search('')
+    go(0)
+    dialog.current?.showModal()
+    dialog.current?.querySelector('input')?.focus()
+  }
+  return (
+    <div className="impl-connections">
+      <div className="cc-line">
+        <h3>验真来源</h3>
+        <button type="button" className="impl-link" onClick={() => open('')}>
+          <Search size={14} />
+          查找连接
+        </button>
+      </div>
+      {groups.map((code) => {
+        const all = feeds.filter((f) => f.node === code)
+        const linked = all.filter((f) => f.linked)
+        const active = linked.length === 1 ? linked[0] : all.length === 1 ? all[0] : null
+        return (
+          <button
+            key={code}
+            type="button"
+            className="impl-group"
+            onClick={() => open(code)}
+            aria-haspopup="dialog"
+          >
+            <b>{labels[code] ?? code}</b>
+            <span title={active?.title}>
+              {active
+                ? (active.linked ? '已绑定 · ' : '') + kind(active) + (active.demo ? '（演练）' : '')
+                : '多条可用，待确认'}
+            </span>
+            <small>{all.length > 1 ? all.length + ' 条' : active?.columns.length + ' 列'}</small>
+            <ChevronRight size={15} />
+          </button>
+        )
+      })}
+      <dialog className="impl-browser" ref={dialog} aria-label="查找验真连接">
+        <div className="cc-line">
+          <h2>验真连接</h2>
+          <button type="button" onClick={() => dialog.current?.close()} aria-label="关闭连接窗口">
+            <X size={17} />
+          </button>
+        </div>
+        <div className="impl-find">
+          <select
+            aria-label="按场景查找"
+            value={node}
+            onChange={(e) => {
+              pick(e.target.value)
+              go(0)
+            }}
+          >
+            <option value="">全部场景</option>
+            {groups.map((code) => (
+              <option key={code} value={code}>
+                {labels[code] ?? code}
+              </option>
+            ))}
+          </select>
+          <input
+            type="search"
+            value={term}
+            placeholder="搜索名称、字段或节点"
+            aria-label="搜索连接"
+            onChange={(e) => {
+              search(e.target.value)
+              go(0)
+            }}
+          />
+        </div>
+        <div className="impl-hits" key={node + '|' + term + '|' + page}>
+          {matching.slice(page * size, (page + 1) * size).map((f, i) => (
+            <details key={i} name="source" open={!!node && matching.length === 1}>
+              <summary>
+                <b>{f.title}</b>
+                <small>
+                  {f.linked ? '已绑定 · ' : ''}
+                  {labels[f.node] ?? f.node} · {kind(f)} · {f.columns.length} 列{f.demo ? ' · 演练' : ''}
+                </small>
+              </summary>
+              {f.columns.map((c, j) => (
+                <p key={j}>
+                  {c.from} → {c.column}
+                  {c.target && ' → ' + c.target}
+                </p>
+              ))}
+            </details>
+          ))}
+          {!matching.length && <p>未找到匹配的连接，试试其他字段或场景。</p>}
+        </div>
+        <div className="cc-line">
+          <small role="status">
+            共 {matching.length} 条{count > 1 ? ' · 第 ' + (page + 1) + ' / ' + count + ' 页' : ''}
+          </small>
+          {count > 1 && (
+            <div className="cc-actions">
+              <button disabled={!page} onClick={() => go(page - 1)}>
+                上一页
+              </button>
+              <button disabled={page + 1 >= count} onClick={() => go(page + 1)}>
+                下一页
+              </button>
+            </div>
+          )}
+        </div>
+      </dialog>
+    </div>
+  )
+}
+export function Evidence({ data: x, compact = false }: { data: Discovery; compact?: boolean }) {
   const mapped = x.tables.flatMap((t) => t.columns).filter((c) => c.key).length
   return (
-    <div className="impl-evidence">
-      <div className="cc-line">
-        <h3>
-          <ScanSearch size={17} />
-          实施依据
-        </h3>
-        <small>最近 {x.limit} 份案卷</small>
-      </div>
+    <div className={compact ? 'impl-evidence impl-compact' : 'impl-evidence'}>
+      {!compact && (
+        <div className="cc-line">
+          <h3>
+            <ScanSearch size={17} />
+            实施依据
+          </h3>
+          <small>最近 {x.limit} 份案卷</small>
+        </div>
+      )}
       <div className="impl-stat">
         {[
           [x.clauses.length, '条依据'],
@@ -125,7 +262,7 @@ export function Evidence({ data: x }: { data: Discovery }) {
       </div>
       {x.files.length > 0 && (
         <details>
-          <summary>资料出处 · {x.files.map((t) => t.name).join('、')}</summary>
+          <summary>资料出处 · {x.files.length} 个文件</summary>
           {x.files.map((f, i) => (
             <div key={f.name}>
               <b>
@@ -185,21 +322,7 @@ export function Evidence({ data: x }: { data: Discovery }) {
       ) : (
         <p>当前组织未连接智脉，仅可分析资料与本体。</p>
       )}
-      <div className="impl-connections">
-        {x.feeds.map((f, i) => (
-          <details key={i}>
-            <summary>
-              {f.node} · {f.title} · {f.columns.length} 列{f.demo ? '（演练）' : ''}
-            </summary>
-            {f.columns.map((c) => (
-              <p key={c.from + c.column}>
-                {c.from} → {c.column}
-                {c.target && ' → ' + c.target}
-              </p>
-            ))}
-          </details>
-        ))}
-      </div>
+      <Connections key={x.id} feeds={x.feeds} />
     </div>
   )
 }
@@ -212,11 +335,17 @@ function Batch({ batch: b, title, reference }: { batch: Replay['history']; title
   )
   const max = Math.max(1, ...b.byNode.flatMap((t) => [t.before, t.after]))
   return (
-    <div className="impl-batch">
-      <div className="cc-line">
-        <h3>{title}</h3>
-        <b>{b.changed} 份有变化</b>
-      </div>
+    <details className="impl-batch" name="history-batch">
+      <summary>
+        <span>
+          {title} · {b.total} 份
+        </span>
+        <b>
+          {b.before} → {b.after} 次
+        </b>
+        <strong>{b.changed} 份变化</strong>
+        {!!b.skipped && <span className="impl-skip">{b.skipped} 份跳过</span>}
+      </summary>
       <small>
         可比 {b.compared} / {b.total} · 原生 {b.native} · Agent {b.agent} · 跳过 {b.skipped}
       </small>
@@ -239,8 +368,8 @@ function Batch({ batch: b, title, reference }: { batch: Replay['history']; title
           <span>{t.added || t.removed ? '+' + t.added + ' / −' + t.removed : '无变化'}</span>
         </div>
       ))}
-      <details>
-        <summary>逐单对照 · 新增与减少的补证节点</summary>
+      <div>
+        <h3>逐单对照</h3>
         <select aria-label={title + '筛选'} value={filter} onChange={(e) => set(e.target.value)}>
           <option value="changed">有变化 ({b.changed})</option>
           <option value="skipped">跳过 ({b.skipped})</option>
@@ -261,8 +390,8 @@ function Batch({ batch: b, title, reference }: { batch: Replay['history']; title
             <p>此项没有记录</p>
           )}
         </div>
-      </details>
-    </div>
+      </div>
+    </details>
   )
 }
 export function ReplayPanel({ data }: { data: Replay }) {
@@ -276,11 +405,10 @@ export function ReplayPanel({ data }: { data: Replay }) {
           <History size={18} />
           历史影响回放
         </h2>
-        <small>只读评估 · 不改原案</small>
+        <small>补证次数 · 分组统计</small>
       </div>
       {a.total > 0 && <Batch title="智脉已办案卷" reference="实际记录与提案对照" batch={a} />}
       {b.total > 0 && <Batch title="上传历史订单" reference="现行规则与提案对照" batch={b} />}
-      <small>两组样本独立统计。每份订单可能经过多个节点，补证次数按节点累计。</small>
     </div>
   )
 }

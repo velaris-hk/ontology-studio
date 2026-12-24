@@ -26,6 +26,68 @@ const request = async (verb, data = {}, expected = 200, space = 'haohu') => {
   assert.equal(response.status(), expected, verb + ': ' + (result.error || response.status()))
   return result
 }
+// Exercise a large directory in a fresh standalone test database without inserting extra connections.
+async function ensureLargeCatalog(route) {
+  const upstream = await route.fetch()
+  assert.ok(upstream.ok())
+  const x = await upstream.json()
+  if (x.feeds.length < 20) {
+    x.feeds = Array.from({ length: 120 }, (_, i) => ({
+      node: i < 12 ? 'O04' : i < 108 ? 'O09' : 'R12',
+      title: '演练连接 ' + (i + 1),
+      kind: 'api',
+      demo: true,
+      linked: i === 107,
+      columns: [{ from: 'custom_' + (i + 1), column: '核验金额', target: 'Receipt.paidBack' }],
+    }))
+  }
+  await route.fulfill({ response: upstream, json: x })
+}
+async function verifyDirectory(feeds) {
+  const nodes = [...new Set(feeds.map((f) => f.node))]
+  const groups = panel.locator('.impl-group')
+  assert.equal(await groups.count(), nodes.length)
+  const node = nodes.sort(
+    (a, b) => feeds.filter((f) => f.node === b).length - feeds.filter((f) => f.node === a).length,
+  )[0]
+  const matches = feeds.filter((f) => f.node === node)
+  const dialog = panel.getByRole('dialog', { name: '查找验真连接' })
+  const listed = dialog.locator('.impl-hits details')
+  await groups
+    .filter({ hasText: { O04: '退货物流', O09: '退款到账', R12: '成本分摊' }[node] || node })
+    .first()
+    .click()
+  await dialog.waitFor()
+  assert.equal(await label('按场景查找').inputValue(), node)
+  assert.equal(await listed.count(), Math.min(matches.length, 5))
+  if (matches.some((f) => f.linked)) assert.match(await listed.first().innerText(), /已绑定/)
+  if (matches.length > 5) {
+    await button('下一页').click()
+    assert.equal(await listed.count(), Math.min(5, matches.length - 5))
+    await button('上一页').click()
+  }
+  await label('搜索连接').fill('no-such-column-404')
+  assert.equal(await listed.count(), 0)
+  await label('搜索连接').fill(matches.at(-1).columns[0].from)
+  if (!(await listed.first().evaluate((el) => el.open))) await listed.first().locator('summary').click()
+  assert.ok((await listed.first().innerText()).includes(matches.at(-1).columns[0].from))
+  await label('搜索连接').fill('')
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  await page.setViewportSize({ width: 360, height: 760 })
+  await button('查找连接').click()
+  assert.equal(await label('按场景查找').inputValue(), '')
+  assert.equal(await listed.count(), Math.min(feeds.length, 5))
+  assert.ok(
+    await dialog.evaluate(
+      (el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().width <= innerWidth,
+    ),
+  )
+  await page.screenshot({ path: '.local/screens/' + group + '-directory.png', animations: 'disabled' })
+  await button('关闭连接窗口').click()
+  await page.setViewportSize({ width: 1440, height: 1120 })
+  console.log('Directory', feeds.length, 'connections', nodes.length, 'groups, largest', matches.length)
+}
 const capture = async (tag) => {
   for (const width of [360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 1120 })
@@ -47,6 +109,11 @@ const capture = async (tag) => {
     })
     if (width === 1440 && tag === 'published')
       await page.screenshot({ path: '.local/screens/implementation-overview.png' })
+    if (width === 1440 && ['input', 'published'].includes(tag)) {
+      const height = await panel.evaluate((el) => Math.round(el.getBoundingClientRect().height))
+      assert.ok(height < 1110, 'summary height ' + height)
+      console.log('Panel', tag, width, height)
+    }
     assert.deepEqual(overflow, [], tag + width)
   }
 }
@@ -89,6 +156,7 @@ try {
     await label('回放案卷数').fill('201')
     assert.ok(await button('上传资料').isDisabled())
     await label('回放案卷数').fill('48')
+    if (!pilot) await page.route('**/api/center/discover?*', ensureLargeCatalog, { times: 1 })
     const pending = page.waitForResponse((r) => r.url().includes('/api/center/discover?'))
     await label('选择实施资料').setInputFiles(
       ['returns.md', 'returns.xlsx'].map((name) => 'examples/implementation/' + name),
@@ -107,6 +175,10 @@ try {
       .waitFor()
     assert.match(await label('业务需求').inputValue(), /历史记录/)
     await capture('input')
+    if (!pilot) {
+      assert.ok(d.feeds.length >= 20)
+      await verifyDirectory(d.feeds)
+    }
     const current = await board()
     assert.equal(await button('生成实施方案').isEnabled(), !!current.provider)
     if (pilot) {
@@ -137,6 +209,12 @@ try {
     assert.equal(d.feeds.length, 3)
     assert.equal(d.tables.find((t) => t.history).columns.filter((t) => t.key).length, 8)
     assert.ok(!d.samples)
+    await verifyDirectory(d.feeds)
+    const info = panel.locator('.cc-more')
+    assert.equal(await info.locator('.cc-track').isVisible(), false)
+    await info.locator(':scope > summary').click()
+    await info.getByText('工作流与 Agent', { exact: true }).waitFor()
+    await info.locator(':scope > summary').click()
     const { value, receipts } = p.body
     assert.ok(receipts.length >= 1 && receipts.every((t) => t.tokens > 0))
     assert.ok(!value.types.length && !value.links.length && !value.rules.length)

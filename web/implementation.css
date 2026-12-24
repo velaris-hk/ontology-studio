@@ -7,6 +7,7 @@
 }
 .cc .impl-start label {
   display: inline-flex;
+  flex-direction: row;
   align-items: center;
   flex-wrap: wrap;
   gap: 5px;
@@ -18,10 +19,6 @@
   width: 60px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-}
-.impl-connections {
-  max-height: 320px;
-  overflow: auto;
 }
 .impl-start .cc-actions {
   margin: 10px 0;
@@ -68,18 +65,6 @@
 .impl-list > div + div {
   border-top: 1px solid var(--line);
 }
-.impl-batch {
-  font-variant-numeric: tabular-nums;
-  margin: 14px 0;
-  padding: 14px;
-  border: 1px solid #d8e6e0;
-  background: #f5f8f6;
-  border-radius: 10px;
-}
-.impl-batch + .impl-batch {
-  border-color: #ebdfca;
-  background: #fcf8f1;
-}
 .impl-node {
   display: grid;
   gap: 10px;
@@ -98,16 +83,10 @@
   background: var(--pine);
   margin-top: 3px;
 }
-.impl-batch + .impl-batch .impl-node i + i {
-  background: #93601c;
-}
 .impl-node span:last-child {
   text-align: right;
   font-size: 12px;
   color: #536277;
-}
-.impl-batch details {
-  margin-top: 8px;
 }
 .impl-batch select {
   width: auto;
@@ -118,9 +97,6 @@
   overflow: auto;
 }
 @media (max-width: 540px) {
-  .impl-batch {
-    padding: 12px 9px;
-  }
   .impl-node {
     gap: 5px;
     font-size: 12px;
@@ -139,4 +115,172 @@
   from {
     transform: scaleX(0);
   }
+}
+.cc .impl-connections {
+  margin-top: 14px;
+  max-height: none;
+  overflow: visible;
+}
+.cc .impl-link,
+.cc .impl-group {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--pine);
+  font-size: 13px;
+}
+.cc .impl-link {
+  padding: 6px 3px;
+}
+.cc .impl-group {
+  display: grid;
+  grid-template-columns: auto 1fr auto 16px;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  width: 100%;
+  padding: 8px 2px;
+  border-radius: 5px;
+}
+.impl-group span {
+  font-size: 12px;
+  color: #536277;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.cc .impl-group:hover,
+.cc .impl-link:hover {
+  background: var(--tint);
+}
+.cc .impl-browser {
+  margin: auto;
+  padding: 18px;
+  background: var(--surface);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  width: min(540px, calc(100vw - 28px));
+  max-height: 90dvh;
+  overflow: auto;
+}
+.impl-browser::backdrop {
+  background: rgb(22 36 46 / 32%);
+}
+.impl-find {
+  display: grid;
+  grid-template-columns: minmax(105px, 0.65fr) minmax(0, 1.35fr);
+  gap: 8px;
+  margin: 14px 0 4px;
+}
+.cc .impl-find :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  font-size: 13px;
+}
+.impl-hits {
+  max-height: 48dvh;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+.impl-hits summary {
+  padding: 4px;
+}
+.impl-hits summary small {
+  display: block;
+  padding-left: 14px;
+  margin: 0;
+}
+.impl-hits p {
+  padding-left: 14px;
+}
+.cc .impl-batch {
+  margin: 6px 0;
+  padding: 0;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.cc .impl-batch > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  padding: 12px 10px;
+  color: inherit;
+}
+.cc .impl-batch > summary::-webkit-details-marker {
+  display: none;
+}
+.impl-batch > summary:before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  transform: rotate(-45deg);
+  border: solid var(--pine);
+  border-width: 0 1.5px 1.5px 0;
+  margin-right: 2px;
+}
+.impl-batch[open] > summary:before {
+  transform: rotate(45deg);
+}
+.impl-batch > summary > span:first-child {
+  flex: 1 0 auto;
+}
+.impl-batch > summary > b {
+  min-width: 6em;
+  text-align: right;
+}
+.impl-batch > summary > strong {
+  font-size: 12px;
+  background: var(--tint);
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+.impl-skip {
+  color: var(--err-fg);
+}
+.cc .impl-batch[open] {
+  padding: 0 10px 10px;
+}
+.cc .impl-batch[open] > summary {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 10px;
+}
+.cc .impl-batch h3 {
+  margin-top: 12px;
+}
+@media (max-width: 520px) {
+  .cc .impl-batch > summary {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .impl-batch > summary > b {
+    min-width: 0;
+  }
+  .impl-batch > summary > strong {
+    padding: 3px 5px;
+  }
+  .impl-group span {
+    font-size: 12px;
+  }
+  .cc .impl-browser {
+    padding: 12px;
+  }
+}
+.cc-grid section > .cc-line + .impl-start,
+.cc .impl-compact {
+  border: 0;
+  margin: 0;
+  padding-top: 0;
+}
+.cc .impl-compact .impl-stat {
+  margin-top: 0;
+}
+.cc .impl-group {
+  min-height: 39px;
 }

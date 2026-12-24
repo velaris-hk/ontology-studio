@@ -72,9 +72,41 @@ const prompts = [
   ],
 ]
 
+function RouteSummary({ v, r }: { v: Intent; r?: Report }) {
+  return (
+    <div className="cc-routes">
+      {v.routes.map((t) => {
+        const rule = r?.routes.find((item) => item.node === t.node)
+        const before = rule?.before.match(/^Allocation\.unallocated\s*<=\s*(\d+)$/)?.[1]
+        const limit =
+          before !== undefined && Number(before) !== t.thresholdFen ? '¥' + Number(before) / 100 + ' → ' : ''
+        const change =
+          t.node === 'O04'
+            ? '运单匹配'
+            : t.node === 'O09'
+              ? '到账等于核准金额'
+              : '上限 ' + limit + '¥' + (t.thresholdFen ?? 0) / 100
+        return (
+          <div key={t.node}>
+            <b>{nodes[t.node]}</b>
+            <span>{roles[t.reviewer]}审核</span>
+            <strong>{change}</strong>
+          </div>
+        )
+      })}
+      <small>
+        {v.routes.every((t) => t.entries.includes('native') && t.entries.includes('agent'))
+          ? '原生工作流 + Agent'
+          : '按场景绑定入口'}
+        {r && !r.diff.length ? ' · 权限不变' : ''}
+      </small>
+    </div>
+  )
+}
+
 function Proposal({ p, intent: v }: { p: Plan; intent: Intent }) {
   const { base, report: r } = p.body
-  const { changes = [], proofs = [], routes = [] } = r ?? {}
+  const { proofs = [] } = r ?? {}
   return (
     <>
       <div className="cc-heading">
@@ -83,12 +115,14 @@ function Proposal({ p, intent: v }: { p: Plan; intent: Intent }) {
           基于本体 V{base.model} · 规则 R{base.rules ?? 0} · 岗位 V{base.org} · 权限 V{base.access}
         </small>
       </div>
+      {!!v.routes.length && <RouteSummary v={v} r={r} />}
       {r && (
         <div className="cc-proof">
           <FileCheck2 size={20} />
           <div>
-            <strong>模拟通过</strong>
             <p>
+              <strong>模拟通过</strong>
+              {' · '}
               {r.total ? r.passed + ' / ' + r.total + ' 项规则测试' : '模型与权限结构检查通过'}
               {proofs.length ? ' · ' + proofs.length + ' 次凭证验真 · ' + proofs.length + ' 次反向拦截' : ''}
             </p>
@@ -96,6 +130,29 @@ function Proposal({ p, intent: v }: { p: Plan; intent: Intent }) {
         </div>
       )}
       {r?.replay && <ReplayPanel data={r.replay} />}
+      {v.routes.length &&
+      !v.access.length &&
+      !v.rules.length &&
+      !v.types.length &&
+      !v.links.length &&
+      !r?.diff.length ? (
+        <details className="cc-more">
+          <summary>配置明细 · 字段、验真与重算范围</summary>
+          <PlanDetails p={p} intent={v} />
+        </details>
+      ) : (
+        <PlanDetails p={p} intent={v} />
+      )}
+    </>
+  )
+}
+
+function PlanDetails({ p, intent: v }: { p: Plan; intent: Intent }) {
+  const { base, report: r } = p.body
+  const { changes = [], routes = [] } = r ?? {}
+  return (
+    <>
+      {' '}
       {!!r?.impact?.length && (
         <details open={!r?.replay} className="cc-impact">
           <summary>原单预演 · {r?.impact.length} 条补证路径</summary>
@@ -286,6 +343,7 @@ function Proposal({ p, intent: v }: { p: Plan; intent: Intent }) {
 
 export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => void }) {
   const [board, setBoard] = useState<Board>(),
+    [editing, setEditing] = useState(false),
     [loaded, setLoaded] = useState<Discovery>(),
     [id, select] = useState(''),
     [text, edit] = useState(''),
@@ -302,6 +360,7 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
     comment('')
     warn('')
     setLoaded(undefined)
+    setEditing(false)
     select(key)
   }
   const call = (action: string, body: object) => api('/api/center/' + action, d.space.id, body)
@@ -326,15 +385,14 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
         const next = await call('discover', extra)
         setLoaded(next)
         if (!text.trim() && next.files.length)
-          edit(
-            '请按所附实施制度和规则表覆盖全部场景，自动匹配当前智脉流程和已授权来源，保留其他权限和规则。生成方案后按历史记录评估补证影响。',
-          )
+          edit('按制度和规则表配置全部场景，保留现有权限，用历史记录评估补证影响。')
         return
       }
       const x = await call(action, { ...(p ? { id: p.id, revision: p.revision } : {}), ...extra })
       edit('')
       comment('')
       setLoaded(undefined)
+      setEditing(false)
       await load(x.id)
       if (action === 'publish') changed()
     } catch (e) {
@@ -345,6 +403,7 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
   }
   const step = p ? phase[p.stage] : 0
   const canEdit = owner && p?.stage !== 'published'
+  const showEditor = canEdit && (!p || editing || p.stage === 'clarifying' || p.stage === 'rejected')
   const v = p?.body.value,
     r = p?.body.report,
     counts = board?.counts
@@ -355,14 +414,7 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
           <h1>AI 配置中心</h1>
           <p>
             {counts
-              ? d.space.title +
-                '　·　' +
-                counts.types +
-                ' 类对象　' +
-                counts.rules +
-                ' 条规则　' +
-                counts.sources +
-                ' 条验真连接'
+              ? d.space.title + '　·　' + counts.types + ' 类对象　' + counts.rules + ' 条规则'
               : '正在读取当前配置'}
           </p>
         </div>
@@ -402,46 +454,61 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
           {error}
         </div>
       )}
-      <div className="cc-grid">
+      <div className={p && v && 'title' in v && !showEditor && !loaded ? 'cc-grid cc-decide' : 'cc-grid'}>
         <section>
           <div className="cc-line">
             <h2>需求对话</h2>
             <small>{board?.provider?.model ?? '模型未启用'}</small>
           </div>
           {p ? (
-            <div className="cc-chat">
-              {p.body.turns.map((t, i) => (
-                <div className={t.who} key={i}>
-                  <b>{t.who === 'user' ? p.author : '配置助手'}</b>
-                  <p>{t.text}</p>
-                </div>
-              ))}
-              <small>
-                {p.body.receipts.length} 次模型调用 ·{' '}
-                {p.body.receipts.reduce((sum, t) => sum + t.tokens, 0).toLocaleString()} tokens
-              </small>
-            </div>
-          ) : owner ? (
             <>
-              <h3 className="cc-question">想让哪个业务流程自动运转？</h3>
-              <p>说清目标、条件和负责人。缺失的信息会在这里追问。</p>
-              <div className="cc-prompts">
-                {prompts
-                  .filter((_, i) => counts?.linked || i === 1)
-                  .map(([label, t]) => (
-                    <button key={label} disabled={!!busy} onClick={() => edit(t)}>
-                      {label}
-                      <ArrowUpRight size={15} />
-                    </button>
+              {p.stage !== 'clarifying' && (
+                <p className="cc-brief">{p.body.turns.filter((t) => t.who === 'user').at(-1)?.text}</p>
+              )}
+              <details key={p.id + p.revision} className="cc-dialogue" open={p.stage === 'clarifying'}>
+                <summary>
+                  {p.stage === 'clarifying' ? '待确认的问题' : '查看对话 · ' + p.body.receipts.length + ' 轮'}
+                </summary>
+                <div className="cc-chat">
+                  {p.body.turns.map((t, i) => (
+                    <div className={t.who} key={i}>
+                      <b>{t.who === 'user' ? p.author : '配置助手'}</b>
+                      <p>{t.text}</p>
+                    </div>
                   ))}
-              </div>
+                  <small>
+                    {p.body.receipts.length} 次模型调用 ·{' '}
+                    {p.body.receipts.reduce((sum, t) => sum + t.tokens, 0).toLocaleString()} tokens
+                  </small>
+                </div>
+              </details>
             </>
+          ) : owner ? (
+            loaded ? null : (
+              <>
+                <div className="cc-prompts">
+                  {prompts
+                    .filter((_, i) => counts?.linked || i === 1)
+                    .map(([label, t]) => (
+                      <button key={label} disabled={!!busy} onClick={() => edit(t)}>
+                        {label}
+                        <ArrowUpRight size={15} />
+                      </button>
+                    ))}
+                </div>
+              </>
+            )
           ) : (
             <p>选择由建模管理员提交的方案，核对需求与实际变更。</p>
           )}
-          {canEdit && <Materials busy={!!busy} run={(params) => void act('discover', params)} />}
+          {canEdit && !showEditor && (
+            <button className="cc-revise" disabled={!!busy} onClick={() => setEditing(true)}>
+              修改需求
+            </button>
+          )}
+          {showEditor && <Materials busy={!!busy} run={(params) => void act('discover', params)} />}
           {p?.body.discovery && !loaded && <Evidence data={p.body.discovery} />}
-          {canEdit && (
+          {showEditor && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
@@ -478,6 +545,21 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
               {!board?.provider && board && <p>请在服务端选择模型并配置凭据，再重启工作台。</p>}
             </form>
           )}
+          {editing && p && (
+            <button
+              disabled={!!busy}
+              onClick={() => {
+                if (!dirty || confirmDiscard()) {
+                  setEditing(false)
+                  edit('')
+                  setLoaded(undefined)
+                  warn('')
+                }
+              }}
+            >
+              取消修改
+            </button>
+          )}
           {busy && (
             <div role="status" className="cc-busy">
               <Orbit size={18} />
@@ -493,11 +575,13 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
         </section>
         <section key={(p?.id ?? 'new') + p?.revision} className="cc-preview">
           <div className="cc-line">
-            <h2>变更预览</h2>
-            <strong>{loaded ? '待生成' : p ? stages[p.stage] : '等待需求'}</strong>
+            <h2>{loaded ? '实施依据' : p?.stage === 'published' ? '生效方案' : '变更预览'}</h2>
+            <strong>
+              {loaded ? '回放最近 ' + loaded.limit + ' 份案卷' : p ? stages[p.stage] : '等待需求'}
+            </strong>
           </div>
           {loaded ? (
-            <Evidence data={loaded} />
+            <Evidence data={loaded} compact />
           ) : p && v && 'title' in v ? (
             <Proposal p={p} intent={v} />
           ) : (
@@ -536,10 +620,19 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
           )}
           {!loaded && p && (
             <div className="cc-gate">
-              {p.review_note && (
-                <p>
-                  {p.reviewer} · {p.review_note}
-                </p>
+              {p.review_note && p.stage === 'published' ? (
+                <details className="cc-note">
+                  <summary>审核记录</summary>
+                  <p>
+                    {p.reviewer} · {p.review_note}
+                  </p>
+                </details>
+              ) : (
+                p.review_note && (
+                  <p>
+                    {p.reviewer} · {p.review_note}
+                  </p>
+                )
               )}
               {owner && p.stage === 'draft' && (
                 <button className="primary" disabled={dirty || !!busy} onClick={() => void act('simulate')}>
@@ -549,7 +642,7 @@ export function ConfigurationCenter({ d, changed }: { d: Data; changed: () => vo
               )}
               {p.stage === 'pending' &&
                 (owner ? (
-                  <p>模拟结果已保存，等待资料审核员独立审核。业务配置尚未生效。</p>
+                  <p>等待资料审核员复核，暂未生效。</p>
                 ) : (
                   <>
                     <textarea
