@@ -1,3 +1,5 @@
+import { changedDigests, incident, onFailure, record, watch, type Trace } from './feed-events.ts'
+export { onFailure } from './feed-events.ts'
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { z } from 'zod'
@@ -69,28 +71,34 @@ export async function resolveFeed(tx: DB, s: string, node: string, p: Plan): Pro
     blocked,
   }
 }
-async function record(
+async function saveBatch(
   tx: DB,
   s: string,
   id: string,
   actor: string,
-  result: string,
-  message: string,
-  batch: string | null = null,
-  count: number | null = null,
+  f: FeedConfig,
+  out: Result,
+  trace: Trace = { trigger: 'create' },
 ) {
-  await tx`insert into proof_sync_log(space,feed,actor,result,message,batch,count) values(${s},${id},${actor},${result},${message},${batch},${count})`
-}
-async function saveBatch(tx: DB, s: string, id: string, actor: string, f: FeedConfig, out: Result) {
   const digest = hash(out)
   const [last] =
-    await tx`select b.digest,b.id from proof_feeds f join proof_feed_batches b on (b.space,b.feed,b.id)=(f.space,f.id,f.current_batch) where f.space=${s} and f.id=${id}`
+    await tx`select b.digest,b.id,b.records from proof_feeds f join proof_feed_batches b on (b.space,b.feed,b.id)=(f.space,f.id,f.current_batch) where f.space=${s} and f.id=${id}`
   const changed = last?.digest !== digest
   const batch = changed ? randomUUID() : last.id
   if (changed)
     await tx`insert into proof_feed_batches(space,feed,id,digest,records) values(${s},${id},${batch},${digest},${tx.json(out.records)})`
   await tx`update proof_feeds set current_batch=${batch},last_success=now(),failures=0,fault=null,claim=null,lease_until=null,
  next_at=case when ${f.every}::int>0 then now()+make_interval(mins=>${f.every}) end where space=${s} and id=${id}`
+  const alert = last
+    ? await incident(
+        tx,
+        s,
+        id,
+        changed ? 'changed' : 'success',
+        changed ? '签发台账已更正，请核对涉及的原件' : '同步恢复',
+        changed ? changedDigests(last.records, out.records) : null,
+      )
+    : undefined
   await record(
     tx,
     s,
@@ -100,45 +108,90 @@ async function saveBatch(tx: DB, s: string, id: string, actor: string, f: FeedCo
     changed ? '已切换至新批次' : '无变化，沿用原批次',
     batch,
     out.records.length,
+    { ...trace, alert },
   )
   return { id, batch, digest, count: out.records.length, changed }
 }
-export function onFailure(config: FeedConfig, failures: number) {
-  const enabled = config.failure !== 'pause'
-  const wait = config.failure === 'retry' && failures <= 3 ? [1, 5, 15][failures - 1] : config.every
-  return { enabled, wait: enabled ? wait : 0 }
-}
-export async function sync(db: Pool, s: string, node: string, id: string, actor: string, auto = false) {
+export type Operation =
+  { mode: 'compensate'; alert: string; rev: number; note: string } | { mode: 'drill'; note: string }
+export async function sync(
+  db: Pool,
+  s: string,
+  node: string,
+  id: string,
+  actor: string,
+  auto = false,
+  op?: Operation,
+) {
   const claim = randomUUID()
-  const [row] = await db`update proof_feeds set claim=${claim},lease_until=now()+interval '90 seconds'
-  where space=${s} and id=${id} and node=${node} and enabled and (lease_until is null or lease_until<now())
-  and (not ${auto} or next_at<=now()) returning config,sealed,failures`
-  ensure(row, '数据源已暂停、正在同步或不属于当前节点')
+  const row = await db.begin(async (tx) => {
+    const [f] = await tx`select *,last_success+make_interval(mins=>(config->>'maxAge')::int)<=now() as stale
+ from proof_feeds where space=${s} and id=${id} and node=${node} and claim is null and (lease_until is null or lease_until<=now())
+ and (not ${auto} or next_at<=now()) for update`
+    ensure(f, '数据源正在同步或不属于当前节点')
+    if (op?.mode === 'compensate') {
+      const [a] =
+        await tx`select id from proof_alerts where space=${s} and feed=${id} and id=${op.alert} and rev=${op.rev}
+ and closed_at is null and recovered_at is null for update`
+      ensure(a, '来源已恢复或告警已更新，请刷新')
+    } else {
+      ensure(f.enabled, '数据源已暂停')
+      if (op?.mode === 'drill')
+        ensure(f.config.demo && !f.fault && !f.stale, '只有正常的演练连接可以模拟故障', 403)
+    }
+    await tx`update proof_feeds set claim=${claim},lease_until=now()+interval '90 seconds',enabled=true where space=${s} and id=${id}`
+    if (op)
+      await audit(tx, s, actor, op.mode === 'drill' ? '模拟数据源故障' : '发起同步补偿', id, {
+        note: op.note,
+        claim,
+      })
+    return f
+  })
+  const retry = auto && row.config.failure === 'retry' && row.failures > 0 && row.failures <= 3
+  const trace: Trace = {
+    start: Date.now(),
+    trigger: op?.mode ?? (retry ? 'retry' : auto ? 'scheduled' : 'manual'),
+    retry: retry ? row.failures : undefined,
+    note: op?.note,
+  }
   let out: Result
   try {
-    out = await pull(db, node, row.config, await unlock(id, row.sealed))
+    // Query the real demo adapter with an empty selection without editing its definition or any issuer row.
+    const config =
+      op?.mode === 'drill'
+        ? { ...row.config, filters: [{ field: 'company', op: 'eq', value: '演练无匹配-' + claim }] }
+        : row.config
+    out = await pull(db, node, config, await unlock(id, row.sealed))
+    if (op?.mode === 'drill') throw new Problem(409, '模拟演练，已停止本次切换')
   } catch (e) {
-    const msg = e instanceof Problem ? e.message : '连接凭据或查询配置不可用，请新建连接版本'
+    const msg =
+      (op?.mode === 'drill' ? '故障演练 · ' : '') +
+      (e instanceof Problem ? e.message : '连接凭据或查询配置不可用，请新建连接版本')
     const { enabled, wait } = onFailure(row.config, row.failures + 1)
-    await db.begin(async (tx) => {
+    const failed = await db.begin(async (tx) => {
       const [updated] =
         await tx`update proof_feeds set enabled=${enabled},fault=${msg},failures=failures+1,claim=null,lease_until=null,
-   next_at=case when ${wait}::int>0 then now()+make_interval(mins=>${wait}) end
-   where space=${s} and id=${id} and claim=${claim} returning id`
-      if (updated) await record(tx, s, id, actor, 'failed', msg)
+ next_at=case when ${wait}::int>0 then now()+make_interval(mins=>${wait}) end
+ where space=${s} and id=${id} and claim=${claim} and lease_until>clock_timestamp() returning id`
+      ensure(updated, '同步已取消或租约已过期')
+      const alert = await incident(tx, s, id, 'failure', msg)
+      await record(tx, s, id, actor, 'failed', msg, null, null, { ...trace, wait, alert })
+      return { id, alert, failed: true, message: msg, wait, batch: null }
     })
+    if (op) return failed
     throw new Problem(409, msg)
   }
   return db.begin(async (tx) => {
     const [ready] =
-      await tx`select id from proof_feeds where space=${s} and id=${id} and claim=${claim} and enabled for update`
+      await tx`select id from proof_feeds where space=${s} and id=${id} and claim=${claim} and enabled and lease_until>clock_timestamp() for update`
     ensure(ready, '同步已取消或已被新任务接管')
-    return saveBatch(tx, s, id, actor, row.config, out)
+    return saveBatch(tx, s, id, actor, row.config, out, trace)
   })
 }
 export async function tick(db: Pool) {
+  await watch(db)
   const due =
-    await db`select id,node,space from proof_feeds where enabled and next_at<=now() and (lease_until is null or lease_until<now()) order by next_at limit 3`
+    await db`select id,node,space from proof_feeds where enabled and claim is null and next_at<=now() and (lease_until is null or lease_until<now()) order by next_at limit 3`
   await Promise.allSettled(due.map((t) => sync(db, t.space, t.node, t.id, '定时同步', true)))
 }
 export function schedule(db: Pool) {

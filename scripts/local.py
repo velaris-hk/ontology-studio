@@ -263,6 +263,9 @@ def main(action):
     postgres()
     if action == "db":
         return
+    if action == "ops-test":
+        cmd([NODE, "--test", "tests/operations.test.ts"], {"DATABASE_URL": dsn("studio_test")})
+        return
     if action == "feeds-test":
         cmd([NODE, "--test", "tests/feeds.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
@@ -278,7 +281,7 @@ def main(action):
             {"DATABASE_URL": dsn("studio_test")},
         )
         return
-    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui"):
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui"):
         testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
         portfree(testport)
         cmd([NODE, "scripts/build.mjs"])
@@ -302,6 +305,7 @@ def main(action):
                     {
                         "ui-test": "tests/studio.mjs",
                         "feeds-ui": "tests/feed-center.mjs",
+                        "ops-ui": "tests/ops-center.mjs",
                         "modeling-test": "tests/modeling.mjs",
                         "canvas-test": "tests/canvas.mjs",
                     }[action],
@@ -358,6 +362,8 @@ if __name__ == "__main__":
         "modeling-test",
         "canvas-test",
         "feeds-test",
+        "ops-test",
+        "ops-ui",
         "feeds-ui",
     ]:
         raise SystemExit("Unknown operation")

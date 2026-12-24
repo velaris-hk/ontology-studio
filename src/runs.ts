@@ -45,7 +45,7 @@ export async function authorize(db: DB, s: string, input: Record<string, unknown
   }
   return subject(c, run.entry, step.role)
 }
-export async function listRuns(db: DB, s: string) {
+export async function listRuns(db: DB, s: string, pinnedCase?: string) {
   const runs = await db`select r.*,exists(
     select 1 from (select space,run_id,binding_id from run_steps union all select space,run_id,binding_id from rule_calls) t join bindings b on b.space=t.space and b.id=t.binding_id
     join bound_evidence be on be.space=b.space and be.binding_id=b.id
@@ -54,7 +54,7 @@ export async function listRuns(db: DB, s: string) {
     join facts f on f.space=b.space and f.id=e.fact_id
     where t.space=r.space and t.run_id=r.id and (f.superseded_by is not null or u.state<>'published'
        or u.policy_rev<>be.policy_rev or u.valid_until<=now())
-  ) as invalid from runs r where r.space=${s} and (r.resumable or r.state in ('running','waiting') or
+  ) as invalid from runs r where r.space=${s} and (r.case_id=${pinnedCase ?? null}::uuid or r.resumable or r.state in ('running','waiting') or
     r.id in (select recent.id from runs recent where recent.space=${s} order by recent.created_at desc limit 60))
     order by (r.state in ('running','waiting')) desc,r.created_at desc`
   const steps = runs.length

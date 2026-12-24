@@ -2,11 +2,20 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-const feed = process.argv.includes('--feeds')
+const ops = process.argv.includes('--ops')
+const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = feed ? '.local/feeds-' : policy ? '.local/policy-' : proof ? '.local/voucher-' : '.local/'
+  prefix = ops
+    ? '.local/ops-'
+    : feed
+      ? '.local/feeds-'
+      : policy
+        ? '.local/policy-'
+        : proof
+          ? '.local/voucher-'
+          : '.local/'
 const registry = proof ? JSON.parse(await readFile('examples/vouchers/issued.json')) : []
 if (policy)
   for (const x of registry.filter((t) => t.scenario === 'D1012-L1'))
@@ -72,7 +81,7 @@ const verifyFiles = (r) => {
 }
 const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 const { rules, items } = JSON.parse(await readFile(prefix + 'recovery-lab.json'))
-const plans = JSON.parse(await readFile(prefix + 'plans.json'))
+const plans = JSON.parse(await readFile(ops ? '.local/feeds-plans.json' : prefix + 'plans.json'))
 const req = await fetch(url + '/api/state?space=haohu', { redirect: 'error' })
 const { integration: c, runs, facts, scenarios, space } = await req.json()
 assert.ok(

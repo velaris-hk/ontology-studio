@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { ArrowRight, ChevronRight, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Activity, ArrowRight, ChevronRight, RefreshCw, ShieldCheck } from 'lucide-react'
 import { FeedPanel } from './feeds.tsx'
 import { api, type Data } from './data.ts'
 import { defaultDocs, defaultNames, initialPolicy, type ConfigCatalog } from '../examples/verification.ts'
@@ -9,7 +9,7 @@ import type { FeedInfo } from '../examples/feeds.ts'
 import './feed-center.css'
 
 const nodes = ['O04', 'O09', 'R12', 'O05', 'O06', 'R10']
-export function FeedCenter({ d, bindings }: { d: Data; bindings: () => void }) {
+export function FeedCenter({ d, bindings, monitor }: { d: Data; bindings: () => void; monitor: () => void }) {
   const [node, pick] = useState('O04')
   const [id, choose] = useState('')
   const [all, load] = useState<Record<string, FeedInfo[]>>({})
@@ -71,6 +71,10 @@ export function FeedCenter({ d, bindings }: { d: Data; bindings: () => void }) {
           <button onClick={() => void run(refresh)} disabled={locked}>
             <RefreshCw size={15} />
             刷新连接
+          </button>
+          <button onClick={monitor} disabled={locked}>
+            <Activity size={15} />
+            同步运维
           </button>
           {d.integration && (
             <button className="primary" onClick={bindings} disabled={locked}>

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import { OpsCenter, OpsBadge } from './ops-center.tsx'
 import { FeedCenter } from './feed-center.tsx'
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import {
+  Activity,
   ShieldCheck as FeedIcon,
   Waypoints,
   Cable,
@@ -48,7 +50,9 @@ import './rules.css'
 import { Unsaved, confirmDiscard } from './edit-guard.ts'
 import { CanvasEditor } from './canvas-editor.tsx'
 import './canvas-editor.css'
-const firstPage = ['#feeds', '#modeling', '#rules', '#bindings', '#canvas', '#runs'].includes(location.hash)
+const firstPage = ['#ops', '#feeds', '#modeling', '#rules', '#bindings', '#canvas', '#runs'].includes(
+  location.hash,
+)
   ? location.hash.slice(1)
   : 'graph'
 
@@ -61,6 +65,7 @@ const pages = [
   { key: 'review', label: '资料审核', icon: ClipboardCheck },
   { key: 'sources', label: '数据接入', icon: Database },
   { key: 'feeds', label: '验真数据源', icon: FeedIcon },
+  { key: 'ops', label: '同步运维', icon: Activity },
   { key: 'audit', label: '变更记录', icon: History },
   { key: 'platform', label: '平台能力', icon: Layers },
   { key: 'bindings', label: '规则绑定', icon: Cable },
@@ -87,6 +92,21 @@ function App() {
     seq = useRef(0),
     runKey = useRef('')
   const space = d?.space.id ?? 'haohu'
+  useEffect(() => {
+    const onHash = () => {
+      const target = location.hash.slice(1)
+      if (!['ops', 'feeds'].includes(target) || target === page) return
+      if (!d || space !== 'haohu' || d.actor.post || d.actor.role === 'viewer' || pending.current || !leave()) {
+        history.replaceState(null, '', location.pathname + '#' + page)
+        return
+      }
+      setPage(target)
+      expand(false)
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [page, d, space])
   const reload = async (s = space) => {
     const id = ++seq.current
     try {
@@ -105,7 +125,7 @@ function App() {
         if (next.actor.post) setPage('runs')
         if (next.actor.role === 'viewer')
           setPage((p) =>
-            ['feeds', 'modeling', 'rules', 'bindings', 'canvas', 'runs'].includes(p) ? 'graph' : p,
+            ['ops', 'feeds', 'modeling', 'rules', 'bindings', 'canvas', 'runs'].includes(p) ? 'graph' : p,
           )
         sessionStorage.setItem('workspace', s)
         problem(missing ? '未在当前工作区找到指定案件，请核对案号。' : '')
@@ -192,6 +212,7 @@ function App() {
   const go = (to: string, source = '') => {
     setClause(source)
     if (location.hash && to !== location.hash.slice(1)) history.replaceState(null, '', location.pathname)
+    if (to === 'ops') history.replaceState(null, '', location.pathname + '#ops')
     setPage(to)
     expand(false)
     problem('')
@@ -345,7 +366,7 @@ function App() {
                 go(
                   post
                     ? 'runs'
-                    : ['feeds', 'modeling', 'rules', 'bindings', 'runs', 'canvas'].includes(page) &&
+                    : ['ops', 'feeds', 'modeling', 'rules', 'bindings', 'runs', 'canvas'].includes(page) &&
                         role !== 'viewer'
                       ? page
                       : 'graph',
@@ -372,7 +393,7 @@ function App() {
         {pages.map(({ key, label, icon: Icon }, i) => {
           if (actor.post && key !== 'runs') return null
           if (visitor && !['graph', 'model', 'platform'].includes(key)) return null
-          if (key === 'feeds' && space !== 'haohu') return null
+          if ((key === 'feeds' || key === 'ops') && space !== 'haohu') return null
           if (key === 'bindings' && !d.integration) return null
           if (key === 'runs' && !sc) return null
           return (
@@ -386,6 +407,7 @@ function App() {
               >
                 <Icon size={18} />
                 <span>{label}</span>
+                {key === 'ops' && <OpsBadge key={actor.id} />}
                 {key === 'review' && count > 0 && <b>{count}</b>}
                 {key === 'runs' && d.runs.some(needsAction) && <b>{d.runs.filter(needsAction).length}</b>}
               </button>
@@ -415,7 +437,7 @@ function App() {
         </div>
       </nav>
       <main key={page === 'bindings' ? 'rules' : page} className={page === 'graph' ? 'explore' : ''}>
-        {page !== 'feeds' && (
+        {page !== 'feeds' && page !== 'ops' && (
           <div className="heading">
             <div>
               <h1>{page === 'graph' && sc ? '退款与经营贡献' : screen.label}</h1>
@@ -573,9 +595,19 @@ function App() {
             )}
           </>
         )}
+        {page === 'ops' && !visitor && !actor.post && space === 'haohu' && (
+          <Unsaved value={unsaved}>
+            <OpsCenter key={actor.id} d={d} manage={() => go('feeds')} />
+          </Unsaved>
+        )}
         {page === 'feeds' && !visitor && !actor.post && space === 'haohu' && (
           <Unsaved value={unsaved}>
-            <FeedCenter key={actor.role} d={d} bindings={() => go('bindings')} />
+            <FeedCenter
+              key={actor.role}
+              d={d}
+              monitor={() => openPage('ops')}
+              bindings={() => go('bindings')}
+            />
           </Unsaved>
         )}
         {page === 'sources' && !visitor && (

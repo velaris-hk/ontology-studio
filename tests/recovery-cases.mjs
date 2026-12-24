@@ -6,11 +6,20 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { reviewFixture } from './reviewer.mjs'
 const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
-const feed = process.argv.includes('--feeds')
+const ops = process.argv.includes('--ops')
+const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers')
-const prefix = feed ? '.local/feeds-' : policy ? '.local/policy-' : proof ? '.local/voucher-' : '.local/'
-const plans = JSON.parse(await readFile(prefix + 'plans.json'))
+const prefix = ops
+  ? '.local/ops-'
+  : feed
+    ? '.local/feeds-'
+    : policy
+      ? '.local/policy-'
+      : proof
+        ? '.local/voucher-'
+        : '.local/'
+const plans = JSON.parse(await readFile(ops ? '.local/feeds-plans.json' : prefix + 'plans.json'))
 const chain = process.argv.includes('--chain')
 const path = prefix + (chain ? 'chain-lab.json' : 'recovery-lab.json')
 const journal = existsSync(path) ? JSON.parse(await readFile(path)) : { rules: plans.rev, items: [] }
@@ -47,7 +56,11 @@ const role = async (name) => {
 const snap = async (name) => {
   await p.waitForTimeout(230)
   await p.screenshot({
-    path: '.local/screens/' + (feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') + name + '.png',
+    path:
+      '.local/screens/' +
+      (ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') +
+      name +
+      '.png',
     fullPage: true,
   })
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), name)
@@ -292,7 +305,10 @@ try {
     ).slice(-450),
   )
   await p.screenshot({
-    path: '.local/screens/' + (feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') + 'error.png',
+    path:
+      '.local/screens/' +
+      (ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') +
+      'error.png',
     fullPage: true,
   })
   throw e
@@ -524,7 +540,11 @@ async function runProof(entry, scenario, stage) {
         if (node === 'R12') await report.getByRole('table', { name: '原工作表内容' }).waitFor()
         else await p.waitForFunction(() => document.querySelector('.vc-preview img')?.naturalWidth > 0)
         await report.screenshot({
-          path: '.local/screens/' + (feed ? 'v9-' : policy ? 'v8-' : 'proof-') + tag + '-comparison.png',
+          path:
+            '.local/screens/' +
+            (ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : 'proof-') +
+            tag +
+            '-comparison.png',
         })
         await snap(tag + '-review')
       }

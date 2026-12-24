@@ -1,4 +1,5 @@
 import { fileType, renderPDF } from './recognition.ts'
+import { operations } from './operations.ts'
 import { feedCommand, schedule } from './feeds.ts'
 import { seedReceipts } from './feed-lab.ts'
 import { configCommand } from './proof-config.ts'
@@ -136,10 +137,11 @@ const app = createServer(async (req, res) => {
       const data = await db.begin('isolation level repeatable read read only', async (tx) => {
         const baseState = await readState(tx, s, a.post ? { ...a, role: 'viewer' } : a)
         const scenarios = await tx`select * from scenarios where space=${s} order by code`
+        const pinned = z.uuid().safeParse(url.searchParams.get('case'))
         const runs =
           a.role === 'viewer'
             ? []
-            : (await listRuns(tx, s))
+            : (await listRuns(tx, s, pinned.data))
                 .filter((r) => !a.post || r.recovery?.plan?.reviewer === a.post)
                 .map((r) =>
                   a.post
@@ -276,6 +278,10 @@ const app = createServer(async (req, res) => {
     }
     if (/^\/api\/vouchers\/(catalog|trial-state|sample-ledger|import-ledger|template|trial)$/.test(path)) {
       send(await configCommand(db, s, a, path.slice('/api/vouchers/'.length), x))
+      return
+    }
+    if (/^\/api\/ops\/(overview|badge|detail|drill|ack|compensate|replay)$/.test(path)) {
+      send(await operations(db, s, a, c, path.slice('/api/ops/'.length), x))
       return
     }
     if (/^\/api\/feeds\/(preview|create|sync|pause|resume)$/.test(path)) {

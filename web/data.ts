@@ -241,7 +241,12 @@ export const roles: Record<string, string> = {
 }
 export type Write = (path: string, body: object, done?: (v: Record<string, string>) => void) => Promise<boolean>
 export async function api(path: string, s: string, body?: object) {
-  const response = await fetch(path + '?space=' + encodeURIComponent(s), {
+  const params = new URLSearchParams({ space: s })
+  if (path === '/api/state' && location.hash === '#runs') {
+    const current = new URLSearchParams(location.search).get('case')
+    if (current) params.set('case', current)
+  }
+  const response = await fetch(path + '?' + params.toString(), {
     method: body ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
