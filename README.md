@@ -6,9 +6,9 @@ Ontology Studio connects a business decision to the objects, evidence, rules and
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-![Two entries for each of three simulated feed failures, with a reminder and escalation on a return ticket](docs/v0.11/dispatch.png)
+![Return tracking uses different handling and escalation roles for the native workflow and the Agent](docs/v0.12/organization.png)
 
-*New in 0.11.0* · Configure [notifications and ticket routing](docs/dispatch.md) in the workbench. The screenshot shows a local drill with synthetic records. The interface is in Simplified Chinese.
+*New in 0.12.0* · [Sync roles from Zhimai and assign responsibility by workflow step](docs/organization.md). This example uses a local training directory and synthetic cases. The UI is in Simplified Chinese.
 
 ## Try it locally
 
@@ -28,6 +28,10 @@ pnpm start
 
 The standalone runner creates a local PostgreSQL cluster and binds the workbench to loopback. Set `STUDIO_PORT` or `STUDIO_PG_PORT` to override ports 39850 and 55473. Run `python3 scripts/local.py status` to inspect services and `python3 scripts/local.py stop` to stop them. Keep `.local/` private. It contains credentials, logs and database files.
 
+## Who can do what?
+
+Open [Organization and permissions](http://127.0.0.1:39850/#organization) as **建模管理员**. Choose **载入示例组织** to try the standalone example, or **从智脉同步** on a connected host. In **场景职责**, select O04, choose the entry, assign a reviewer, a handler and a first escalation role, then add a reason and publish. The [walkthrough](docs/organization.md) explains how to check the result and revoke access.
+
 ## What you can build
 
 | Capability | Example |
@@ -36,6 +40,7 @@ The standalone runner creates a local PostgreSQL cluster and binds the workbench
 | [Assisted modeling](integrations/modeling/) | Extract proposed schema changes from documents and spreadsheets, then edit and review them before publication. |
 | [Rules](src/rulebook.ts) | Simulate a rule, require a separate reviewer, and bind its inputs and actions to a workflow step or Agent. |
 | [Verification feeds](docs/验真数据源.md) | Map HTTP API, PostgreSQL or Feishu Base fields to a verification template. Set predicates, refresh intervals and failure handling. |
+| [Organization and permissions](docs/organization.md) | Group positions, limit a user's existing roles and configure who reviews evidence, handles tickets and receives escalations. |
 | [Sync operations](docs/operations.md) | Monitor a shared timeline, acknowledge incidents, recover a feed, and verify affected cases in batches. |
 
 ## Where to start
@@ -63,6 +68,8 @@ pnpm test:ops
 pnpm test:ops:ui
 pnpm test:dispatch
 pnpm test:dispatch:ui
+pnpm test:org
+pnpm test:org:ui
 ```
 
 Run tests sequentially. Database tests use a dedicated `studio_test` database. Browser tests require Chrome and accept `CHROME_BIN`. Local role switching is for development. Do not expose the demo server to an untrusted network.

@@ -1,3 +1,4 @@
+import { originalPlan, requireDuty } from './org-access.ts'
 import { context, target, original } from './holds.ts'
 import { recheck } from './proof-store.ts'
 export { target } from './holds.ts'
@@ -142,6 +143,7 @@ export async function submitSupplement(db: Pool, s: string, c: Connection, a: Ac
 }
 export async function decideSupplement(tx: DB, s: string, c: Connection, a: Actor, x: Decision) {
   ensure(a.role === 'reviewer', '需要资料审核员复核回执', 403)
+  if (a.post) await requireDuty(tx, s, a.post, 'review', 'native', c.companyId)
   const r = await target(tx, s, c, x)
   ensure(a.post === r.recovery?.plan?.reviewer, '请由配置的审核岗位复核', 403)
   const [p] =
@@ -226,7 +228,7 @@ export async function claimSupplement(
   const rule = program.find((t) => matches(t.binding, r.entry, node) && t.binding?.pass === 'resume')
   ensure(
     rule &&
-      isDeepStrictEqual(rule.binding?.recovery ?? null, p.plan) &&
+      isDeepStrictEqual(await originalPlan(tx, s, r, node, rule.binding?.recovery ?? null), p.plan) &&
       (!p.plan || r.recovery.key === rule.step) &&
       view.currentStep.code === node &&
       view.currentStep.role === rule.binding?.role,
@@ -297,7 +299,7 @@ export async function claimSupplement(
   )
   const [claimed] =
     await tx`update runs set state='running',attempt=${p.attempt},resumable=false,error=null,changed_at=now()
-    where space=${s} and id=${r.id} and state='need' and attempt=${x.attempt} returning id,rule_rev,attempt`
+    where space=${s} and id=${r.id} and state='need' and attempt=${x.attempt} returning id,rule_rev,attempt,org_version`
   ensure(claimed, '其他人已开始续办')
   return { node, row: claimed, previous, proofs, ordinal: steps.length, next: view, stopping: false }
 }

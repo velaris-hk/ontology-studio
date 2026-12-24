@@ -172,6 +172,28 @@ test('重复故障合并，原生和 Agent 根据入口独立领单，管理员�
     await assert.rejects(doIt('move', { ticket: t.id, revision: t.revision, action: 'claim', note: reason }))
   }
 })
+test('独立演练不接管智脉工单，无法核实升级授权时保留原岗并安排重试', async () => {
+  const { feed } = await create()
+  await save(draftPolicy(feed, [await channels()]))
+  await pending(feed, 'agent')
+  const alert = await fail(feed)
+  const [ticket] = await orders(alert.id)
+  assert.equal(ticket.org_version, null)
+  assert.equal(ticket.handler, 'logistics')
+  await db`update incident_tickets set escalate_at=now() where id=${ticket.id}`
+  await tickTickets(db)
+  const [blocked] = await orders(alert.id)
+  assert.equal(blocked.handler, ticket.handler)
+  assert.equal(blocked.tier, 0)
+  assert.equal(blocked.escalated, false)
+  assert.match(blocked.blocked_reason ?? '', /保留原岗位/)
+  assert.ok(blocked.escalate_at && new Date(blocked.escalate_at).valueOf() > Date.now())
+  const log = await db`select kind from ticket_events where space=${s} and ticket=${ticket.id}`
+  assert.deepEqual(
+    log.map((r) => r.kind),
+    ['opened'],
+  )
+})
 test('计时器抢占、版本快照、升级重派与旧修订拦截', async () => {
   const { ticket: t, cfg, alert } = await load()
   await save({ ...cfg, handler: 'finance', stages: [] }, 1)

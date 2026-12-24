@@ -1,3 +1,6 @@
+import { organization, scheduleDirectory } from './organization.ts'
+import { authority, locallyAllowed, requireDuty } from './org-access.ts'
+import { roleCode } from '../integrations/zhimai/directory.ts'
 import { dispatch, scheduleDispatch } from './dispatch.ts'
 import { consumeTicket } from './ticket-gateway.ts'
 import { fileType, renderPDF } from './recognition.ts'
@@ -38,7 +41,8 @@ await seed(db, !!c)
 await recoverJobs(db)
 await seedReceipts(db)
 const timer = schedule(db)
-const dispatchTimer = scheduleDispatch(db)
+const dispatchTimer = scheduleDispatch(db, c)
+const orgTimer = scheduleDirectory(db, c)
 await db`update runs set state='error',error='服务重启，回执待人工核对',changed_at=now() where state='running'`
 
 if (c) await recoverHolds(db, c)
@@ -141,13 +145,23 @@ const app = createServer(async (req, res) => {
     let a = internal ? service : sessions.get(session)!
     const s = sid.parse(url.searchParams.get('space') ?? 'haohu')
     if (read && path === '/api/state' && !internal) {
+      const access = await authority(db, s)
+      const live = s === 'haohu' && c && a.role !== 'viewer' ? await roster(c).catch(() => []) : []
+      const mayReview =
+        !a.post ||
+        !!(
+          c &&
+          live.some((p) => p.role === a.post && p.board) &&
+          (!access || access.company === c.companyId) &&
+          locallyAllowed(access, a.post, 'review', 'native')
+        )
       const workspaces = await db`select id,title from spaces order by created_at`
       const data = await db.begin('isolation level repeatable read read only', async (tx) => {
         const baseState = await readState(tx, s, a.post ? { ...a, role: 'viewer' } : a)
         const scenarios = await tx`select * from scenarios where space=${s} order by code`
         const pinned = z.uuid().safeParse(url.searchParams.get('case'))
         const runs =
-          a.role === 'viewer'
+          a.role === 'viewer' || !mayReview
             ? []
             : (await listRuns(tx, s, pinned.data))
                 .filter((r) => !a.post || r.recovery?.plan?.reviewer === a.post)
@@ -170,7 +184,21 @@ const app = createServer(async (req, res) => {
       })
       const integration =
         s === 'haohu' && c && a.role !== 'viewer'
-          ? { ...c, online: await available(c), roster: await roster(c).catch(() => []) }
+          ? {
+              ...c,
+              online: await available(c),
+              roster: live.map((p) => ({
+                ...p,
+                alias: access?.config?.posts.find((k) => k.key === p.role)?.title,
+                review: p.board && locallyAllowed(access, p.role, 'review', 'native'),
+                handle: p.board && locallyAllowed(access, p.role, 'handle', 'native'),
+                agentHandle: p.agent && locallyAllowed(access, p.role, 'handle', 'agent'),
+                escalate: p.board && locallyAllowed(access, p.role, 'escalate', 'native'),
+                agentEscalate: p.agent && locallyAllowed(access, p.role, 'escalate', 'agent'),
+                transfer: p.board && locallyAllowed(access, p.role, 'transfer', 'native'),
+                agentTransfer: p.agent && locallyAllowed(access, p.role, 'transfer', 'agent'),
+              })),
+            }
           : null
       const apps = a.role === 'owner' ? await listApps(s) : []
       const { bStats, ...rest } = data
@@ -189,7 +217,10 @@ const app = createServer(async (req, res) => {
     }
     if (read && (path === '/api/vouchers/file' || path === '/api/vouchers/preview') && !internal && !client) {
       ensure(c && s === 'haohu', '仅限皓湖联调空间', 403)
-      if (a.post) await allow(c, 'native', a.post)
+      if (a.post) {
+        await allow(c, 'native', a.post)
+        await requireDuty(db, s, a.post, 'review', 'native', c.companyId)
+      }
       const preview = path.endsWith('/preview')
       const file = await downloadFile(db, s, c, a, url.searchParams.get('id'), preview)
       if (preview) {
@@ -261,18 +292,33 @@ const app = createServer(async (req, res) => {
     }
     ensure(!internal && !client, '服务无管理权限', 403)
     if (path === '/api/identity') {
-      const position = z.enum(['care', 'finance', 'logistics', 'ops']).optional().parse(x.post)
+      const position = roleCode.optional().parse(x.post)
       const role = z.enum(['owner', 'reviewer', 'viewer']).parse(x.role)
       if (position) {
         ensure(c && s === 'haohu' && role === 'reviewer', '审核岗位用于补证与工单办理', 403)
         await allow(c, 'native', position)
-        const name = { care: '售后', finance: '财务', logistics: '物流', ops: '运营' }[position]
+        const access = await authority(db, s)
+        ensure(
+          (!access || access.company === c.companyId) &&
+            (locallyAllowed(access, position, 'review', 'native') ||
+              locallyAllowed(access, position, 'handle', 'native')),
+          '未获本工作区岗位权限',
+          403,
+        )
+        const name =
+          ({ care: '售后', finance: '财务', logistics: '物流', ops: '运营' } as Record<string, string>)[
+            position
+          ] ?? position
         sessions.set(session, { id: name + '复核员', role, post: position })
       } else sessions.set(session, { id: roles[role], role })
       send({ role })
       return
     }
     ensure(a.role !== 'viewer', '当前为只读身份', 403)
+    if (path.startsWith('/api/org/')) {
+      send(await organization(db, s, a, s === 'haohu' ? c : null, path.slice('/api/org/'.length), x))
+      return
+    }
     if (path.startsWith('/api/dispatch/')) {
       send(await dispatch(db, s, a, c, path.slice('/api/dispatch/'.length), x))
       return
@@ -280,6 +326,7 @@ const app = createServer(async (req, res) => {
     if (path === '/api/vouchers/resolve') {
       ensure(c && s === 'haohu' && a.role === 'reviewer' && a.post, '请切换到指定复核岗', 403)
       await allow(c, 'native', a.post)
+      await requireDuty(db, s, a.post, 'review', 'native', c.companyId)
       send(await resolveIssue(db, s, c, a, x))
       return
     }
@@ -325,9 +372,12 @@ const app = createServer(async (req, res) => {
       ensure(c && s === 'haohu' && (await available(c)), '智脉演练实例不可用', 403)
       if (path.endsWith('/submit')) send(await submitSupplement(db, s, c, a, x))
       else {
-        const vote = decision.parse(x)
         ensure(a.role === 'reviewer', '需要独立审核补证', 403)
-        if (a.post) await allow(c, 'native', a.post)
+        if (a.post) {
+          await allow(c, 'native', a.post)
+          await requireDuty(db, s, a.post, 'review', 'native', c.companyId)
+        }
+        const vote = decision.parse(x)
         if (vote.accept) send(await processRun(db, s, a, {}, c, resolver, undefined, vote))
         else
           send(
@@ -418,6 +468,7 @@ app.listen(port, '127.0.0.1', () => console.log('Ontology Studio', base))
 process.once('SIGTERM', () => {
   clearInterval(timer)
   clearInterval(dispatchTimer)
+  clearInterval(orgTimer)
 })
 process.on('SIGTERM', () =>
   app.close(async () => {

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
+import { assignment } from './org-fixture.mjs'
+const org = process.argv.includes('--org')
 const pilot = process.argv.includes('--pilot')
 const origin = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 const chrome = await chromium.launch({
@@ -13,7 +15,7 @@ const errors = []
 p.on('pageerror', (err) => errors.push(err.message))
 const button = (name) => p.getByRole('button', { name, exact: true })
 const label = (name) => p.getByLabel(name, { exact: true })
-const prefix = pilot ? 'pilot' : 'independent'
+const prefix = org ? 'org-pilot' : pilot ? 'pilot' : 'independent'
 const ss = async (name) => {
   await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
   await p.waitForTimeout(240)
@@ -274,7 +276,9 @@ try {
   await mkdir('.local/screens', { recursive: true })
   const before = await state()
   assert.equal(!!before.integration, pilot)
-  const cases = pilot ? JSON.parse(await readFile('.local/dispatch-recovery-all.json')) : null
+  const cases = pilot
+    ? JSON.parse(await readFile(org ? '.local/org-recovery-all.json' : '.local/dispatch-recovery-all.json'))
+    : null
   if (pilot) {
     assert.ok(before.integration.online && before.integration.name === '皓湖电商 · 本体隔离联调')
     assert.equal(cases.cases, 8)
@@ -329,7 +333,12 @@ try {
   await waitFor(async () =>
     (await orders())
       .filter((t) => t.node === 'O04')
-      .every((t) => t.tier === 1 && t.handler === 'ops' && t.reminders === 1),
+      .every(
+        (t) =>
+          t.tier === 1 &&
+          t.handler === (org ? assignment(t.node, t.entry).escalation : 'ops') &&
+          t.reminders === 1,
+      ),
   )
   await refresh()
   if (!pilot && o4[0].tier === 0) {
@@ -392,7 +401,19 @@ try {
         .every((e) => e.agent === (t.entry === 'agent')),
     )
     assert.ok(!events[0].note.includes('undefined'))
-    receipt.trails[serial(t)] = { node: t.node, entry: t.entry, kinds, count: t.total }
+    if (org) {
+      const route = assignment(t.node, t.entry)
+      assert.ok(t.org_version)
+      assert.equal(events[0].handler, route.handler)
+      if (t.node === 'O04') assert.equal(events.find((e) => e.kind === 'escalated').handler, route.escalation)
+    }
+    receipt.trails[serial(t)] = {
+      ...(org ? { version: t.org_version, posts: events.map((e) => e.handler) } : {}),
+      node: t.node,
+      entry: t.entry,
+      kinds,
+      count: t.total,
+    }
   }
   const sent = await waitFor(async () => {
     const log = (await board()).log.filter((q) => receipt.trails[q.payload.ticket])

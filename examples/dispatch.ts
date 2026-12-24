@@ -1,5 +1,10 @@
 export const channelNames = { feishu: '飞书群机器人', email: '电子邮件', webhook: 'Webhook' }
-export const dispatchRoles = { logistics: '物流岗', care: '售后岗', finance: '财务岗', ops: '运营岗' }
+export const dispatchRoles: Record<string, string> = {
+  logistics: '物流岗',
+  care: '售后岗',
+  finance: '财务岗',
+  ops: '运营岗',
+}
 export const dispatchEntries = { all: '全部入口', native: '原生工作流', agent: 'Agent', local: '独立工作台' }
 export const causes = { failure: '同步失败', timeout: '执行超时', expired: '数据过期', changed: '签发记录变更' }
 export const moments = {
@@ -14,7 +19,7 @@ export const moments = {
   closed: '结单',
 }
 export type ChannelKind = keyof typeof channelNames
-export type DispatchRole = keyof typeof dispatchRoles
+export type DispatchRole = string
 export type DispatchEntry = keyof typeof dispatchEntries
 export type Moment = keyof typeof moments
 export type Channel = { id: string; kind: ChannelKind; title: string; enabled: boolean; demo: boolean }
@@ -47,7 +52,7 @@ export function displayMessage(m: Message) {
   return [
     m.subject,
     m.event === 'test' ? '测试通知' : moments[m.event] + ' · ' + m.ticket,
-    m.node + ' · ' + dispatchEntries[m.entry] + ' · ' + dispatchRoles[m.handler],
+    m.node + ' · ' + dispatchEntries[m.entry] + ' · ' + (dispatchRoles[m.handler] ?? m.handler),
     m.severity + ' · 关联 ' + m.count + ' 案',
     m.at,
   ].join('\n')

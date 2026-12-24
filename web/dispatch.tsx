@@ -28,6 +28,9 @@ function Queue({
   const [trail, trace] = useState<Trail>(),
     [error, warn] = useState('')
   const { actor } = d
+  const names = d.integration
+    ? Object.fromEntries(d.integration.roster.map((r) => [r.role, r.alias ?? r.title]))
+    : dispatchRoles
   const tickets = board.tickets.filter((t) => (!entry || t.entry === entry) && (!state || t.status === state))
   const t = tickets.find((k) => id === k.id) ?? tickets[0]
   const stale = !!draft && (draft.ticket !== t?.id || draft.revision !== t?.revision)
@@ -63,7 +66,13 @@ function Queue({
       active = false
     }
   }, [t?.id, t?.revision, t?.reminders, d.space.id])
-  const can = t && (t.entry === 'native' ? actor.post === t.handler : actor.role === 'owner')
+  const member = d.integration?.roster.find((r) => r.role === t?.handler)
+  const can =
+    t &&
+    (t.entry === 'native' ? actor.post === t.handler : actor.role === 'owner') &&
+    (t.entry !== 'agent' || (t.escalated ? member?.agentEscalate : member?.agentHandle))
+  const transfer =
+    t && (t.entry === 'local' || (t.entry === 'native' ? member?.transfer : member?.agentTransfer))
   const act = async (action: string) => {
     if (stale || !draft) return
     if (
@@ -173,7 +182,7 @@ function Queue({
                   {k.node} · {k.subject}
                 </strong>
                 <small>
-                  {dispatchRoles[k.handler]} · {k.severity} · {k.total} 案
+                  {names[k.handler] ?? k.handler} · {k.severity} · {k.total} 案
                 </small>
               </button>
             ))}
@@ -187,7 +196,9 @@ function Queue({
             </div>
             <p>
               {t.node} · {t.title} · {causes[t.kind]} · {dispatchEntries[t.entry]} · 策略 V{t.version}
+              {t.org_version ? ' · 组织 V' + t.org_version : ''}
             </p>
+            {t.blocked_reason && <p role="alert">{t.blocked_reason}</p>}
             <div className="ds-flow">
               {[
                 '建单',
@@ -214,7 +225,7 @@ function Queue({
             </div>
             <div className="ds-between">
               <h3>
-                {dispatchRoles[t.handler]} · {t.severity}
+                {names[t.handler] ?? t.handler} · {t.severity}
               </h3>
               <small>
                 已催办 {t.reminders} 次 · 已升级 {t.tier} 次
@@ -233,8 +244,12 @@ function Queue({
                 {stale ? null : !can ? (
                   <p>
                     {t.entry === 'native'
-                      ? '请在顶部切换至' + dispatchRoles[t.handler].slice(0, -1) + '复核员办理。'
-                      : '请由建模管理员发起办理。'}
+                      ? '请在顶部切换至' +
+                        (dispatchRoles[t.handler]?.slice(0, -1) ?? names[t.handler] ?? t.handler) +
+                        '复核员办理。'
+                      : t.entry === 'agent' && actor.role === 'owner'
+                        ? '请核对 Agent 的岗位绑定与当前工作台授权。'
+                        : '请由建模管理员发起办理。'}
                   </p>
                 ) : (
                   <>
@@ -259,7 +274,7 @@ function Queue({
                         {t.entry === 'agent' ? 'Agent ' : ''}
                         {t.status === 'open' ? '接单' : '结单'}
                       </button>
-                      {t.status === 'working' && (
+                      {t.status === 'working' && transfer && (
                         <>
                           <select
                             aria-label="转派岗位"
@@ -267,8 +282,16 @@ function Queue({
                             onChange={(e) => setDraft(note, e.target.value)}
                           >
                             <option value="">选择接收岗位</option>
-                            {Object.entries(dispatchRoles)
-                              .filter(([key]) => key !== t.handler)
+                            {Object.entries(names)
+                              .filter(
+                                ([key]) =>
+                                  key !== t.handler &&
+                                  (t.entry === 'local' ||
+                                    d.integration?.roster.some(
+                                      (p) =>
+                                        p.role === key && (t.entry === 'native' ? p.handle : p.agentHandle),
+                                    )),
+                              )
                               .map(([key, name]) => (
                                 <option key={key} value={key}>
                                   {name}
@@ -305,7 +328,7 @@ function Queue({
                   <li key={ev.created_at + i}>
                     <div className="ds-between">
                       <strong>
-                        {moments[ev.kind]} · {dispatchRoles[ev.handler]}
+                        {moments[ev.kind]} · {names[ev.handler] ?? ev.handler}
                         {ev.agent ? ' · Agent' : ''}
                       </strong>
                       <small>{stamp(ev.created_at)}</small>

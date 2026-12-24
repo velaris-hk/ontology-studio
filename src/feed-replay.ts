@@ -1,3 +1,4 @@
+import { originalPlan, requireDuty } from './org-access.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { returns } from '../examples/return-rules.ts'
@@ -99,10 +100,11 @@ async function replayOne(
   ensure(affected, '缺少已实际采用的凭证，请核对原案')
   const sources: Evidence[] = []
   for (const p of docs) {
+    await requireDuty(tx, s, p.review_post, 'review', 'native', c.companyId)
     const linked = program.find((v) => matches(v.binding, r.entry, p.node) && v.binding?.recovery)
     ensure(
       linked &&
-        isDeepStrictEqual(linked.binding?.recovery, p.plan) &&
+        isDeepStrictEqual(await originalPlan(tx, s, r, p.node, linked.binding?.recovery), p.plan) &&
         p.reviewer &&
         p.reviewer !== p.author &&
         p.author === owner &&

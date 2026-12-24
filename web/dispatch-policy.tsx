@@ -85,11 +85,14 @@ export function PolicyEditor({
   }
   const changeStage = (i: number, v: Partial<Policy['stages'][number]>) =>
     patch({ stages: cfg.stages.map((step, j) => (i === j ? { ...step, ...v } : step)) })
-  const eligible = (key: string) =>
+  const eligible = (key: string, escalation: boolean) =>
     !team ||
     cfg.entry === 'local' ||
     team.some(
-      (r) => r.role === key && (cfg.entry === 'agent' || r.board) && (cfg.entry === 'native' || r.agent),
+      (r) =>
+        r.role === key &&
+        (cfg.entry === 'agent' || (escalation ? r.escalate : r.handle)) &&
+        (cfg.entry === 'native' || (escalation ? r.agentEscalate : r.agentHandle)),
     )
   const channelLabels = Object.fromEntries(
     channels.map((c) => [c.id, c.title + (c.demo ? ' · 演练' : ' · 外部') + (c.enabled ? '' : ' · 已暂停')]),
@@ -113,8 +116,10 @@ export function PolicyEditor({
             value={x.handler}
             onChange={(e) => change({ handler: e.target.value as Level['handler'] })}
           >
-            {Object.entries(dispatchRoles).map(([id, title]) => (
-              <option key={id} value={id} disabled={!eligible(id)}>
+            {Object.entries(
+              team ? Object.fromEntries(team.map((r) => [r.role, r.alias ?? r.title])) : dispatchRoles,
+            ).map(([id, title]) => (
+              <option key={id} value={id} disabled={!eligible(id, x !== cfg)}>
                 {title}
               </option>
             ))}
@@ -226,7 +231,9 @@ export function PolicyEditor({
         <Checks options={causes} values={cfg.kinds} on={(kinds) => patch({ kinds })} />
         <h3>通知时点</h3>
         <Checks options={moments} values={cfg.events} on={(events) => patch({ events })} />
-        <p>每级选择对应的接收渠道。演练来源只使用演练渠道，接收人由渠道决定。</p>
+        <p>
+          组织与权限中已配置的场景优先决定处理岗与首级升级岗。每级选择对应的接收渠道。演练来源只使用演练渠道，接收人由渠道决定。
+        </p>
         <div className="ds-path">
           <fieldset>
             <legend>首次分派</legend>

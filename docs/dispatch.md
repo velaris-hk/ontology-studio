@@ -4,6 +4,8 @@
 
 An **alert** records a feed problem. A **ticket** assigns responsibility for that alert to a handling role. A **notification** delivers a selected event to a channel. A single failed feed can produce two tickets if both native and Agent cases depend on it.
 
+[Organization and permissions](organization.md) can replace the initial handler and the first escalation role for a connected workflow. The notification policy still supplies the event filters, deadlines, channels, severity and any further escalation stages. The example below uses the policy defaults.
+
 ## First run without external accounts
 
 1. Start the [standalone workbench](../README.md). Under **验真数据源**, choose O04 and HTTP API. Keep **演练数据** selected. Preview, save and sync the connection.

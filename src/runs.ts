@@ -1,3 +1,4 @@
+import { applyReviewer, authority, versionAt } from './org-access.ts'
 import { recompute } from './recompute.ts'
 import { z } from 'zod'
 import { audit, type Pool, type DB } from './db.ts'
@@ -184,7 +185,9 @@ export async function processRun(
   if (vote) {
     const grants = await roster(c)
     ensure(
-      grants.every((g) => (entry === 'agent' ? g.agent : g.board)),
+      Object.keys(c.team).every((role) =>
+        grants.some((g) => g.role === role && (entry === 'agent' ? g.agent : g.board)),
+      ),
       '续办岗位未获授权',
       403,
     )
@@ -210,15 +213,17 @@ export async function processRun(
     }
     if (resume) {
       const claimed =
-        await tx`update runs set state='running',error=null,changed_at=now() where id=${resume.id} and space=${s} and state='waiting' and external_rev=${resume.rev} returning id,rule_rev,attempt`
+        await tx`update runs set state='running',error=null,changed_at=now() where id=${resume.id} and space=${s} and state='waiting' and external_rev=${resume.rev} returning id,rule_rev,attempt,org_version`
       ensure(claimed.length, '已有其他人处理该步骤')
       return claimed
     }
     const live = await activeRule(tx, s, m.rev)
     validateFlow(live.program, c)
+    const org = await authority(tx, s)
+    ensure(!org || org.company === c.companyId, '请先同步当前智脉组织，避免使用其他组织配置', 403)
     const rows =
-      await tx`insert into runs(space,scenario,actor,company,version,request_key,state,entry,rule_rev)
-      values(${s},${scenario},${a.id},${c.companyId},${c.version},${requestKey},'running',${entry},${live.rev}) on conflict do nothing returning id,rule_rev,attempt`
+      await tx`insert into runs(space,scenario,actor,company,version,request_key,state,entry,rule_rev,org_version)
+      values(${s},${scenario},${a.id},${c.companyId},${c.version},${requestKey},'running',${entry},${live.rev},${org?.version || null}) on conflict do nothing returning id,rule_rev,attempt,org_version`
     if (rows.length && ticket) {
       const [claimed] =
         await tx`update native_tickets set run_id=${rows[0].id} where space=${s} and token=${ticket} and run_id is null and valid_until>now() returning token`
@@ -259,6 +264,7 @@ export async function processRun(
     validateFlow(program, c)
     if (old?.stopping) return { id, state: 'stopped' }
     ordinal = old?.ordinal ?? 0
+    const organization = await versionAt(db, s, row.org_version, c.companyId)
     const result = await execute(c, requestKey, {
       native: old?.next ?? native,
       resumed: !!old,
@@ -270,7 +276,12 @@ export async function processRun(
         return {
           keys: [...keys, ...selected.map((t) => t.step)],
           recovery: policy
-            ? { key: policy.step, label: policy.label, node, plan: policy.binding!.recovery! }
+            ? {
+                key: policy.step,
+                label: policy.label,
+                node,
+                plan: applyReviewer(policy.binding!.recovery!, organization, node, entry),
+              }
             : undefined,
           resumable: selected.some((t) => t.binding?.pass === 'resume'),
         }

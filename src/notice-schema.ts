@@ -1,3 +1,4 @@
+import { roleCode } from '../integrations/zhimai/directory.ts'
 import { z } from 'zod'
 import { ensure } from './shared.ts'
 const text = (max: number) =>
@@ -57,7 +58,7 @@ export const newChannel = z
   })
   .refine((x) => (x.demo ? !x.destination : x.destination?.kind === x.kind))
 const unique = <T>(xs: T[]) => new Set(xs).size === xs.length
-const role = z.enum(['care', 'finance', 'logistics', 'ops'])
+const role = roleCode
 const level = z.strictObject({
   handler: role,
   severity: text(18),

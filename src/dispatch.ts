@@ -1,3 +1,5 @@
+import { authority, locallyAllowed, requireDuty } from './org-access.ts'
+import { dispatchRoles } from '../examples/dispatch.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { allow, roster } from '../integrations/zhimai/runtime.ts'
@@ -23,7 +25,18 @@ async function board(db: DB, s: string, a: Actor) {
  join proof_alerts a on (a.space,a.id)=(t.space,t.alert) join proof_feeds f on (f.space,f.id)=(a.space,a.feed)
  where t.space=${s} and (${post}::text is null or t.entry='native' and t.handler=${post})
  order by (t.closed_at is null) desc,t.changed_at desc`
-  if (!admin) return { tickets, channels: [], policies: [], feeds: [], log: [] }
+  if (!admin) {
+    const access = await authority(db, s)
+    return {
+      tickets: post
+        ? tickets.filter((t) => locallyAllowed(access, post, t.escalated ? 'escalate' : 'handle', 'native'))
+        : tickets,
+      channels: [],
+      policies: [],
+      feeds: [],
+      log: [],
+    }
+  }
   const channels =
     await db`select id,title,kind,demo,enabled from notice_channels where space=${s} order by created_at`
   const policies = await db`select * from (select distinct on(scope,entry) id,version,author,published_at,config
@@ -125,24 +138,43 @@ export async function dispatch(
   if (a.post) {
     ensure(c && a.role === 'reviewer', '须连接智脉岗位', 403)
     await allow(c, 'native', a.post)
+    await requireDuty(db, s, a.post, 'handle', 'native', c.companyId)
   }
   if (verb === 'board') return board(db, s, a)
   if (verb === 'detail') {
     const { id } = idInput.parse(input),
       t = await details(db, s, id)
     ensure(!a.post || (t.entry === 'native' && t.handler === a.post), '无权查看该工单', 403)
+    if (a.post && t.escalated) await requireDuty(db, s, a.post, 'escalate', 'native', c?.companyId)
     const events =
       await db`select kind,handler,severity,note,created_at,heartbeat is not null as agent from ticket_events where space=${s} and ticket=${id} order by created_at`
     return { events, revision: t.revision, fresh: t.fresh }
   }
   if (verb !== 'move') {
     ensure(a.role === 'owner', '请切换为建模管理员', 403)
+    if (verb === 'policy' && !c) {
+      const { config } = publish.parse(input)
+      ensure(
+        [config, ...config.stages].every((x) => Object.hasOwn(dispatchRoles, x.handler)),
+        '无此演练岗位',
+        400,
+      )
+    }
     if (verb === 'policy' && c) {
       const { config } = publish.parse(input)
       if (config.enabled && config.entry !== 'local') {
         const roles = await roster(c)
         for (const level of [config, ...config.stages]) {
           const member = roles.find((r) => r.role === level.handler)
+          for (const entry of config.entry === 'all' ? ['native', 'agent'] : [config.entry])
+            await requireDuty(
+              db,
+              s,
+              level.handler,
+              level === config ? 'handle' : 'escalate',
+              entry,
+              c.companyId,
+            )
           ensure(
             member && (config.entry === 'native' || member.agent) && (config.entry === 'agent' || member.board),
             '该入口的处理岗位未获授权，请先核对智脉岗位绑定',
@@ -157,23 +189,28 @@ export async function dispatch(
     t = await details(db, s, x.ticket)
   ensure(t.entry === 'native' ? a.post === t.handler : a.role === 'owner', '请使用当前指定入口和岗位', 403)
   ensure(t.revision === x.revision && !t.closed_at, '工单状态已更新，请刷新')
+  if (t.entry === 'local' && x.to) ensure(Object.hasOwn(dispatchRoles, x.to), '无此演练岗位', 400)
   if (t.entry !== 'local') {
     ensure(c, '请连接智脉', 403)
+    await requireDuty(db, s, t.handler, t.escalated ? 'escalate' : 'handle', t.entry, c.companyId)
     if (x.action === 'transfer' && x.to) await allow(c, t.entry, x.to)
   }
   const apply = (actor: string, heartbeat: string | null) =>
-    db.begin((tx) => handle(tx, s, x, t.handler, t.entry, actor, heartbeat))
+    db.begin(async (tx) => {
+      await lock(tx, s)
+      return handle(tx, s, x, t.handler, t.entry, actor, heartbeat)
+    })
   if (t.entry === 'agent') return viaAgent(c!, t.handler, x, apply)
   return apply(a.id, null)
 }
 
-export function scheduleDispatch(db: Pool) {
+export function scheduleDispatch(db: Pool, c?: Connection | null) {
   let timersBusy = false,
     senderBusy = false
   const timer = setInterval(() => {
     if (!timersBusy) {
       timersBusy = true
-      void tickTickets(db)
+      void tickTickets(db, c)
         .catch(() => console.error('工单计时处理失败'))
         .finally(() => (timersBusy = false))
     }

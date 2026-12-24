@@ -45,10 +45,16 @@ flowchart TD
 4. When the feed changes, `incident` collects dependencies from the submitted plan. `openTickets` reads the routing policy and stores its version on each ticket. `finishAlert` uses the recovery and impact records. `handle` also checks freshness, revision and ownership before closure.
 5. For an accepted case, replay compares scoped results against the pinned version and host receipt. Only the original workflow can approve an outstanding case. A message receipt, ticket claim or recovered feed alone cannot authorize a refund.
 
+## Follow a role assignment
+
+The [Zhimai adapter](../integrations/zhimai/directory.ts) projects reporting lines, membership and governance into a read-only directory. [Organization management](../src/organization.ts) stores a separate versioned plan, checked against the current directory revision. [Shared policy](../examples/organization.ts) resolves entry-specific assignments before shared ones. [Access checks](../src/org-access.ts) apply current restrictions to the original role at action time.
+
+Trace `org_directory → org_versions → runs.org_version` for evidence or `incident_tickets.org_version` for incidents. The two versions can differ if a new plan was published between case creation and the later incident. For schema and examples, see [migration 013](../db/013-organization.sql) and the [operator guide](organization.md).
+
 ## Runtime and review boundaries
 
 - The [local runner](../scripts/local.py) builds the React app, prepares local PostgreSQL and starts [the HTTP server](../src/server.ts) on loopback. [main.tsx](../web/main.tsx) owns navigation and the development identity picker. The server checks authorization independently.
 - The current connector targets a local Haohu fixture and its four provisioned roles. The workbench stores operational tickets. Zhimai provides role authorization, Agent execution and the original business case. A deployment with a different organization needs a compatible adapter and identity provider.
 - [Database migrations](../src/db.ts) run in numerical order. [Operations](../db/011-operations.sql) and [dispatch](../db/012-dispatch.sql) have distinct records. Follow `proof_alerts → incident_tickets → ticket_events → notice_queue → notice_attempts`. Use `proof_impacts → proof_replays` for affected cases.
 - Timers run inside the server. PostgreSQL stores deadlines, leases and attempt history. Stop the server and due work waits until it starts again. External messages can be repeated after an uncertain network result. Deduplicate by delivery ID.
-- [Review findings](review.md) record the reliability fixes, remaining limits and tests for this version. For a first change, use the [task-to-test table](../AGENTS.md).
+- [Review findings](review.md) record the reliability fixes, remaining limits and tests for 0.11.0. For a first change, use the [task-to-test table](../AGENTS.md).

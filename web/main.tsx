@@ -1,3 +1,4 @@
+import { OrganizationCenter } from './organization.tsx'
 import { DispatchCenter } from './dispatch.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { OpsCenter, OpsBadge } from './ops-center.tsx'
@@ -53,6 +54,7 @@ import { Unsaved, confirmDiscard } from './edit-guard.ts'
 import { CanvasEditor } from './canvas-editor.tsx'
 import './canvas-editor.css'
 const firstPage = [
+  '#organization',
   '#dispatch',
   '#ops',
   '#feeds',
@@ -75,6 +77,7 @@ const pages = [
   { key: 'sources', label: '数据接入', icon: Database },
   { key: 'feeds', label: '验真数据源', icon: FeedIcon },
   { key: 'ops', label: '同步运维', icon: Activity },
+  { key: 'organization', label: '组织与权限', icon: Building2 },
   { key: 'dispatch', label: '通知与工单', icon: BellRing },
   { key: 'audit', label: '变更记录', icon: History },
   { key: 'platform', label: '平台能力', icon: Layers },
@@ -106,10 +109,10 @@ function App() {
   useEffect(() => {
     const onHash = () => {
       const target = location.hash.slice(1)
-      if (!['dispatch', 'ops', 'feeds'].includes(target) || target === page) return
+      if (!['organization', 'dispatch', 'ops', 'feeds'].includes(target) || target === page) return
       if (
         !d ||
-        space !== 'haohu' ||
+        (target === 'organization' ? d.actor.role !== 'owner' : space !== 'haohu') ||
         (d.actor.post && target !== 'dispatch') ||
         d.actor.role === 'viewer' ||
         pending.current ||
@@ -140,6 +143,7 @@ function App() {
           } else missing = true
           firstCase.current = null
         }
+        if (next.actor.role !== 'owner') setPage((p) => (p === 'organization' ? 'graph' : p))
         if (next.actor.post) setPage((p) => (p === 'dispatch' ? p : 'runs'))
         if (next.space.id !== 'haohu') setPage((p) => (['dispatch', 'ops', 'feeds'].includes(p) ? 'graph' : p))
         if (next.actor.role === 'viewer')
@@ -233,7 +237,8 @@ function App() {
   const go = (to: string, source = '') => {
     setClause(source)
     if (location.hash && to !== location.hash.slice(1)) history.replaceState(null, '', location.pathname)
-    if (['ops', 'dispatch'].includes(to)) history.replaceState(null, '', location.pathname + '#' + to)
+    if (['ops', 'dispatch', 'organization'].includes(to))
+      history.replaceState(null, '', location.pathname + '#' + to)
     setPage(to)
     expand(false)
     problem('')
@@ -382,7 +387,7 @@ function App() {
             onChange={(e) => {
               if (!leave()) return
               const value = e.target.value
-              const post = ['care', 'finance', 'logistics', 'ops'].includes(value) ? value : undefined
+              const post = d.integration?.roster.some((p) => p.role === value) ? value : undefined
               const role = post ? 'reviewer' : value
               void write('/api/identity', { role, post }, () =>
                 go(
@@ -401,8 +406,8 @@ function App() {
           >
             {d.integration &&
               d.integration.roster.map((t) => (
-                <option key={t.role} value={t.role} disabled={!t.board}>
-                  {roles[t.role]}复核员
+                <option key={t.role} value={t.role} disabled={!t.board || (!t.review && !t.handle)}>
+                  {roles[t.role] ?? t.title}复核员{t.alias && t.alias !== t.title ? ' · ' + t.alias : ''}
                 </option>
               ))}
             {['owner', 'reviewer', 'viewer'].map((k) => (
@@ -416,6 +421,7 @@ function App() {
       {drawer && <button className="scrim" aria-label="关闭导航" onClick={() => expand(false)} />}
       <nav>
         {pages.map(({ key, label, icon: Icon }, i) => {
+          if (key === 'organization' && !owner) return null
           if (actor.post && key !== 'runs' && key !== 'dispatch') return null
           if (visitor && !['graph', 'model', 'platform'].includes(key)) return null
           if (['feeds', 'ops', 'dispatch'].includes(key) && space !== 'haohu') return null
@@ -462,7 +468,7 @@ function App() {
         </div>
       </nav>
       <main key={page === 'bindings' ? 'rules' : page} className={page === 'graph' ? 'explore' : ''}>
-        {page !== 'dispatch' && page !== 'feeds' && page !== 'ops' && (
+        {page !== 'organization' && page !== 'dispatch' && page !== 'feeds' && page !== 'ops' && (
           <div className="heading">
             <div>
               <h1>{page === 'graph' && sc ? '退款与经营贡献' : screen.label}</h1>
@@ -619,6 +625,16 @@ function App() {
               />
             )}
           </>
+        )}
+        {page === 'organization' && owner && (
+          <Unsaved value={unsaved}>
+            <OrganizationCenter
+              key={space}
+              d={d}
+              changed={() => void reload()}
+              dispatch={() => openPage('dispatch')}
+            />
+          </Unsaved>
         )}
         {page === 'dispatch' && !visitor && space === 'haohu' && (
           <Unsaved value={unsaved}>

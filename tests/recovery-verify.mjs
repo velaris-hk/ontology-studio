@@ -2,23 +2,27 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { assignment } from './org-fixture.mjs'
+const org = process.argv.includes('--org')
 const dispatch = process.argv.includes('--dispatch')
-const ops = dispatch || process.argv.includes('--ops')
+const ops = org || dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = dispatch
-    ? '.local/dispatch-'
-    : ops
-      ? '.local/ops-'
-      : feed
-        ? '.local/feeds-'
-        : policy
-          ? '.local/policy-'
-          : proof
-            ? '.local/voucher-'
-            : '.local/'
+  prefix = org
+    ? '.local/org-'
+    : dispatch
+      ? '.local/dispatch-'
+      : ops
+        ? '.local/ops-'
+        : feed
+          ? '.local/feeds-'
+          : policy
+            ? '.local/policy-'
+            : proof
+              ? '.local/voucher-'
+              : '.local/'
 const registry = proof ? JSON.parse(await readFile('examples/vouchers/issued.json')) : []
 if (policy)
   for (const x of registry.filter((t) => t.scenario === 'D1012-L1'))
@@ -153,9 +157,13 @@ for (const item of items) {
   }
   assert.equal(r.scenario, scenario)
   const plan = plans.policies.find((x) => x.binding.node === node)
-  assert.deepEqual(r.recovery.plan, plan.binding.recovery)
+  if (org) assert.ok(r.org_version)
+  assert.deepEqual(
+    r.recovery.plan,
+    org ? { ...plan.binding.recovery, reviewer: assignment(node, entry).reviewer } : plan.binding.recovery,
+  )
   assert.equal(r.recovery.node, node)
-  const post = { O04: 'logistics', O09: 'care', R12: 'finance' }[node]
+  const post = org ? assignment(node, entry).reviewer : { O04: 'logistics', O09: 'care', R12: 'finance' }[node]
   assert.equal(r.recovery.plan.reviewer, post)
   assert.deepEqual(
     r.supplements.map((t) => t.state),
@@ -384,9 +392,9 @@ if (process.argv.includes('--with-chain')) {
     assert.deepEqual(
       r.supplements.map((t) => [t.node, t.review_post, t.state, t.attempt]),
       [
-        ['O04', 'logistics', 'approved', 1],
-        ['O09', 'care', 'approved', 2],
-        ['R12', 'finance', 'approved', 3],
+        ['O04', org ? assignment('O04', entry).reviewer : 'logistics', 'approved', 1],
+        ['O09', org ? assignment('O09', entry).reviewer : 'care', 'approved', 2],
+        ['R12', org ? assignment('R12', entry).reviewer : 'finance', 'approved', 3],
       ],
     )
     assert.deepEqual(
@@ -399,7 +407,13 @@ if (process.argv.includes('--with-chain')) {
     )
     for (const [n, sub] of r.supplements.entries()) {
       const rule = plans.policies.find((t) => t.binding.node === sub.node)
-      assert.deepEqual(sub.plan, rule.binding.recovery)
+      if (org) assert.ok(r.org_version)
+      assert.deepEqual(
+        sub.plan,
+        org
+          ? { ...rule.binding.recovery, reviewer: assignment(sub.node, entry).reviewer }
+          : rule.binding.recovery,
+      )
       assert.notEqual(sub.author, sub.reviewer)
       assert.deepEqual(
         r.calls.filter((t) => t.rule_key === rule.step).map((t) => [t.attempt, t.effect]),

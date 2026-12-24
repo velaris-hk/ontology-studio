@@ -1,3 +1,7 @@
+import { authority, versionAt, locallyAllowed, requireDuty } from './org-access.ts'
+import { routeFor } from '../examples/organization.ts'
+import type { Connection } from '../integrations/zhimai/client.ts'
+import { roster } from '../integrations/zhimai/runtime.ts'
 import type { DB, Pool } from './db.ts'
 import { audit } from './db.ts'
 import type { Message, Moment, Policy, DispatchRole } from '../examples/dispatch.ts'
@@ -61,10 +65,11 @@ async function emit(
 }
 
 export async function openTickets(tx: DB, s: string, alert: string) {
-  const [source] = await tx`select a.feed,a.kind,f.config->>'demo' as demo from proof_alerts a
+  const [source] = await tx`select a.feed,a.kind,f.node,f.config->>'demo' as demo from proof_alerts a
  join proof_feeds f on (f.space,f.id)=(a.space,a.feed) where a.space=${s} and a.id=${alert}`
   const entries =
     await tx`select distinct r.entry from runs r join proof_impacts i on (i.space,i.run_id)=(r.space,r.id) where i.space=${s} and i.alert=${alert}`
+  const org = await authority(tx, s)
   for (const { entry } of entries.length ? entries : [{ entry: 'local' }]) {
     const [p] = await tx<
       { id: string; config: Policy; version: number }[]
@@ -78,13 +83,24 @@ export async function openTickets(tx: DB, s: string, alert: string) {
         await tx`select 1 from notice_channels where space=${s} and demo and id=any(${tx.array(cfg.channels)}::uuid[]) limit 1`
       if (!ok) continue
     }
+    // A standalone preview cannot assign real host work, including after a connector is added.
+    const route =
+      org?.directory.source === 'zhimai' ? routeFor(org.config ?? undefined, source.node, entry) : undefined
+    const handler = route?.handler ?? cfg.handler
     const [added] =
-      await tx`insert into incident_tickets(space,alert,policy,entry,handler,severity,remind_at,escalate_at)
- values(${s},${alert},${p.id},${entry},${cfg.handler},${cfg.severity},
+      await tx`insert into incident_tickets(space,alert,policy,entry,org_version,handler,severity,remind_at,escalate_at)
+ values(${s},${alert},${p.id},${entry},${route ? org!.version : null},${handler},${cfg.severity},
  case when ${cfg.limit > 0} then now()+make_interval(secs=>${cfg.remind}) end,
  now()+make_interval(secs=>${cfg.stages[0]?.after ?? null}))
  on conflict(space,alert,entry) do nothing returning id`
-    if (added) await emit(tx, s, await details(tx, s, added.id), 'opened', '按分派策略 V' + p.version + ' 建单')
+    if (added)
+      await emit(
+        tx,
+        s,
+        await details(tx, s, added.id),
+        'opened',
+        '按分派策略 V' + p.version + (route ? ' 与组织方案 V' + org!.version : '') + ' 建单',
+      )
   }
 }
 
@@ -122,6 +138,11 @@ export async function handle(
     403,
   )
   ensure(t.revision === x.revision && !t.closed_at, '工单状态已更新，请刷新')
+  await requireDuty(tx, s, role, t.escalated ? 'escalate' : 'handle', entry)
+  if (x.action === 'transfer') {
+    await requireDuty(tx, s, role, 'transfer', entry)
+    if (x.to) await requireDuty(tx, s, x.to, 'handle', entry)
+  }
   const cfg: Policy = t.config
   const claim = x.action === 'claim',
     close = x.action === 'close'
@@ -131,7 +152,7 @@ export async function handle(
   const stop = close || (claim && cfg.until === 'claim')
   const status = claim ? 'working' : close ? 'closed' : 'open'
   await tx`update incident_tickets set changed_at=clock_timestamp(),revision=revision+1,status=${status},
- handler=${x.action === 'transfer' ? x.to! : role},closed_at=case when ${close} then clock_timestamp() end,
+ escalated=case when ${x.action === 'transfer'} then false else escalated end,blocked_reason=null,handler=${x.action === 'transfer' ? x.to! : role},closed_at=case when ${close} then clock_timestamp() end,
  claimed_at=case when ${claim} then clock_timestamp() when ${close} then claimed_at end,
  claimed_by=case when ${claim} then ${actor} when ${close} then claimed_by end,
  remind_at=case when ${stop} or reminders>=${cfg.limit} then null when ${claim} then remind_at else now()+make_interval(secs=>${cfg.remind}) end,
@@ -143,7 +164,10 @@ export async function handle(
   return { id: t.id }
 }
 
-export async function tickTickets(db: Pool) {
+export async function tickTickets(db: Pool, c?: Connection | null) {
+  const [check] =
+    await db`select 1 from incident_tickets where closed_at is null and escalate_at<=now() and entry<>'local' limit 1`
+  const live = check && c ? await roster(c).catch(() => []) : []
   await db.begin(async (tx) => {
     const due = await tx`select t.*,p.config,(t.escalate_at<=now()) as elevate from incident_tickets t
  join notice_policies p on (p.space,p.id)=(t.space,t.policy)
@@ -153,8 +177,24 @@ export async function tickTickets(db: Pool) {
       const cfg: Policy = t.config,
         s = t.space
       if (t.elevate) {
+        // A ticket can fall due between the roster preflight and this transaction.
+        if (!check && t.entry !== 'local') continue
         const stage = cfg.stages[t.tier]
-        await tx`update incident_tickets set handler=${stage.handler},severity=${stage.severity},tier=tier+1,
+        const org = await authority(tx, s)
+        const source = await details(tx, s, t.id)
+        const frozen = await versionAt(tx, s, t.org_version)
+        const handler = (!t.tier && routeFor(frozen, source.node, t.entry)?.escalation) || stage.handler
+        if (
+          !locallyAllowed(org, handler, 'escalate', t.entry) ||
+          (t.entry !== 'local' &&
+            (!c ||
+              (org && org.company !== c.companyId) ||
+              !live.some((r) => r.role === handler && (t.entry === 'native' ? r.board : r.agent))))
+        ) {
+          await tx`update incident_tickets set blocked_reason='升级岗位未获授权，保留原岗位，一分钟后重试',escalate_at=now()+interval '1 minute' where space=${s} and id=${t.id}`
+          continue
+        }
+        await tx`update incident_tickets set handler=${handler},escalated=true,blocked_reason=null,severity=${stage.severity},tier=tier+1,
  status='open',claimed_at=null,claimed_by=null,revision=revision+1,changed_at=clock_timestamp(),
  escalate_at=created_at+make_interval(secs=>${cfg.stages[t.tier + 1]?.after ?? null}),
  remind_at=case when reminders<${cfg.limit} then now()+make_interval(secs=>${cfg.remind}) end

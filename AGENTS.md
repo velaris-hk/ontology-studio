@@ -13,6 +13,7 @@ Run from the repository root with Node 24+, pnpm 9.15.4, Python 3.10+ and Postgr
 | Evidence and verification | `src/supplements.ts`, `src/proof-store.ts`, `src/policy-engine.ts` | `pnpm test:policy`, `pnpm test:vouchers` with local recognition dependencies |
 | Verification connection | `src/feeds.ts`, `src/feed-adapters.ts`, `src/feed-schema.ts` | `pnpm test:feeds`, `pnpm test:feeds:ui` |
 | Recovery and replay | `src/feed-events.ts`, `src/operations.ts`, `src/feed-replay.ts` | `pnpm test:ops`, `pnpm test:ops:ui` |
+| Directory, role, user or assignment | [Operator guide](docs/organization.md), `integrations/zhimai/directory.ts`, `examples/organization.ts`, `src/organization.ts`, `src/org-access.ts` | `pnpm test:org`, `pnpm test:org:ui` |
 | Ticket, timer or notification | `examples/dispatch.ts`, `src/dispatch.ts`, `src/tickets.ts`, `src/notify.ts` | `pnpm test:dispatch`, `pnpm test:dispatch:ui` |
 
 Run `pnpm check` and `pnpm build` for TypeScript and UI changes. Run database suites sequentially. They use `studio_test` and retain fixtures between runs. Browser tests use Chrome and accept `CHROME_BIN`. The workbench speaks Simplified Chinese. Follow [DESIGN.md](DESIGN.md), preserve keyboard access and test narrow screens.
@@ -20,6 +21,7 @@ Run `pnpm check` and `pnpm build` for TypeScript and UI changes. Run database su
 ## Local boundaries
 
 - `pnpm start` starts the standalone service. `pnpm local` provisions a separate Zhimai integration and needs the external host and catalog. The `:cases` and `:pilot` scripts change synthetic cases and can temporarily interrupt demo feeds. Use only with that fixture and no other active case work.
+- `test:org:configure` and `test:org:access` publish real local configuration versions in the isolated Haohu fixture. Never run them on a shared tenant. See the [sequence and prerequisites](docs/organization.md). Scope overrides select a role. Only the current host grant and local duty together authorize action.
 - Edit sources in `src/`, `web/`, `integrations/` or `examples/`. Rebuild `dist/`. For a schema change add a numbered SQL file under `db/` and register it in `src/db.ts`. Installed migrations are tracked by name.
 - Keep new routes scoped by space and actor. Check role grants at execution, conditional updates by revision and idempotency on retry. Keep approvals, signed receipts and original case versions intact.
 - Use demo channels for tests. An external channel test can send a real message. Do not print or commit `.local/`, credentials, uploaded proofs, role IDs, signed runs, screenshots of private data or build output. Keep public examples synthetic.

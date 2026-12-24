@@ -5,23 +5,18 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { z } from 'zod'
 import { ensure } from '../../src/shared.ts'
-import { request, detail, type Connection } from './client.ts'
+import { readDirectory } from './directory.ts'
+import { detail, type Connection } from './client.ts'
 export type Entry = 'board' | 'agent' | 'native'
-const permit = z.object({
-  identities: z.array(z.object({ roleKey: z.string(), agentId: z.string().nullish(), status: z.string() })),
-  memberRoles: z.array(z.object({ userId: z.string(), roleKey: z.string(), status: z.string().optional() })),
-})
 export async function roster(c: Connection) {
-  const raw = await request(c, 'plugins/zhimai.plugin-org/data/governance', {})
-  const permissions = permit.parse(raw.data)
-  return Object.entries(c.team).map(([role, { id, title }]) => {
-    const bindings = permissions.identities.filter((i) => i.agentId === id && i.status === 'active')
-    const agent = bindings.length === 1 && bindings[0].roleKey === role
-    const board = permissions.memberRoles.some(
-      (m) => m.userId === 'local-board' && m.roleKey === role && (!m.status || m.status === 'active'),
-    )
-    return { role, id, title, agent, board }
-  })
+  const directory = await readDirectory(c)
+  return directory.positions.map((p) => ({
+    role: p.key,
+    title: p.title,
+    id: c.team[p.key]?.id ?? '',
+    agent: p.agent,
+    board: p.board,
+  }))
 }
 export async function allow(c: Connection, entry: Entry, role: string) {
   const member = (await roster(c)).find((m) => m.role === role)

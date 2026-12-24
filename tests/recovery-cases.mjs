@@ -6,22 +6,26 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { reviewFixture } from './reviewer.mjs'
 const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
+import { assignment } from './org-fixture.mjs'
+const org = process.argv.includes('--org')
 const dispatch = process.argv.includes('--dispatch')
-const ops = dispatch || process.argv.includes('--ops')
+const ops = org || dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers')
-const prefix = dispatch
-  ? '.local/dispatch-'
-  : ops
-    ? '.local/ops-'
-    : feed
-      ? '.local/feeds-'
-      : policy
-        ? '.local/policy-'
-        : proof
-          ? '.local/voucher-'
-          : '.local/'
+const prefix = org
+  ? '.local/org-'
+  : dispatch
+    ? '.local/dispatch-'
+    : ops
+      ? '.local/ops-'
+      : feed
+        ? '.local/feeds-'
+        : policy
+          ? '.local/policy-'
+          : proof
+            ? '.local/voucher-'
+            : '.local/'
 const plans = JSON.parse(await readFile(ops ? '.local/feeds-plans.json' : prefix + 'plans.json'))
 const chain = process.argv.includes('--chain')
 const path = prefix + (chain ? 'chain-lab.json' : 'recovery-lab.json')
@@ -233,7 +237,7 @@ try {
           }
           const vote = { ...ctx, proposal: sub.id, accept: true, note: '合成演练材料复核' }
           await api('/api/supplements/review', vote, 403)
-          await role('ops')
+          await role(post === 'ops' ? 'care' : 'ops')
           await api('/api/supplements/review', vote, 403)
           await role(post)
           await p.locator('.meta').filter({ hasText: item.caseId }).waitFor()
@@ -399,7 +403,7 @@ async function runProof(entry, scenario, stage) {
   const nodes = chain ? ['O04', 'O09', 'R12'] : [stage]
   for (let n = r.attempt; n < nodes.length; n++) {
     const node = nodes[n],
-      post = { O04: 'logistics', O09: 'care', R12: 'finance' }[node]
+      post = org ? assignment(node, entry).reviewer : { O04: 'logistics', O09: 'care', R12: 'finance' }[node]
     const file = scenario + '-' + entry + '-' + node + '.' + { O04: 'png', O09: 'pdf', R12: 'xlsx' }[node]
     const dir = policy && scenario === 'D1012-L1' ? 'examples/verification/' : 'examples/vouchers/',
       bytes = await readFile(dir + file)
@@ -458,7 +462,7 @@ async function runProof(entry, scenario, stage) {
             await api('/api/vouchers/inspect', { ...ctx, name: file, base64: bytes.toString('base64') }, 409)
             const resolution = { ...ctx, issue: hold.id, note: '模拟复核后退回重交' }
             await api('/api/vouchers/resolve', resolution, 403)
-            await role('ops')
+            await role(post === 'ops' ? 'care' : 'ops')
             await api('/api/vouchers/resolve', resolution, 403)
             await role(post)
             await label('异常处理意见').fill('本机演练，核对签发记录后退回重新补交。')
@@ -524,7 +528,7 @@ async function runProof(entry, scenario, stage) {
       const vote = { ...ctx, proposal: sub.id, accept: true, note: '合成演练材料复核' }
       const fileUrl = url + '/api/vouchers/file?space=haohu&id=' + sub.proof.id
       await api('/api/supplements/review', vote, 403)
-      await role('ops')
+      await role(post === 'ops' ? 'care' : 'ops')
       await api('/api/supplements/review', vote, 403)
       assert.equal((await p.request.get(fileUrl)).status(), 403)
       assert.equal((await p.request.get(fileUrl.replace('/file?', '/preview?'))).status(), 403)

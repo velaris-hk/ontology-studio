@@ -21,6 +21,9 @@ export type Ticket = {
   handler: DispatchRole
   severity: string
   status: 'open' | 'working' | 'closed'
+  org_version: number | null
+  escalated: boolean
+  blocked_reason: string | null
   tier: number
   total: number
   reminders: number

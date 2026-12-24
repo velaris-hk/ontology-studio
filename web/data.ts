@@ -82,6 +82,7 @@ export type Run = {
     review_note: string | null
     created_at: string
   }[]
+  org_version: number | null
   rule_rev: number | null
   calls: {
     rule_key: string
@@ -164,7 +165,21 @@ export type Data = {
   integration: {
     prefix: string
     roleSource: string
-    roster: { role: string; id: string; title: string; agent: boolean; board: boolean }[]
+    roster: {
+      role: string
+      id: string
+      title: string
+      agent: boolean
+      board: boolean
+      alias?: string
+      review: boolean
+      handle: boolean
+      agentHandle: boolean
+      escalate: boolean
+      agentEscalate: boolean
+      transfer: boolean
+      agentTransfer: boolean
+    }[]
     version: string
     companyId: string
     name: string

@@ -163,6 +163,7 @@ export function Runs({
                 <small>
                   {entryLabel[x.entry]} · {stamp(x.created_at).slice(-5)}
                   {x.rule_rev ? ` · R${x.rule_rev}` : ''}
+                  {x.org_version ? ' · 组织 V' + x.org_version : ''}
                 </small>
               </span>
               <Status value={x.invalid ? 'invalid' : x.state} />
