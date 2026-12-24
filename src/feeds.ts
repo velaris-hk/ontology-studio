@@ -1,12 +1,12 @@
 import { changedDigests, incident, onFailure, record, watch, type Trace } from './feed-events.ts'
 export { onFailure } from './feed-events.ts'
-import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto'
-import { readFile, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { seal, unlock } from './local-secrets.ts'
 import { z } from 'zod'
 import { audit, type DB, type Pool } from './db.ts'
 import { ensure, Problem, type Actor } from './shared.ts'
 import { capabilities, type Plan } from '../examples/recovery.ts'
-import type { Access, FeedConfig } from '../examples/feeds.ts'
+import type { FeedConfig } from '../examples/feeds.ts'
 import { feedSchema, accessSchema } from './feed-schema.ts'
 import { pull } from './feed-adapters.ts'
 import { fingerprint } from './recognition.ts'
@@ -17,31 +17,6 @@ const existing = scope.extend({ id: z.uuid() })
 const newFeed = scope.extend({ config: feedSchema, access: accessSchema })
 type Result = Awaited<ReturnType<typeof pull>>
 const hash = (rows: Result) => fingerprint(Buffer.from(JSON.stringify(rows.records)))
-async function master() {
-  const path = '.local/verification.key'
-  try {
-    await writeFile(path, randomBytes(32), { flag: 'wx', mode: 0o600 })
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
-  }
-  return readFile(path)
-}
-async function seal(id: string, a: Access) {
-  if (!Object.keys(a).length) return null
-  const iv = randomBytes(12),
-    cipher = createCipheriv('aes-256-gcm', await master(), iv)
-  cipher.setAAD(Buffer.from(id))
-  const payload = Buffer.concat([cipher.update(JSON.stringify(a), 'utf8'), cipher.final()])
-  return Buffer.concat([iv, cipher.getAuthTag(), payload]).toString('base64')
-}
-async function unlock(id: string, data: string | null): Promise<Access> {
-  if (!data) return {}
-  const raw = Buffer.from(data, 'base64'),
-    cipher = createDecipheriv('aes-256-gcm', await master(), raw.subarray(0, 12))
-  cipher.setAAD(Buffer.from(id))
-  cipher.setAuthTag(raw.subarray(12, 28))
-  return JSON.parse(Buffer.concat([cipher.update(raw.subarray(28)), cipher.final()]).toString('utf8'))
-}
 export async function feeds(tx: DB, s: string, node: string) {
   return await tx`select f.id,f.title,f.config,f.enabled,f.author,f.current_batch,f.last_success,f.next_at,f.fault,f.failures,
  coalesce(f.lease_until>now(),false) syncing, f.last_success+make_interval(mins=>(f.config->>'maxAge')::int)<=now() stale,

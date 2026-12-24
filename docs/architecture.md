@@ -1,0 +1,54 @@
+# A map of Ontology Studio
+
+[English introduction](../README.md) · [简体中文](项目导读.md) · [Checks for contributors and AI assistants](../AGENTS.md)
+
+Start with a question a refund reviewer might ask. **Which return record justified this refund, which rule used it and what happens if the record changes?** The graph describes the order and return. A published source supplies the facts. A versioned rule decides what to check. A case records which facts and approvals were used. If a verification feed fails, the operator can find and recheck the affected cases.
+
+## Follow the decision
+
+```mermaid
+flowchart TD
+  A["Business documents and spreadsheets"] --> B["Model proposals and review"]
+  B --> C["Published object types and relations"]
+  C --> D["Facts with source and scope"]
+  C --> E["Simulated and approved rules"]
+  D --> F["Run with a pinned rule version"]
+  E --> F
+  F <--> G["Zhimai native workflow or Agent"]
+  F --> H["Supplement, role review and verification"]
+  I["Verification feed batch"] --> H
+  H --> J["Approved continuation and recalculation"]
+  I --> K["Sync failure or changed record"]
+  K --> L["Alert and affected cases"]
+  L --> M["Ticket by entry and handling role"]
+  M --> N["Delivery queue and receipts"]
+  L --> O["Recovery and comparison with signed receipts"]
+  O --> P["Operator can close the ticket"]
+```
+
+| Business term | What owns the decision | Where to read |
+| --- | --- | --- |
+| Object, property, relation | A workspace model defines valid shapes. An object is one instance. | [Catalog](../src/catalog.ts), [core tables](../db/001-core.sql) |
+| Proposed model | Extraction produces candidates. Publish reviewed changes before using them. | [Modeling](../src/modeling.ts), [proposal checks](../src/proposals.ts), [optional engines](../integrations/modeling/) |
+| Fact and evidence | A fact has source and access conditions. The evidence binding is scoped to the request. | [Bindings](../src/bindings.ts), [application access](../src/apps.ts) |
+| Rule and trigger | Simulation, submission, review and publication produce a version. A binding maps a workflow step to inputs and actions. | [Rulebook](../src/rulebook.ts), [routing](../src/routing.ts), [evaluation](../src/apply-rules.ts) |
+| Case and supplement | A run links to the host case. Missing evidence can pause the run. The assigned reviewer decides whether it can continue. | [Runs](../src/runs.ts), [supplements](../src/supplements.ts), [host adapter](../integrations/zhimai/) |
+| Verification batch | A connector reads the issuer ledger. A verification policy compares receipt fields and the original case. | [Feed adapters](../src/feed-adapters.ts), [feeds](../src/feeds.ts), [verification](../src/policy-engine.ts) |
+| Alert and impact | An alert tracks an unresolved feed incident. Each referenced run contributes one impact per alert. | [Incident collection](../src/feed-events.ts), [replay](../src/feed-replay.ts), [operations guide](operations.md) |
+| Ticket and notification | A ticket records responsibility. Each selected event queues a separate delivery per channel. A receipt acknowledges delivery at the endpoint. | [Tickets](../src/tickets.ts), [sender](../src/notify.ts), [operator guide](dispatch.md) |
+
+## Trace one example
+
+1. Follow `O04` for carrier tracking, `O09` for refund settlement and `R12` for cost allocation in the [Haohu example](../examples/recovery.ts). These identifiers are workflow nodes. The case, feed and ticket each have their own identifiers.
+2. In [runs.ts](../src/runs.ts), follow `processRun` to [the workflow adapter](../integrations/zhimai/flow.ts). The native entry checks board permissions. The Agent entry starts a role process. Both consult [the current roster](../integrations/zhimai/runtime.ts).
+3. For a discrepancy, follow `submitSupplement` and `decideSupplement` in [supplements.ts](../src/supplements.ts). Compare the evidence policy to the original case and the selected feed. The source of a fact and the feed used to verify a receipt serve different purposes.
+4. When the feed changes, `incident` collects dependencies from the submitted plan. `openTickets` reads the routing policy and stores its version on each ticket. `finishAlert` uses the recovery and impact records. `handle` also checks freshness, revision and ownership before closure.
+5. For an accepted case, replay compares scoped results against the pinned version and host receipt. Only the original workflow can approve an outstanding case. A message receipt, ticket claim or recovered feed alone cannot authorize a refund.
+
+## Runtime and review boundaries
+
+- The [local runner](../scripts/local.py) builds the React app, prepares local PostgreSQL and starts [the HTTP server](../src/server.ts) on loopback. [main.tsx](../web/main.tsx) owns navigation and the development identity picker. The server checks authorization independently.
+- The current connector targets a local Haohu fixture and its four provisioned roles. The workbench stores operational tickets. Zhimai provides role authorization, Agent execution and the original business case. A deployment with a different organization needs a compatible adapter and identity provider.
+- [Database migrations](../src/db.ts) run in numerical order. [Operations](../db/011-operations.sql) and [dispatch](../db/012-dispatch.sql) have distinct records. Follow `proof_alerts → incident_tickets → ticket_events → notice_queue → notice_attempts`. Use `proof_impacts → proof_replays` for affected cases.
+- Timers run inside the server. PostgreSQL stores deadlines, leases and attempt history. Stop the server and due work waits until it starts again. External messages can be repeated after an uncertain network result. Deduplicate by delivery ID.
+- [Review findings](review.md) record the reliability fixes, remaining limits and tests for this version. For a first change, use the [task-to-test table](../AGENTS.md).

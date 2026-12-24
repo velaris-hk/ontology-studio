@@ -1,3 +1,4 @@
+import type { TicketGrant } from '../../src/ticket-gateway.ts'
 import type { Grant } from '../../src/rule-gateway.ts'
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync, unlinkSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
@@ -104,18 +105,22 @@ export function sessions(c: Connection) {
   }
   return {
     invoke,
-    async rule(role: string, parameters: Grant) {
+    async invokeStudio(role: string, parameters: Grant | TicketGrant) {
       const s = pool.get(role)
       ensure(
         s && s.runId === parameters.heartbeat && s.agentId === parameters.agentId,
-        '规则调用缺少岗位上下文',
+        '调用缺少岗位上下文',
         403,
       )
       const file = s.dir + '/' + ++s.seq
-      writeFileSync(file + '.tmp', JSON.stringify({ method: 'rule', parameters }), { mode: 0o600 })
+      writeFileSync(
+        file + '.tmp',
+        JSON.stringify({ method: 'ticket' in parameters ? 'ticket' : 'rule', parameters }),
+        { mode: 0o600 },
+      )
       renameSync(file + '.tmp', file + '.request')
       const { result, status } = await receive(file + '.json', 32000)
-      ensure(status === 200 && result.id, result.error ?? '岗位规则调用失败', status || 403)
+      ensure(status === 200 && result.id, result.error ?? '岗位调用失败', status || 403)
       return z.uuid().parse(result.id)
     },
     begin: async (role: string) => {

@@ -1,9 +1,11 @@
+import { DispatchCenter } from './dispatch.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { OpsCenter, OpsBadge } from './ops-center.tsx'
 import { FeedCenter } from './feed-center.tsx'
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import {
+  BellRing,
   Activity,
   ShieldCheck as FeedIcon,
   Waypoints,
@@ -50,9 +52,16 @@ import './rules.css'
 import { Unsaved, confirmDiscard } from './edit-guard.ts'
 import { CanvasEditor } from './canvas-editor.tsx'
 import './canvas-editor.css'
-const firstPage = ['#ops', '#feeds', '#modeling', '#rules', '#bindings', '#canvas', '#runs'].includes(
-  location.hash,
-)
+const firstPage = [
+  '#dispatch',
+  '#ops',
+  '#feeds',
+  '#modeling',
+  '#rules',
+  '#bindings',
+  '#canvas',
+  '#runs',
+].includes(location.hash)
   ? location.hash.slice(1)
   : 'graph'
 
@@ -66,12 +75,14 @@ const pages = [
   { key: 'sources', label: '数据接入', icon: Database },
   { key: 'feeds', label: '验真数据源', icon: FeedIcon },
   { key: 'ops', label: '同步运维', icon: Activity },
+  { key: 'dispatch', label: '通知与工单', icon: BellRing },
   { key: 'audit', label: '变更记录', icon: History },
   { key: 'platform', label: '平台能力', icon: Layers },
   { key: 'bindings', label: '规则绑定', icon: Cable },
   { key: 'runs', label: '智脉联调', icon: Workflow },
 ]
 function App() {
+  const [linkedAlert, linkAlert] = useState('')
   const [d, set] = useState<Data>(),
     [page, setPage] = useState(firstPage),
     [cur, select] = useState(''),
@@ -95,8 +106,15 @@ function App() {
   useEffect(() => {
     const onHash = () => {
       const target = location.hash.slice(1)
-      if (!['ops', 'feeds'].includes(target) || target === page) return
-      if (!d || space !== 'haohu' || d.actor.post || d.actor.role === 'viewer' || pending.current || !leave()) {
+      if (!['dispatch', 'ops', 'feeds'].includes(target) || target === page) return
+      if (
+        !d ||
+        space !== 'haohu' ||
+        (d.actor.post && target !== 'dispatch') ||
+        d.actor.role === 'viewer' ||
+        pending.current ||
+        !leave()
+      ) {
         history.replaceState(null, '', location.pathname + '#' + page)
         return
       }
@@ -122,10 +140,13 @@ function App() {
           } else missing = true
           firstCase.current = null
         }
-        if (next.actor.post) setPage('runs')
+        if (next.actor.post) setPage((p) => (p === 'dispatch' ? p : 'runs'))
+        if (next.space.id !== 'haohu') setPage((p) => (['dispatch', 'ops', 'feeds'].includes(p) ? 'graph' : p))
         if (next.actor.role === 'viewer')
           setPage((p) =>
-            ['ops', 'feeds', 'modeling', 'rules', 'bindings', 'canvas', 'runs'].includes(p) ? 'graph' : p,
+            ['dispatch', 'ops', 'feeds', 'modeling', 'rules', 'bindings', 'canvas', 'runs'].includes(p)
+              ? 'graph'
+              : p,
           )
         sessionStorage.setItem('workspace', s)
         problem(missing ? '未在当前工作区找到指定案件，请核对案号。' : '')
@@ -212,7 +233,7 @@ function App() {
   const go = (to: string, source = '') => {
     setClause(source)
     if (location.hash && to !== location.hash.slice(1)) history.replaceState(null, '', location.pathname)
-    if (to === 'ops') history.replaceState(null, '', location.pathname + '#ops')
+    if (['ops', 'dispatch'].includes(to)) history.replaceState(null, '', location.pathname + '#' + to)
     setPage(to)
     expand(false)
     problem('')
@@ -271,13 +292,14 @@ function App() {
     } else ask('run')
   }
   const needsAction = (r: Data['runs'][number]) => r.state === 'waiting' || (r.state === 'need' && r.resumable)
-  const openPage = (key: string) => {
+  const openPage = (key: string, alert = '') => {
     if (
       key !== page &&
       !(['rules', 'bindings'].includes(page) && ['rules', 'bindings'].includes(key)) &&
       !leave()
     )
       return
+    linkAlert(alert)
     if (key === 'runs') {
       const task = d.runs.find((r) => needsAction(r) && r.scenario === sc?.code) ?? d.runs.find(needsAction)
       if (task) {
@@ -365,9 +387,12 @@ function App() {
               void write('/api/identity', { role, post }, () =>
                 go(
                   post
-                    ? 'runs'
-                    : ['ops', 'feeds', 'modeling', 'rules', 'bindings', 'runs', 'canvas'].includes(page) &&
-                        role !== 'viewer'
+                    ? page === 'dispatch'
+                      ? 'dispatch'
+                      : 'runs'
+                    : ['dispatch', 'ops', 'feeds', 'modeling', 'rules', 'bindings', 'runs', 'canvas'].includes(
+                          page,
+                        ) && role !== 'viewer'
                       ? page
                       : 'graph',
                 ),
@@ -391,9 +416,9 @@ function App() {
       {drawer && <button className="scrim" aria-label="关闭导航" onClick={() => expand(false)} />}
       <nav>
         {pages.map(({ key, label, icon: Icon }, i) => {
-          if (actor.post && key !== 'runs') return null
+          if (actor.post && key !== 'runs' && key !== 'dispatch') return null
           if (visitor && !['graph', 'model', 'platform'].includes(key)) return null
-          if ((key === 'feeds' || key === 'ops') && space !== 'haohu') return null
+          if (['feeds', 'ops', 'dispatch'].includes(key) && space !== 'haohu') return null
           if (key === 'bindings' && !d.integration) return null
           if (key === 'runs' && !sc) return null
           return (
@@ -437,7 +462,7 @@ function App() {
         </div>
       </nav>
       <main key={page === 'bindings' ? 'rules' : page} className={page === 'graph' ? 'explore' : ''}>
-        {page !== 'feeds' && page !== 'ops' && (
+        {page !== 'dispatch' && page !== 'feeds' && page !== 'ops' && (
           <div className="heading">
             <div>
               <h1>{page === 'graph' && sc ? '退款与经营贡献' : screen.label}</h1>
@@ -595,9 +620,20 @@ function App() {
             )}
           </>
         )}
+        {page === 'dispatch' && !visitor && space === 'haohu' && (
+          <Unsaved value={unsaved}>
+            <DispatchCenter key={actor.id} d={d} operations={(alert) => openPage('ops', alert)} />
+          </Unsaved>
+        )}
         {page === 'ops' && !visitor && !actor.post && space === 'haohu' && (
           <Unsaved value={unsaved}>
-            <OpsCenter key={actor.id} d={d} manage={() => go('feeds')} />
+            <OpsCenter
+              initialAlert={linkedAlert}
+              key={actor.id}
+              d={d}
+              manage={() => go('feeds')}
+              dispatch={() => openPage('dispatch')}
+            />
           </Unsaved>
         )}
         {page === 'feeds' && !visitor && !actor.post && space === 'haohu' && (

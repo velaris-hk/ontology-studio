@@ -40,14 +40,18 @@ for (let seq = 1; seq <= 40; seq++) {
     await sleep(45)
   }
   const { method, parameters } = JSON.parse(readFileSync(file, 'utf8'))
-  if (method === 'rule') {
+  if (method === 'rule' || method === 'ticket') {
     unlinkSync(file)
     const { token: grant, origin: studio, ...context } = parameters
     assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(studio))
     assert(context.agentId === agentId && context.heartbeat === runId && context.role === role)
-    const reply = await fetch(studio + '/v1/rules/evaluate', {
+    const [path, scheme] = method === 'ticket' ? ['/v1/tickets/act', 'Ticket'] : ['/v1/rules/evaluate', 'Rule']
+    const reply = await fetch(studio + path, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Rule ' + grant },
+      headers: {
+        'content-type': 'application/json',
+        authorization: scheme + ' ' + grant,
+      },
       body: JSON.stringify(context),
       redirect: 'error',
       signal: AbortSignal.timeout(26000),

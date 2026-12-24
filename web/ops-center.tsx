@@ -154,11 +154,21 @@ function Approval({
   )
 }
 
-export function OpsCenter({ d, manage }: { d: Data; manage: () => void }) {
+export function OpsCenter({
+  d,
+  manage,
+  dispatch,
+  initialAlert,
+}: {
+  initialAlert: string
+  d: Data
+  manage: () => void
+  dispatch: () => void
+}) {
   const owner = d.actor.role === 'owner'
   const [board, set] = useState<Board>(),
     [detail, show] = useState<Details>(),
-    [selected, pick] = useState(''),
+    [selected, pick] = useState(initialAlert),
     [auto, watch] = useState(true)
   const [range, period] = useState(60),
     [tab, view] = useState('alerts'),
@@ -307,6 +317,9 @@ export function OpsCenter({ d, manage }: { d: Data; manage: () => void }) {
           <button disabled={busy || loading} onClick={() => void refresh(true)}>
             <RefreshCw size={15} />
             刷新
+          </button>
+          <button disabled={busy} onClick={dispatch}>
+            通知与工单
           </button>
           <button disabled={busy} onClick={manage}>
             <Settings2 size={15} />

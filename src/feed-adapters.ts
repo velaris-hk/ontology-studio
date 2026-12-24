@@ -34,7 +34,7 @@ privateNet.addSubnet('192.168.0.0', 16)
 export function allowedAddress(ip: string, privateHosts: string[] = []) {
   return isIPv4(ip) && !reserved.check(ip) && (!privateNet.check(ip) || privateHosts.includes(ip))
 }
-async function address(host: string) {
+export async function address(host: string) {
   const resolver = new Resolver({ timeout: 2400, tries: 2 })
   const ips = isIPv4(host) ? [host] : await resolver.resolve4(host)
   // Private networks require an explicit host/IP pair provided by the machine operator.

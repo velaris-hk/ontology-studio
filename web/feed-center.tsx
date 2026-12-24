@@ -14,6 +14,7 @@ export function FeedCenter({ d, bindings, monitor }: { d: Data; bindings: () => 
   const [id, choose] = useState('')
   const [all, load] = useState<Record<string, FeedInfo[]>>({})
   const [busy, spin] = useState(false),
+    [writing, markWrite] = useState(false),
     [editing, edit] = useState(false)
   const [message, say] = useState(''),
     [error, warn] = useState('')
@@ -22,7 +23,7 @@ export function FeedCenter({ d, bindings, monitor }: { d: Data; bindings: () => 
   const selected = items.find((f) => f.id === id) ?? items[0]
   const owner = d.actor.role === 'owner'
   const locked = busy || editing
-  useUnsaved(locked)
+  useUnsaved(editing || writing)
   const refresh = async () => {
     const rev = ++seq.current
     const next = await Promise.all(
@@ -37,6 +38,7 @@ export function FeedCenter({ d, bindings, monitor }: { d: Data; bindings: () => 
     if (busy) return
     warn('')
     say('')
+    markWrite(action !== refresh)
     spin(true)
     try {
       await action()
@@ -44,6 +46,7 @@ export function FeedCenter({ d, bindings, monitor }: { d: Data; bindings: () => 
       warn(e instanceof Error ? e.message : '请求未完成')
     } finally {
       spin(false)
+      markWrite(false)
     }
   }
   useEffect(() => {

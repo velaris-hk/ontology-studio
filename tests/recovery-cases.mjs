@@ -6,19 +6,22 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { reviewFixture } from './reviewer.mjs'
 const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
-const ops = process.argv.includes('--ops')
+const dispatch = process.argv.includes('--dispatch')
+const ops = dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers')
-const prefix = ops
-  ? '.local/ops-'
-  : feed
-    ? '.local/feeds-'
-    : policy
-      ? '.local/policy-'
-      : proof
-        ? '.local/voucher-'
-        : '.local/'
+const prefix = dispatch
+  ? '.local/dispatch-'
+  : ops
+    ? '.local/ops-'
+    : feed
+      ? '.local/feeds-'
+      : policy
+        ? '.local/policy-'
+        : proof
+          ? '.local/voucher-'
+          : '.local/'
 const plans = JSON.parse(await readFile(ops ? '.local/feeds-plans.json' : prefix + 'plans.json'))
 const chain = process.argv.includes('--chain')
 const path = prefix + (chain ? 'chain-lab.json' : 'recovery-lab.json')

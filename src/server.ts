@@ -1,3 +1,5 @@
+import { dispatch, scheduleDispatch } from './dispatch.ts'
+import { consumeTicket } from './ticket-gateway.ts'
 import { fileType, renderPDF } from './recognition.ts'
 import { operations } from './operations.ts'
 import { feedCommand, schedule } from './feeds.ts'
@@ -36,6 +38,7 @@ await seed(db, !!c)
 await recoverJobs(db)
 await seedReceipts(db)
 const timer = schedule(db)
+const dispatchTimer = scheduleDispatch(db)
 await db`update runs set state='error',error='服务重启，回执待人工核对',changed_at=now() where state='running'`
 
 if (c) await recoverHolds(db, c)
@@ -106,6 +109,11 @@ const app = createServer(async (req, res) => {
     }
     if (read && path === '/api/health') {
       send({ ok: true, local: true, plugin: !!c })
+      return
+    }
+    if (path === '/v1/tickets/act') {
+      ensure(req.method === 'POST', '仅限岗位调用', 403)
+      send(await consumeTicket(req.headers.authorization, await body(req, 2048)))
       return
     }
     if (path === '/v1/rules/evaluate') {
@@ -256,7 +264,7 @@ const app = createServer(async (req, res) => {
       const position = z.enum(['care', 'finance', 'logistics', 'ops']).optional().parse(x.post)
       const role = z.enum(['owner', 'reviewer', 'viewer']).parse(x.role)
       if (position) {
-        ensure(c && s === 'haohu' && role === 'reviewer', '审核岗位仅用于补证', 403)
+        ensure(c && s === 'haohu' && role === 'reviewer', '审核岗位用于补证与工单办理', 403)
         await allow(c, 'native', position)
         const name = { care: '售后', finance: '财务', logistics: '物流', ops: '运营' }[position]
         sessions.set(session, { id: name + '复核员', role, post: position })
@@ -265,13 +273,17 @@ const app = createServer(async (req, res) => {
       return
     }
     ensure(a.role !== 'viewer', '当前为只读身份', 403)
+    if (path.startsWith('/api/dispatch/')) {
+      send(await dispatch(db, s, a, c, path.slice('/api/dispatch/'.length), x))
+      return
+    }
     if (path === '/api/vouchers/resolve') {
       ensure(c && s === 'haohu' && a.role === 'reviewer' && a.post, '请切换到指定复核岗', 403)
       await allow(c, 'native', a.post)
       send(await resolveIssue(db, s, c, a, x))
       return
     }
-    ensure(!a.post || path === '/api/supplements/review', '本岗位只可复核对应补证', 403)
+    ensure(!a.post || path === '/api/supplements/review', '本岗位只可复核对应补证和办理工单', 403)
     if (/^\/api\/rules\/(draft|simulate|submit|review|publish|probe)$/.test(path)) {
       send(await editRules(db, s, a, path.slice('/api/rules/'.length), x, c))
       return
@@ -403,7 +415,10 @@ const app = createServer(async (req, res) => {
   }
 })
 app.listen(port, '127.0.0.1', () => console.log('Ontology Studio', base))
-process.once('SIGTERM', () => clearInterval(timer))
+process.once('SIGTERM', () => {
+  clearInterval(timer)
+  clearInterval(dispatchTimer)
+})
 process.on('SIGTERM', () =>
   app.close(async () => {
     await db.end({ timeout: 3 })

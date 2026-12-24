@@ -1,3 +1,4 @@
+import { openTickets, refreshTickets } from './tickets.ts'
 import type { FeedConfig } from '../examples/feeds.ts'
 import type { DB } from './db.ts'
 import { audit } from './db.ts'
@@ -56,6 +57,7 @@ async function collect(tx: DB, s: string, id: string, changes: string[] | null) 
 export async function finishAlert(tx: DB, s: string, alert: string) {
   await tx`update proof_alerts set closed_at=clock_timestamp() where space=${s} and id=${alert} and closed_at is null
  and recovered_at is not null and not exists(select 1 from proof_impacts where space=${s} and alert=${alert} and state<>'verified')`
+  await refreshTickets(tx, s, alert)
 }
 
 // The caller owns the feed row lock. Changes, the alert and the list of affected cases commit together.
@@ -92,7 +94,9 @@ export async function incident(
     await tx`insert into proof_impacts(space,alert,run_id)
  select ${s},${alert},x from unnest(${tx.array(items.map((t) => t.id))}::uuid[]) as x
  on conflict(space,alert,run_id) do update set state='queued',detail=null,replay=null,changed_at=clock_timestamp()`
+  await openTickets(tx, s, alert)
   if (restored) await finishAlert(tx, s, alert)
+  else await refreshTickets(tx, s, alert)
   await audit(tx, s, '验真运维', restored ? '验真来源可用，核对影响范围' : '验真来源告警', id, {
     alert,
     count: items.length,

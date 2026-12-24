@@ -1,14 +1,14 @@
 # Ontology Studio
 
-**English** · [简体中文](README.zh-CN.md) · [Operations guide](docs/operations.md) · [Release notes](https://github.com/velaris-hk/ontology-studio/releases)
+**English** · [简体中文](README.zh-CN.md) · [Project map](docs/architecture.md) · [Operator guide](docs/dispatch.md) · [Contributor and AI guide](AGENTS.md) · [Release notes](https://github.com/velaris-hk/ontology-studio/releases)
 
-Ontology Studio connects a business ontology to the evidence and rules that drive decisions. Model objects and relationships on a graph, review facts extracted from documents, simulate rules, and trace a workflow decision back to its source.
+Ontology Studio connects a business decision to the objects, evidence, rules and people behind it. Define a model on a graph, review proposals extracted from documents and test a rule before it reaches a workflow.
 
-**New in 0.10.0** — The Sync Operations Center shows which cases depend on a failed verification feed. Operators can inspect the sync log, recover the connection, then recheck evidence and recalculate downstream results against the original workflow receipts.
+**What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-![Three verification feeds in the Sync Operations Center during a simulated outage](docs/v0.10/operations.png)
+![Two entries for each of three simulated feed failures, with a reminder and escalation on a return ticket](docs/v0.11/dispatch.png)
 
-*The screenshot shows a local fault drill. The workbench interface is in Simplified Chinese.*
+*New in 0.11.0* · Configure [notifications and ticket routing](docs/dispatch.md) in the workbench. The screenshot shows a local drill with synthetic records. The interface is in Simplified Chinese.
 
 ## Try it locally
 
@@ -23,7 +23,8 @@ pnpm start
 
 1. Open [Verification feeds](http://127.0.0.1:39850/#feeds) in the **皓湖电商** demo workspace. Select **O04** and **HTTP API**. Keep **演练数据** (demo data).
 2. Review the mapping, select **试查连接** (preview), then **保存并同步** (save and sync). No external account is required.
-3. Open [Sync operations](http://127.0.0.1:39850/#ops). Select **演练** to trigger a one-time query with no results. Inspect the alert and use **人工补偿** to run a fresh sync. See the [operator walkthrough](docs/operations.md) for alert handling and case replay.
+3. Open [Notifications and tickets](http://127.0.0.1:39850/#dispatch). Add a demo channel in **通知渠道**. Select your feed in **分派策略**, choose the role and channels, then publish.
+4. Select **演练** in [Sync operations](http://127.0.0.1:39850/#ops). Find the new ticket, inspect its timeline and [follow the recovery steps](docs/dispatch.md). Demo messages stay on loopback. Testing an external destination sends a real message.
 
 The standalone runner creates a local PostgreSQL cluster and binds the workbench to loopback. Set `STUDIO_PORT` or `STUDIO_PG_PORT` to override ports 39850 and 55473. Run `python3 scripts/local.py status` to inspect services and `python3 scripts/local.py stop` to stop them. Keep `.local/` private. It contains credentials, logs and database files.
 
@@ -36,6 +37,12 @@ The standalone runner creates a local PostgreSQL cluster and binds the workbench
 | [Rules](src/rulebook.ts) | Simulate a rule, require a separate reviewer, and bind its inputs and actions to a workflow step or Agent. |
 | [Verification feeds](docs/验真数据源.md) | Map HTTP API, PostgreSQL or Feishu Base fields to a verification template. Set predicates, refresh intervals and failure handling. |
 | [Sync operations](docs/operations.md) | Monitor a shared timeline, acknowledge incidents, recover a feed, and verify affected cases in batches. |
+
+## Where to start
+
+- **Operators** can [recover a failed source](docs/operations.md) or [route its alerts](docs/dispatch.md).
+- **Engineers** can [trace one decision through the code](docs/architecture.md) and read [the review and remaining limits](docs/review.md).
+- **Contributors and coding agents** can use [AGENTS.md](AGENTS.md) to select the smallest relevant checks and identify commands that change local case data.
 
 ## Running the examples
 
@@ -54,6 +61,8 @@ pnpm test
 pnpm test:feeds
 pnpm test:ops
 pnpm test:ops:ui
+pnpm test:dispatch
+pnpm test:dispatch:ui
 ```
 
 Run tests sequentially. Database tests use a dedicated `studio_test` database. Browser tests require Chrome and accept `CHROME_BIN`. Local role switching is for development. Do not expose the demo server to an untrusted network.

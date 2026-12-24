@@ -36,7 +36,7 @@ Each case runs in a database savepoint. Successful reviews remain recorded when 
 
 ## Integration notes
 
-The [operations API](../src/operations.ts) uses local session credentials. All routes are POST requests under `/api/ops/` with `?space=haohu`. Send same-origin JSON requests from the workbench. No remote webhook, email or messaging service is configured.
+The [operations API](../src/operations.ts) uses local session credentials. All routes are POST requests under `/api/ops/` with `?space=haohu`. Send same-origin JSON requests from the workbench. By default an alert stays in the workbench. To route new alerts to the designated handler or send Feishu, email or Webhook messages, configure [notifications and tickets](dispatch.md). Demo feeds use loopback recipients only.
 
 | Route | Input | Result |
 | --- | --- | --- |

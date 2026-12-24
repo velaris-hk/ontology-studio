@@ -1,0 +1,26 @@
+# Working on Ontology Studio
+
+Read [the project map](docs/architecture.md) first. The English [README](README.md) and [Chinese introduction](README.zh-CN.md) cover installation. Operators use [sync operations](docs/operations.md) and [notifications](docs/dispatch.md).
+
+## Choose the smallest useful check
+
+Run from the repository root with Node 24+, pnpm 9.15.4, Python 3.10+ and PostgreSQL 16 command line tools. The local runner needs a regular user account.
+
+| Change | Start reading | Run |
+| --- | --- | --- |
+| Object, relation or approval | `src/catalog.ts`, `src/modeling.ts`, `src/proposals.ts` | `pnpm test` |
+| Rule, simulation, role or Agent | `src/rulebook.ts`, `src/routing.ts`, `src/runs.ts`, `integrations/zhimai/runtime.ts` | `pnpm test` |
+| Evidence and verification | `src/supplements.ts`, `src/proof-store.ts`, `src/policy-engine.ts` | `pnpm test:policy`, `pnpm test:vouchers` with local recognition dependencies |
+| Verification connection | `src/feeds.ts`, `src/feed-adapters.ts`, `src/feed-schema.ts` | `pnpm test:feeds`, `pnpm test:feeds:ui` |
+| Recovery and replay | `src/feed-events.ts`, `src/operations.ts`, `src/feed-replay.ts` | `pnpm test:ops`, `pnpm test:ops:ui` |
+| Ticket, timer or notification | `examples/dispatch.ts`, `src/dispatch.ts`, `src/tickets.ts`, `src/notify.ts` | `pnpm test:dispatch`, `pnpm test:dispatch:ui` |
+
+Run `pnpm check` and `pnpm build` for TypeScript and UI changes. Run database suites sequentially. They use `studio_test` and retain fixtures between runs. Browser tests use Chrome and accept `CHROME_BIN`. The workbench speaks Simplified Chinese. Follow [DESIGN.md](DESIGN.md), preserve keyboard access and test narrow screens.
+
+## Local boundaries
+
+- `pnpm start` starts the standalone service. `pnpm local` provisions a separate Zhimai integration and needs the external host and catalog. The `:cases` and `:pilot` scripts change synthetic cases and can temporarily interrupt demo feeds. Use only with that fixture and no other active case work.
+- Edit sources in `src/`, `web/`, `integrations/` or `examples/`. Rebuild `dist/`. For a schema change add a numbered SQL file under `db/` and register it in `src/db.ts`. Installed migrations are tracked by name.
+- Keep new routes scoped by space and actor. Check role grants at execution, conditional updates by revision and idempotency on retry. Keep approvals, signed receipts and original case versions intact.
+- Use demo channels for tests. An external channel test can send a real message. Do not print or commit `.local/`, credentials, uploaded proofs, role IDs, signed runs, screenshots of private data or build output. Keep public examples synthetic.
+- Report what actually ran. Distinguish standalone, both Zhimai entries, loopback protocol acceptance and external delivery. Record any unavailable dependency.

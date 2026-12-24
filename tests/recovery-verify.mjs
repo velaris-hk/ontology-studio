@@ -2,20 +2,23 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-const ops = process.argv.includes('--ops')
+const dispatch = process.argv.includes('--dispatch')
+const ops = dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = ops
-    ? '.local/ops-'
-    : feed
-      ? '.local/feeds-'
-      : policy
-        ? '.local/policy-'
-        : proof
-          ? '.local/voucher-'
-          : '.local/'
+  prefix = dispatch
+    ? '.local/dispatch-'
+    : ops
+      ? '.local/ops-'
+      : feed
+        ? '.local/feeds-'
+        : policy
+          ? '.local/policy-'
+          : proof
+            ? '.local/voucher-'
+            : '.local/'
 const registry = proof ? JSON.parse(await readFile('examples/vouchers/issued.json')) : []
 if (policy)
   for (const x of registry.filter((t) => t.scenario === 'D1012-L1'))

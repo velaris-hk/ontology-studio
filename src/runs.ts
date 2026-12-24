@@ -296,7 +296,7 @@ export async function processRun(
           modelRev: m.rev,
           ruleRev: row.rule_rev,
           verifyRoles,
-          agent: entry === 'agent' ? (g) => team.rule(role, g) : undefined,
+          agent: entry === 'agent' ? (g) => team.invokeStudio(role, g) : undefined,
         })
       },
       async amounts() {
