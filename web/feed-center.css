@@ -1,0 +1,165 @@
+.fs-center {
+  width: min(1100px, 100%);
+  margin: 0 auto;
+  min-width: 0;
+}
+.fs-center p {
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.fs-title,
+.fs-title > div:last-child {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.fs-title {
+  justify-content: space-between;
+  margin: 0 0 22px;
+}
+.fs-title h1 {
+  margin: 0 0 5px;
+}
+.fs-title p {
+  margin: 0;
+}
+.fs-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.fs-layout aside {
+  position: sticky;
+  top: 85px;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.fs-layout aside button {
+  display: flex;
+  justify-content: start;
+  gap: 10px;
+  background: transparent;
+  box-shadow: none;
+  border: 1px solid transparent;
+  padding: 13px 10px;
+  align-items: center;
+  text-align: left;
+  font-weight: 550;
+  font-size: 14px;
+  min-height: 66px;
+  height: auto;
+  white-space: normal;
+}
+.fs-layout aside button:hover {
+  background: #f1f4fa;
+}
+.fs-layout aside button[aria-pressed='true'] {
+  background: #edf3ff;
+  color: #173f99;
+  border-color: #cbdcf9;
+}
+.fs-layout aside button > span {
+  font:
+    12px ui-monospace,
+    monospace;
+}
+.fs-layout aside button > svg {
+  margin-left: auto;
+}
+.fs-layout aside small {
+  display: block;
+  margin-top: 4px;
+  color: #536582;
+  font-size: 12px;
+  font-weight: 400;
+}
+.fs-layout aside small[data-alert='true'] {
+  color: #9d4316;
+}
+.fs-tools {
+  min-width: 0;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.fs-tools .vs-work {
+  overflow: visible;
+  scrollbar-gutter: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.fs-tools > .vs-work > .fd-bar {
+  color: #254271;
+  font-size: 15px;
+}
+.fs-tools > .vs-work > .fd-bar span {
+  color: var(--sub);
+  font-size: 12px;
+}
+.fs-tools .fd {
+  margin: 0;
+}
+.fs-tools .fd-state {
+  padding: 19px;
+}
+.fs-tools .fd-state button {
+  background: white;
+}
+.fs-status {
+  border-radius: 6px;
+  padding: 10px 13px;
+  background: #edf5ff;
+  color: #244986;
+  font-size: 13px;
+  position: sticky;
+  top: 70px;
+  z-index: 2;
+}
+.fs-status[data-error='true'] {
+  background: #fff2e7;
+}
+@media (max-width: 1040px) {
+  .fs-layout {
+    grid-template-columns: 1fr;
+  }
+  .fs-layout aside {
+    position: static;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .fs-layout aside button {
+    font-size: 13px;
+    padding: 8px;
+    gap: 6px;
+  }
+  .fs-layout aside svg {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .fs-layout {
+    gap: 14px;
+  }
+  .fs-layout aside {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fs-title {
+    margin-bottom: 12px;
+  }
+  .fs-tools .fd-state {
+    padding: 12px;
+  }
+  .fs-tools .vs-work {
+    padding: 13px;
+  }
+  .fs-layout aside button {
+    min-height: 54px;
+  }
+  .fs-tools .fd-kinds button {
+    font-size: 11px;
+  }
+}

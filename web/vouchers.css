@@ -1,0 +1,348 @@
+.vc-switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0 15px;
+  flex-wrap: wrap;
+}
+.rp .vc-switch label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+.rp .vc-switch input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  accent-color: #2552c7;
+}
+.vc-switch small,
+.vc-id,
+.vc-report small,
+.vc-drop small {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--sub);
+  font-weight: 400;
+}
+.vc-switch small {
+  flex: 1 1 235px;
+}
+.vc-form .vc-drop {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  justify-items: start;
+  align-items: center;
+  gap: 3px 14px;
+  text-align: left;
+  width: 100%;
+  padding: 17px 20px;
+  margin: 10px 0;
+  box-shadow: none;
+  white-space: normal;
+  border: 1px dashed #98afdd;
+  color: #224ab2;
+  background: #f6f9ff;
+}
+.vc-drop svg {
+  grid-row: span 2;
+}
+.vc-form .vc-drop:hover,
+.vc-form .vc-drop[data-drag='true'] {
+  background: #eaf1ff;
+  border-color: #2855c0;
+}
+.vc-form .vc-drop > * {
+  pointer-events: none;
+}
+.vc-report {
+  min-width: 0;
+  margin: 14px 0;
+  background: white;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  animation: rt-in 220ms var(--ease);
+  font-size: 13px;
+}
+.vc-report,
+.vc-form {
+  container-type: inline-size;
+}
+.vc-id,
+.vc-banner,
+.vc-checks b,
+.vc-banner a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vc-banner {
+  padding: 12px 14px;
+  color: #10614e;
+  background: #eaf6f0;
+}
+.vc-banner small,
+.vc-checks small,
+.vc-table small {
+  display: block;
+}
+.vc-banner strong {
+  font-size: 14px;
+}
+.vc-banner a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  margin-left: auto;
+  min-height: 32px;
+}
+.vc-id {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.vc-id details {
+  margin-left: auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.vc-id summary {
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--ink-secondary);
+}
+.vc-id code {
+  word-break: break-all;
+}
+.vc-checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 18px;
+  padding: 14px;
+}
+.vc-checks b {
+  gap: 5px;
+  color: #10614e;
+}
+.vc-checks small {
+  margin-top: 3px;
+}
+.vc-table {
+  font-variant-numeric: tabular-nums;
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+  color: var(--ink-secondary);
+}
+.vc-table th,
+.vc-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 9px 14px;
+  line-height: 1.45;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  font-weight: 400;
+}
+.vc-table thead th:first-child {
+  width: 24%;
+}
+.vc-table thead th:last-child {
+  width: 17%;
+}
+.vc-table thead th {
+  background: #f6f8fa;
+  font-size: 12px;
+  font-weight: 600;
+}
+.vc-table [data-result='change'] {
+  background: #f3f7ff;
+}
+.vc-table [data-result='change'] td:nth-child(n + 3) {
+  font-weight: 600;
+  color: #24479f;
+}
+.vc-table [data-result='conflict'],
+.vc-table [data-result='missing'],
+.vc-banner[data-ok='false'] {
+  background: #fff4ee;
+  color: #943814;
+}
+.vc-checks [data-ok='false'] b,
+.vc-form .vc-error {
+  color: #a43614;
+}
+.vc-spin {
+  animation: vc-turn 1.2s linear infinite;
+}
+@keyframes vc-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vc-spin,
+  .vc-report {
+    animation: none;
+  }
+}
+@container (max-width:510px) {
+  .vc-report .vc-banner a,
+  .vc-id details {
+    margin-left: 0;
+  }
+  .vc-checks {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .vc-table td,
+  .vc-table th {
+    padding: 8px 5px;
+    font-size: 12px;
+  }
+  .vc-table small {
+    font-size: 11px;
+  }
+  .vc-form .vc-drop {
+    padding: 12px;
+  }
+}
+
+.vc-tools {
+  margin-left: auto;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.vc-tools button {
+  color: inherit;
+  background: #fff;
+  box-shadow: none;
+  border: 1px solid #bedace;
+  font-size: 13px;
+  padding: 5px 10px;
+  min-height: 32px;
+}
+.vc-preview {
+  background: #edf1f5;
+  padding: 12px;
+  max-height: 520px;
+  overflow: auto;
+}
+.vc-preview img {
+  display: block;
+  width: 100%;
+  background: #fff;
+}
+.vc-preview table {
+  background: #fff;
+  font-size: 12px;
+  width: 100%;
+  border-collapse: collapse;
+}
+.vc-preview th,
+.vc-preview td {
+  padding: 9px 7px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-align: left;
+}
+.vc-preview th {
+  width: 82px;
+}
+.vc-preview tr:nth-child(2n) {
+  background: #f5f8fa;
+}
+.vc-compare[data-preview='true'] {
+  display: grid;
+  align-items: start;
+}
+@container (min-width:714px) {
+  .vc-compare[data-preview='true'] {
+    grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.45fr);
+  }
+  .vc-compare[data-preview='true'] :is(th, td) {
+    padding: 9px 7px;
+    font-size: 12px;
+  }
+}
+@container (max-width:440px) {
+  .vc-tools {
+    margin-left: 0;
+  }
+  .vc-banner {
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .vc-banner > div:first-of-type {
+    flex: 1 1 150px;
+    min-width: 0;
+  }
+  .vc-banner small {
+    line-height: 1.5;
+  }
+  .vc-table,
+  .vc-table tbody {
+    display: block;
+    min-width: 0;
+  }
+  .vc-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .vc-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 5px 9px;
+    padding: 9px 12px;
+    border-top: 1px solid var(--line);
+  }
+  .vc-table tbody tr :is(th, td) {
+    width: auto;
+    border: none;
+    padding: 0;
+    background: transparent;
+    overflow-wrap: anywhere;
+  }
+  .vc-report .vc-table tbody tr > th:first-child {
+    width: 100%;
+    justify-self: stretch;
+    grid-row: 1;
+    grid-column: 1/-1;
+    padding-right: 38px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .vc-table tbody tr th small {
+    display: inline-block;
+    margin-left: 6px;
+    font-weight: 400;
+  }
+  .vc-table tbody tr td:last-child {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+  .vc-table tbody tr td:nth-child(2)::before,
+  .vc-table tbody tr td:nth-child(3)::before {
+    display: block;
+    color: var(--sub);
+    font-size: 11px;
+    font-weight: 400;
+  }
+  .vc-table tbody tr td:nth-child(2)::before {
+    content: '原案';
+  }
+  .vc-table tbody tr td:nth-child(3)::before {
+    content: '识别值';
+  }
+}

@@ -1,0 +1,304 @@
+.mapPanel {
+  container: graph / inline-size;
+}
+.toolbar .segments,
+.toolbar .add {
+  flex-shrink: 0;
+}
+.toolbar .search {
+  min-width: 0;
+}
+.toolbar .search input {
+  max-width: 100%;
+}
+@container graph (max-width:805px) {
+  .toolbar .legend {
+    display: none;
+  }
+}
+@container graph (max-width:457px) {
+  .toolbar .add span,
+  .toolbar .spacer {
+    display: none;
+  }
+  .toolbar .search {
+    flex: 1;
+  }
+  .toolbar .search input {
+    width: 100%;
+  }
+}
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateX(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes handover {
+  from {
+    transform: translateY(2px) rotate(-7deg) scale(0.94);
+  }
+  to {
+    transform: translateY(0) rotate(0) scale(1);
+  }
+}
+@keyframes trace {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  18%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+@keyframes pressIn {
+  from {
+    opacity: 0.4;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+main,
+.gateIntro,
+.approval,
+.totals,
+.journeyTitle strong,
+.sources details[open] .srcRow,
+.inspector .tabs + *,
+.fileState,
+.panel > details[open] > :not(summary) {
+  animation: reveal 180ms var(--ease-out) backwards;
+}
+.inspector,
+.drawer nav,
+.cases section {
+  animation: unfold 230ms var(--ease-drawer) backwards;
+}
+.sources details[open] .srcRow:nth-of-type(2),
+.totals > div:nth-child(2) {
+  animation-delay: 40ms;
+}
+.sources details[open] .srcRow:nth-of-type(3),
+.totals > div:nth-child(3) {
+  animation-delay: 80ms;
+}
+.totals > div {
+  animation: reveal 200ms var(--ease-out) backwards;
+}
+.gateModes [aria-pressed='true'] svg,
+nav button[aria-current] svg,
+.node[aria-pressed='true'] .symbol {
+  animation: pressIn 180ms var(--ease-out);
+}
+.app button:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: 110ms;
+}
+.board {
+  transition: transform 210ms var(--ease-out);
+}
+.wires .signal {
+  opacity: 0;
+  pointer-events: none;
+  fill: var(--accent);
+}
+@supports (offset-path: path('M0 0L10 10')) {
+  .wires .signal {
+    animation: trace 280ms var(--ease-out);
+  }
+}
+.journey {
+  flex-shrink: 0;
+}
+.journeyTitle {
+  min-width: 0;
+}
+.lineup .here svg {
+  animation: handover 230ms var(--ease-out);
+  transform-origin: 50% 90%;
+}
+.lineup > button svg {
+  transition:
+    transform 180ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+.lineup > button:disabled {
+  opacity: 1;
+  background: var(--surface-subtle);
+  color: var(--sub);
+}
+.lineup > button.visited:not(.here) .foil {
+  fill: #ffe3a0;
+}
+.lineup > button.visited:not(.here) svg {
+  color: #425374;
+}
+.lineup > button.here .foil {
+  fill: #ffdd86;
+}
+.lineup > button.here {
+  background: #f5f8ff;
+}
+.lineup > button.here span small {
+  font-weight: 600;
+}
+.lineup .travelled,
+.lineup .cursor {
+  transition: transform 260ms var(--ease-in-out);
+}
+.cases tr[aria-current='step'] {
+  background: var(--accent-soft);
+}
+.cases tr[aria-current='step'] td:first-child code {
+  background: var(--accent);
+  color: white;
+}
+.cases .picker .pick {
+  padding: 8px;
+  gap: 6px;
+}
+.cases .picker .pick small {
+  font-size: 11px;
+}
+.preview {
+  display: grid;
+  gap: 16px;
+}
+.preview details summary {
+  font-weight: 550;
+}
+.preview details p {
+  margin-top: 8px;
+}
+.preview input {
+  max-width: 100%;
+  width: 100%;
+}
+.preview .fileState {
+  background: var(--surface-muted);
+  padding: 12px 15px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.fileState b {
+  color: var(--ok-fg);
+}
+.preview footer {
+  padding-top: 0;
+}
+.sourceTools button {
+  font-size: 12.5px;
+}
+.ticket code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.ticket {
+  min-width: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .lineup > button:hover:not(:disabled) svg {
+    transform: translateY(-2px) rotate(3deg);
+  }
+}
+@media (min-width: 940px) {
+  .explore {
+    min-height: 788px;
+  }
+  .lineup > button {
+    justify-content: center;
+    padding: 7px 8px;
+  }
+  .lineup > button svg {
+    width: clamp(43px, 3.7vw, 62px);
+    height: auto;
+  }
+}
+@media (min-width: 940px) and (max-height: 840px) {
+  .explore {
+    padding-block: calc(var(--top) + 12px) 12px;
+  }
+  .explore .heading {
+    margin-bottom: 10px;
+  }
+  .journey {
+    padding-block: 8px;
+    margin-bottom: 10px;
+  }
+  .result {
+    min-height: 50px;
+    padding-block: 7px;
+    margin-top: 10px;
+  }
+}
+@media (max-width: 680px) {
+  .ticket {
+    flex-wrap: wrap;
+  }
+  .ticket code {
+    font-size: 11px;
+  }
+  .approval .actions button {
+    white-space: normal;
+  }
+  .gateIntro .inline,
+  .approval .inline {
+    flex-wrap: wrap;
+  }
+  .journeyTitle small {
+    display: none;
+  }
+  .journeyTitle .deck {
+    gap: 3px;
+  }
+  .journeyTitle .deck button {
+    padding: 4px 7px;
+    min-height: 30px;
+  }
+  .sources .panel {
+    overflow: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .app button:active:not(:disabled),
+  .lineup > button:hover:not(:disabled) svg,
+  .node:hover:not(:disabled) {
+    transform: none;
+  }
+}

@@ -1,0 +1,364 @@
+"""Local development only. Never inherit an external database URL or Paperclip profile."""
+
+import os
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parents[1]
+HOME = BASE / ".local"
+HOST = "127.0.0.1"
+PG = int(os.environ.get("STUDIO_PG_PORT", "55473"))
+PC = int(os.environ.get("STUDIO_PC_PORT", "39851"))
+WEB = int(os.environ.get("STUDIO_PORT", "39850"))
+PAPER = Path(os.environ.get("PAPERCLIP_DIR", BASE.parent / "paperclip-zh")).resolve()
+
+
+def find_node():
+    candidates = [os.environ.get("NODE24"), shutil.which("node")]
+    if shutil.which("pnpm"):
+        candidates.append(str(Path(shutil.which("pnpm")).parent / "node"))
+    for exe in candidates:
+        if (
+            exe
+            and Path(exe).is_file()
+            and int(
+                subprocess.check_output(
+                    [exe, "-p", "process.versions.node.split('.')[0]"]
+                ).strip()
+            )
+            >= 24
+        ):
+            return exe
+    raise RuntimeError("Select Node 24+ or set NODE24=/absolute/path/to/node")
+
+
+NODE = find_node()
+os.umask(0o077)
+HOME.mkdir(exist_ok=True, mode=0o700)
+ENV = {
+    "PATH": str(Path(NODE).parent) + os.pathsep + os.environ["PATH"],
+    "HOME": str(HOME),
+    "LANG": "en_US.UTF-8",
+    "TZ": "Asia/Shanghai",
+    "TMPDIR": os.environ.get("TMPDIR", "/tmp"),
+    "NO_PROXY": HOST + ",localhost",
+}
+DATA = str(HOME / "pg")
+
+
+def cmd(args, extra=None, **kwargs):
+    return subprocess.run(
+        args, cwd=BASE, env={**ENV, **(extra or {})}, check=True, **kwargs
+    )
+
+
+def secret(key):
+    p = HOME / (key + ".key")
+    if not p.exists():
+        p.write_text(secrets.token_hex(24))
+    return p.read_text().strip()
+
+
+def dsn(user):
+    return f"postgresql://{user}:{secret(user)}@{HOST}:{PG}/{user}"
+
+
+def portfree(port):
+    with socket.socket() as s:
+        try:
+            # A stopped local API can still have client sockets in TIME_WAIT.
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind((HOST, port))
+            s.listen(1)
+        except OSError:
+            raise RuntimeError(
+                f"Local port {port} already occupied. Refusing to reuse an unrelated service."
+            )
+
+
+def pgstatus():
+    return (HOME / "pg/PG_VERSION").exists() and subprocess.run(
+        ["pg_ctl", "-D", DATA, "status"],
+        env=ENV,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    ).returncode == 0
+
+
+def postgres():
+    owner = secret("owner")
+    if not (HOME / "pg/PG_VERSION").exists():
+        portfree(PG)
+        cmd(
+            [
+                "initdb",
+                "--no-locale",
+                "-E",
+                "UTF8",
+                "-U",
+                "studio_owner",
+                "--auth=scram-sha-256",
+                "--pwfile",
+                str(HOME / "owner.key"),
+                "-D",
+                DATA,
+            ],
+            stdout=subprocess.DEVNULL,
+        )
+    if not pgstatus():
+        portfree(PG)
+        cmd(
+            [
+                "pg_ctl",
+                "-D",
+                DATA,
+                "-o",
+                f"-h {HOST} -p {PG} -c unix_socket_directories=''",
+                "-l",
+                str(HOME / "postgres.log"),
+                "-w",
+                "start",
+            ]
+        )
+
+    def query(q):
+        return cmd(
+            [
+                "psql",
+                "-X",
+                "-h",
+                HOST,
+                "-p",
+                str(PG),
+                "-U",
+                "studio_owner",
+                "-d",
+                "postgres",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-Atq",
+            ],
+            {"PGPASSWORD": owner},
+            input=q,
+            text=True,
+            stdout=subprocess.PIPE,
+        ).stdout.strip()
+
+    for user in ["studio", "studio_test", "zhimai"]:
+        if not query(f"SELECT 1 FROM pg_roles WHERE rolname='{user}'"):
+            query(f"CREATE ROLE {user} LOGIN PASSWORD '{secret(user)}'")
+        if not query(f"SELECT 1 FROM pg_database WHERE datname='{user}'"):
+            query(f"CREATE DATABASE {user} OWNER {user}")
+        query(f"REVOKE CONNECT ON DATABASE {user} FROM PUBLIC")
+
+
+def alive(name):
+    path = HOME / (name + ".pid")
+    if not path.exists():
+        return None
+    pid = int(path.read_text())
+    check = subprocess.run(
+        ["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True
+    )
+    if str(HOME / (name + ".marker")) in check.stdout:
+        return pid
+
+
+def stop(name):
+    pid = alive(name)
+    if pid:
+        os.killpg(pid, signal.SIGTERM)
+        for _ in range(70):
+            if not alive(name):
+                return
+            time.sleep(0.1)
+        raise RuntimeError(name + " did not shut down")
+
+
+def run(name, port, args, cwd, extra, health):
+    if not alive(name):
+        portfree(port)
+        with (HOME / (name + ".log")).open("ab") as stream:
+            proc = subprocess.Popen(
+                [NODE, *args, str(HOME / (name + ".marker"))],
+                cwd=cwd,
+                env={**ENV, **extra},
+                start_new_session=True,
+                stdin=subprocess.DEVNULL,
+                stdout=stream,
+                stderr=stream,
+            )
+        (HOME / (name + ".pid")).write_text(str(proc.pid))
+    for _ in range(150):
+        try:
+            with urllib.request.urlopen(
+                f"http://{HOST}:{port}" + health, timeout=1
+            ) as res:
+                if res.status == 200:
+                    print(f"{name} ready at http://{HOST}:{port}", flush=True)
+                    return
+        except Exception:
+            pass
+        if not alive(name):
+            break
+        time.sleep(0.5)
+    raise RuntimeError(f"Check .local/{name}.log")
+
+
+def paper():
+    if not (PAPER / "packages/plugins/plugin-zhimai-org/dist/worker.js").exists():
+        raise RuntimeError("Build the Zhimai org plugin in PAPERCLIP_DIR first")
+    run(
+        "paperclip",
+        PC,
+        ["--import", "tsx", "src/index.ts"],
+        PAPER / "server",
+        {
+            "PAPERCLIP_HOME": str(HOME / "paperclip"),
+            "PAPERCLIP_INSTANCE_ID": "studio",
+            "PAPERCLIP_DEPLOYMENT_MODE": "local_trusted",
+            "PAPERCLIP_DEPLOYMENT_EXPOSURE": "private",
+            "HOST": HOST,
+            "PORT": str(PC),
+            "DATABASE_URL": dsn("zhimai"),
+            "SERVE_UI": "true",
+            "PAPERCLIP_AGENT_JWT_SECRET": secret("agent-jwt"),
+            "PAPERCLIP_API_URL": f"http://{HOST}:{PC}",
+            "PAPERCLIP_MIGRATION_AUTO_APPLY": "true",
+            "HEARTBEAT_SCHEDULER_ENABLED": "false",
+            "PAPERCLIP_TELEMETRY_DISABLED": "true",
+            "NODE_ENV": "development",
+        },
+        "/api/health",
+    )
+
+
+def main(action):
+    if action == "rehost":
+        stop("paperclip")
+        action = "start"
+    if action == "stop":
+        stop("studio_test")
+        stop("studio")
+        stop("paperclip")
+        if pgstatus():
+            cmd(["pg_ctl", "-D", DATA, "-m", "fast", "-w", "stop"])
+        return
+    if action == "status":
+        print(
+            {
+                "postgres": pgstatus(),
+                "paperclip": alive("paperclip"),
+                "studio": alive("studio"),
+            }
+        )
+        return
+    postgres()
+    if action == "db":
+        return
+    if action == "feeds-test":
+        cmd([NODE, "--test", "tests/feeds.test.ts"], {"DATABASE_URL": dsn("studio_test")})
+        return
+    if action == "test":
+        cmd(
+            [
+                NODE,
+                "--test",
+                "tests/core.test.ts",
+                "tests/proposals.test.ts",
+                "tests/execution.test.ts",
+            ],
+            {"DATABASE_URL": dsn("studio_test")},
+        )
+        return
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui"):
+        testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
+        portfree(testport)
+        cmd([NODE, "scripts/build.mjs"])
+        run(
+            "studio_test",
+            testport,
+            ["src/server.ts"],
+            BASE,
+            {
+                "STUDIO_APP_DIR": str(HOME / "test_apps"),
+                "PORT": str(testport),
+                "DATABASE_URL": dsn("studio_test"),
+                "LOCAL_STUDIO": "1",
+            },
+            "/api/health",
+        )
+        try:
+            cmd(
+                [
+                    NODE,
+                    {
+                        "ui-test": "tests/studio.mjs",
+                        "feeds-ui": "tests/feed-center.mjs",
+                        "modeling-test": "tests/modeling.mjs",
+                        "canvas-test": "tests/canvas.mjs",
+                    }[action],
+                ],
+                {
+                    "STUDIO_APP_DIR": str(HOME / "test_apps"),
+                    "STUDIO_PORT": str(testport),
+                    "CHROME_BIN": os.environ.get("CHROME_BIN", ""),
+                    "MODELING_DEEP": os.environ.get("MODELING_DEEP", "0"),
+                },
+            )
+        finally:
+            stop("studio_test")
+        return
+    if action != "standalone":
+        paper()
+    if action == "paper":
+        return
+    extra = {"PORT": str(WEB), "DATABASE_URL": dsn("studio"), "LOCAL_STUDIO": "1"}
+    if action != "standalone":
+        extra["ZHIMAI_ORIGIN"] = f"http://{HOST}:{PC}"
+        if os.environ.get("HAOHU_CATALOG"):
+            extra["HAOHU_CATALOG"] = str(Path(os.environ["HAOHU_CATALOG"]).resolve())
+        cmd(
+            [
+                NODE,
+                "--import",
+                str(PAPER / "server/node_modules/tsx/dist/loader.mjs"),
+                "scripts/provision.mjs",
+                str(PAPER),
+            ],
+            extra,
+        )
+    if action == "provision":
+        return
+    stop("studio")
+    cmd([NODE, "scripts/build.mjs"])
+    run("studio", WEB, ["src/server.ts"], BASE, extra, "/api/health")
+
+
+if __name__ == "__main__":
+    operation = sys.argv[1] if len(sys.argv) > 1 else "start"
+    if operation not in [
+        "start",
+        "paper",
+        "db",
+        "standalone",
+        "test",
+        "status",
+        "stop",
+        "provision",
+        "rehost",
+        "ui-test",
+        "modeling-test",
+        "canvas-test",
+        "feeds-test",
+        "feeds-ui",
+    ]:
+        raise SystemExit("Unknown operation")
+    main(operation)

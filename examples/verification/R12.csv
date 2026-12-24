@@ -1,0 +1,7 @@
+﻿所属订单,入口,签发方,状态,SHA256,订单行号,分摊单号,分摊底稿编号,明细凭据,变动费用,未分摊金额,分摊版本,是否暂估
+D1012-L1,native,皓湖模拟财务部,valid,95a0312ac9ff705bfb438a147307e72ae7174b8695ff0f07d9acd3533bf92e63,D1012-L1,AL-1012,WS-101267,CB-101267,95,7,alloc-demo-v2,否
+D1012-L1,native,皓湖模拟财务部,valid,0d2860bbef752c9d5cd9f7f68f2eee8f616b22f55bf0ae65f422d5be2a587f36,D1012-L1,AL-1012,WS-101267,CB-101267,95,7,alloc-demo-v2,否
+D1013-L1,native,皓湖模拟财务部,valid,5586aaefd025ec13c5274118111c4e31d4c30915f2f7020ec274dd48265536db,D1013-L1,AL-1013,WS-101367,CB-101367,95,7,alloc-demo-v2,否
+D1012-L1,agent,皓湖模拟财务部,valid,45b36a79ece215da7d86d453909dfdbf1ebb10450066e6209ebabd3611a44f3e,D1012-L1,AL-1012,WS-101283,CB-101283,95,7,alloc-demo-v2,否
+D1012-L1,agent,皓湖模拟财务部,valid,a6af0e7f40830ed711ba7c8634401a59ec1548935c0248e045983ae2fa3d079a,D1012-L1,AL-1012,WS-101283,CB-101283,95,7,alloc-demo-v2,否
+D1013-L1,agent,皓湖模拟财务部,valid,5dfcfbe4f8b8ae709299511e567ddf1d0bcf441c0815418bcccd9035cb25e7d9,D1013-L1,AL-1013,WS-101383,CB-101383,95,7,alloc-demo-v2,否
