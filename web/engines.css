@@ -155,6 +155,23 @@ dialog.engine-panel {
   width: 100%;
   min-width: 0;
 }
+.en-data.en-loop form {
+  display: grid;
+  align-items: stretch;
+  margin-top: 12px;
+}
+.en-data.en-loop form button,
+.en-data.en-loop > button {
+  justify-self: start;
+}
+.en-data.en-loop textarea {
+  width: 100%;
+  min-height: 4.5rem;
+}
+.en-data.en-loop ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
 .en-content a {
   display: inline-flex;
   align-items: center;

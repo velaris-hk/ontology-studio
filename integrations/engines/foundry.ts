@@ -19,11 +19,12 @@ const upload = z.object({
 export const native = 'http://127.0.0.1:39893'
 const origin = 'http://127.0.0.1:39894'
 export function foundry(token: string) {
-  async function request(path: string, data?: object) {
+  async function request(path: string, data?: object, method?: 'GET' | 'POST' | 'PATCH') {
+    const verb = method ?? (data ? 'POST' : 'GET')
     const res = await fetch(origin + path, {
       headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-      method: data ? 'POST' : 'GET',
-      body: data ? JSON.stringify(data) : undefined,
+      method: verb,
+      body: verb === 'GET' ? undefined : JSON.stringify(data ?? {}),
       redirect: 'error',
       signal: AbortSignal.timeout(22000),
     })
@@ -41,8 +42,8 @@ export function foundry(token: string) {
     const workspace = workspaces.find((w) => w.slug === 'my-workspace')
     ensure(workspace, '请先创建 Helix 本地工作区')
     const workspaceId = workspace.id
-    const call = (path: string, data?: object) =>
-      request('/v1/workspaces/' + workspace.id + '/foundry' + path, data)
+    const call = (path: string, data?: object, method?: 'GET' | 'POST' | 'PATCH') =>
+      request('/v1/workspaces/' + workspace.id + '/foundry' + path, data, method)
     const { ontologies } = z.object({ ontologies: z.array(item) }).parse(await call('/ontologies'))
     const targets = ontologies.filter((o) => o.name === 'Velaris Haohu')
     ensure(targets.length === 1, '请绑定唯一的 Velaris Haohu 演练本体')

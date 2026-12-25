@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { ensure } from '../../src/shared.ts'
 import { csv, projectionFields, type Projection } from './plan.ts'
 import type { Foundry } from './foundry.ts'
-import { read } from './lifecycle.ts'
+import { answerConfirmed, read } from './lifecycle.ts'
 import { digest } from './snapshot.ts'
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
@@ -127,19 +127,17 @@ export async function advanceGraph(
   const phase = g.status.replace('ONTOLOGY_GENERATION_STATUS_', '')
   const received = (record: typeof g) => {
     const q = ref.pending
+    if (!q || !reply) return false
+    const sent = reply
     return (
-      !!q &&
-      !!reply &&
       record.id === g.id &&
       record.questionRound === q.round &&
-      q.round === reply.round &&
-      q.ids.length === reply.answers.length &&
-      q.ids.every((id, i) =>
-        record.questions.some(
-          (t) =>
-            t.id === id && !t.leftToAgent && t.answer?.questionId === id && t.answer.text === reply!.answers[i],
-        ),
-      )
+      q.round === sent.round &&
+      q.ids.length === sent.answers.length &&
+      answerConfirmed(record, {
+        round: sent.round,
+        answers: q.ids.map((questionId, i) => ({ questionId, text: sent.answers[i] })),
+      })
     )
   }
   // Recover a reply acknowledged upstream before a local restart without sending it twice.
