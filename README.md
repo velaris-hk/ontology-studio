@@ -6,7 +6,11 @@ Ontology Studio connects a business decision to its data, rules, evidence and re
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-**New in 0.23.0 · [Helix ontology workbench](docs/foundry-workbench.md)**
+**New in 0.24.0 · [Chinese conversations with Helix Founder](docs/founder.md)**
+
+Describe a model, query a published graph or propose a configuration change from one Studio conversation. Check Analyst evidence and simulation results before independent review. The pilot compared three Haohu scenarios across both Zhimai entry points and built a separate equipment graph from two CSV files in an empty enterprise workspace.
+
+**[Helix ontology workbench](docs/foundry-workbench.md)**
 
 Bind a workspace, select documents or synced connectors and describe a graph. Answer questions, preview a version and recover interrupted operations in Studio. An independent reviewer checks the evidence before release. The pilot verified six new Zhimai cases and a separate inventory graph in an empty enterprise workspace.
 

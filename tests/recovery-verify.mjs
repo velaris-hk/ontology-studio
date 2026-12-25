@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto'
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
-const foundry = process.argv.includes('--foundry')
+const founder = process.argv.includes('--founder')
+const foundry = founder || process.argv.includes('--foundry')
 const notices = foundry || process.argv.includes('--notifications')
 const orchestration = notices || process.argv.includes('--orchestration')
 const background = process.argv.includes('--jobs')
@@ -20,7 +21,7 @@ const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
+  prefix = founder ? '.local/founder24-' : foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
     ? '.local/insights18-'
     : studio
       ? '.local/studio17-'
@@ -134,7 +135,7 @@ const verifyFiles = (r) => {
 const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 const { rules, items } = JSON.parse(await readFile(prefix + 'recovery-lab.json'))
 const plans = JSON.parse(
-  await readFile(ops && !implementation && !center ? '.local/feeds-plans.json' : prefix + 'plans.json'),
+  await readFile(ops && !implementation && !center ? '.local/feeds-plans.json' : founder ? '.local/foundry23-plans.json' : prefix + 'plans.json'),
 )
 const req = await fetch(url + '/api/state?space=haohu', { redirect: 'error' })
 assert.equal(req.status, 200, 'Studio failed to verify the local host or session')

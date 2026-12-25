@@ -14,7 +14,15 @@ const read = (file: File) =>
     r.readAsDataURL(file)
   })
 
-export function Materials({ busy, run }: { busy: boolean; run: (params: object) => void }) {
+export function Materials({
+  busy,
+  run,
+  sample,
+}: {
+  busy: boolean
+  sample: boolean
+  run: (params: object) => void
+}) {
   const input = useRef<HTMLInputElement>(null)
   const [limit, set] = useState('48'),
     [error, warn] = useState(''),
@@ -60,16 +68,18 @@ export function Materials({ busy, run }: { busy: boolean; run: (params: object) 
         <FolderUp size={16} />
         上传资料
       </button>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => {
-          warn('')
-          run({ demo: true, limit: +limit })
-        }}
-      >
-        载入皓湖示例
-      </button>
+      {sample && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            warn('')
+            run({ demo: true, limit: +limit })
+          }}
+        >
+          载入皓湖示例
+        </button>
+      )}
       <details>
         <summary>更多选项</summary>
         <div className="impl-options">

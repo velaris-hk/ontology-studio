@@ -83,7 +83,7 @@ export function FoundryWorkbench({
         connect([])
         pick('')
         find('')
-        if (action === 'reset') type('')
+        if (action === 'reset') type(initial)
       }
       if (action !== 'status') {
         answer({})
@@ -296,6 +296,7 @@ export function FoundryWorkbench({
             )}
           </>
         )}
+        {b?.published && initial && <p className="fa-user">本次建模需求　{initial}</p>}
         {b?.draft && (
           <>
             {b.draft.goal.length > 140 ? (
@@ -520,7 +521,7 @@ export function FoundryWorkbench({
               !b.pending &&
               (b.published || !b.draft || !load || b.draft.first) && (
                 <button className={b.published ? 'primary' : ''} onClick={() => act('reset')}>
-                  {b.published ? '新建建模任务' : '归档当前任务'}
+                  {b.published ? (initial ? '使用本次需求新建版本' : '新建建模任务') : '归档当前任务'}
                 </button>
               )}
             <details>

@@ -1,3 +1,4 @@
+import { founder } from './founder.ts'
 import { workbench } from './foundry-workbench.ts'
 import { startBot } from './job-feishu.ts'
 import { startDelivery } from './job-outbox.ts'
@@ -404,6 +405,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     ensure(a.role !== 'viewer', '当前为只读身份', 403)
+    if (path === '/api/center/founder') {
+      send(await founder(db, s, user, s === 'haohu' ? c : null, x))
+      return
+    }
     if (path === '/api/center/foundry') {
       send(await workbench(db, s, user, x))
       return

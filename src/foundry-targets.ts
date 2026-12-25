@@ -1,3 +1,5 @@
+import type { Access } from './access.ts'
+import { can } from '../examples/access.ts'
 import { ensure } from './shared.ts'
 import { lstat, readFile } from 'node:fs/promises'
 import { z } from 'zod'
@@ -29,9 +31,31 @@ const grant = z.strictObject({
   workspace: key,
   ontology: key,
   credential: key,
+  founder: z.boolean().optional(),
 })
 export type Target = z.infer<typeof grant>
-export const fingerprint = (t: Target) => digest(JSON.stringify(t))
+// A change to the read-only assistant grant does not invalidate an approved graph.
+export const fingerprint = (t: Target) => digest(JSON.stringify({ ...t, founder: undefined }))
+// Before binding, an opted-in target can start the modeling flow. Once bound,
+// only the exact active grant can authorize the assistant.
+export function canUseFounder(u: Access, grants: Target[], binding?: Record<string, unknown>) {
+  const p = u.view.current
+  return (
+    u.actor.role === 'owner' &&
+    p.key === 'owner' &&
+    can(p, 'source') &&
+    can(p, 'download') &&
+    can(p, 'apps') &&
+    grants.some(
+      (t) =>
+        t.founder &&
+        t.issuer === u.identity.issuer &&
+        (!binding ||
+          (binding.issuer === t.issuer && binding.target === t.key && binding.fingerprint === fingerprint(t))),
+    )
+  )
+}
+
 export const workspaceKey = (t: Target) => digest(JSON.stringify([t.origin, t.workspace]))
 export function allowedTargets(input: unknown, space: string, issuer: string) {
   const list = z.array(grant).parse(input)

@@ -1,4 +1,4 @@
-import { inventory } from './foundry-targets.ts'
+import { canUseFounder, inventory } from './foundry-targets.ts'
 import {
   checkpoint,
   enqueue,
@@ -162,10 +162,16 @@ export async function center(
       and ${owner ? db`author=${actor}` : db`stage in ('pending','approved','rejected','published')`}
       order by (id=${selected ?? null}::uuid) desc,(stage='pending') desc,changed_at desc limit 40`
     const { base, catalog } = await context(db, s, a, c)
+    const targets = await inventory(s, a.identity.issuer).catch(() => [])
+    const [binding] =
+      owner && targets.some((t) => t.founder)
+        ? await db`select issuer,target,fingerprint from foundry_bindings where space=${s}`
+        : []
     return {
       background: supportsJobs(a) && !!provider(),
       needsGrant: owner && (await grantStatus(db, s, a)).active === false,
-      foundry: (await inventory(s, a.identity.issuer).catch(() => [])).length > 0,
+      foundry: targets.length > 0,
+      founder: canUseFounder(a, targets, binding),
       engines: enginesEnabled(s, a, !!c),
       provider: provider(),
       plans: rows.map((row) => {

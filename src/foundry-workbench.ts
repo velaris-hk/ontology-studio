@@ -151,7 +151,7 @@ const controls = (b?: Binding) => ({ seq: b?.seq ?? 0, revision: b?.revision })
 function current(b: Binding | undefined, seq: number, rev?: string) {
   ensure((b?.seq ?? 0) === seq && b?.revision === rev, '工作区绑定或任务已更新，请刷新')
 }
-async function verifyAccess(tx: DB, s: string, u: Access) {
+export async function verifyAccess(tx: DB, s: string, u: Access) {
   const [v] =
     await tx`select issuer,version from access_versions where space=${s} order by version desc limit 1`
   ensure(

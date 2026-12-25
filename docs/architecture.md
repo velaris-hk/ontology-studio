@@ -20,6 +20,8 @@ For [delegated work](communications.md), the [session adapter](../integrations/z
 
 ## Trace an engine request
 
+[Chinese Founder](founder.md) starts in the [Studio composer](../web/founder.tsx). The [router](../src/founder.ts) checks the active grant and sends read-only graph questions to [native turns](../integrations/engines/founder.ts). Modeling opens the workbench with the stated goal. Configuration requests reuse the [proposal compiler](../src/config-center.ts), background jobs and review flow. Only conversation references and digests enter the receipt journal. Helix serves the answers.
+
 The [Helix workbench](foundry-workbench.md) accepts explicit sources in an empty or existing Studio workspace. [Target grants](../src/foundry-targets.ts) restrict the issuer, space and remote resources. [Operations](../src/foundry-workbench.ts) retain checkpoints in engine receipts and recheck the graph before publishing. [New cases](../src/foundry-runtime.ts) verify and pin the approved release.
 
 The optional [local lab](engines.md) starts in [the engine panel](../web/engines.tsx). It posts a versioned action to [the owner-only controller](../src/engines.ts) via `/api/center/engines`. [Projection](../integrations/engines/snapshot.ts) filters the signed cases. [Helix](../integrations/engines/foundry.ts) and [NVIDIA](../integrations/engines/nvidia.ts) own their respective services. [Verification](../integrations/engines/verify.ts) reads the selected load and checks amounts, provenance and graph edges. Business publication still runs through the existing approval path.

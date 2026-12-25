@@ -33,13 +33,22 @@ try {
     }
     await page.setViewportSize({ width: 1360, height: 940 })
   }
+  const openModel = async () => {
+    const button = page.getByRole('button', { name: '本体建模', exact: true })
+    // A workspace without the optional assistant can still open the workbench directly.
+    await panel.or(button).first().waitFor()
+    if (await button.isVisible()) await button.click()
+  }
   await page.goto(origin + '/#center')
-  await page.getByRole('button', { name: '本体建模', exact: true }).click()
+  await openModel()
   await check('Review', 'StockItem')
   await panel.getByText('返回工作室').click()
   await page.getByLabel('切换工作区').selectOption('blank23')
+  await page.locator('.cc-top p').filter({ hasText: '独立企业' }).waitFor()
+  await openModel()
   await check('StockItem', 'Review')
   await page.reload()
+  await openModel()
   await check('StockItem', 'Review')
   assert.deepEqual(errors, [])
   console.log('PASS published graphs at four widths, workspace switch and reload')

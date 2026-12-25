@@ -1,3 +1,4 @@
+import { FounderChat, useFounder } from './founder.tsx'
 import { FoundryWorkbench } from './foundry.tsx'
 import { Progress, useJob } from './jobs.tsx'
 import { Orchestration, OutcomeCheck } from './orchestration.tsx'
@@ -68,6 +69,7 @@ type Plan = {
 type Board = {
   background?: boolean
   needsGrant?: boolean
+  founder?: boolean
   foundry?: boolean
   engines?: boolean
   plans: Plan[]
@@ -398,6 +400,9 @@ export function ConfigurationCenter({
     [error, warn] = useState('')
   const owner = d.access.current.key === 'owner',
     p = board?.plans.find((t) => t.id === id)
+  const founderEnabled = !!board?.founder && owner
+  const chat = useFounder(d.space.id, founderEnabled && !modeling)
+  const chatting = founderEnabled && !p && !reading && !loaded && !tracked
   const reviewable = (item: Plan) => item.stage === 'pending' && item.author !== d.actor.id
   const recent = owner ? board?.plans : board?.plans.filter(reviewable)
   const dirty = !!(loaded || text.trim() || note.trim())
@@ -506,7 +511,20 @@ export function ConfigurationCenter({
         window.dispatchEvent(new Event('studio-settings'))
         return
       }
-      const x = await call(action, { background, ...(p ? { id: p.id, revision: p.revision } : {}), ...extra })
+      let x
+      if (action === 'founder') {
+        const answer = await chat.send(text, !!board?.background && !board?.needsGrant)
+        if (!answer) return
+        if (answer.route === 'model') {
+          setModeling(true)
+          return
+        }
+        if (answer.route !== 'settings') {
+          if (!answer.route) edit('')
+          return
+        }
+        x = answer.result
+      } else x = await call(action, { background, ...(p ? { id: p.id, revision: p.revision } : {}), ...extra })
       if (x.reading) {
         showReading(x.reading)
         edit('')
@@ -557,7 +575,7 @@ export function ConfigurationCenter({
         className="cc-compose"
         onSubmit={(e) => {
           e.preventDefault()
-          void act(loaded || p?.body.discovery ? 'describe' : 'converse', {
+          void act(chatting ? 'founder' : loaded || p?.body.discovery ? 'describe' : 'converse', {
             text,
             ...(loaded ? { discovery: loaded.id } : {}),
             ...(reading ? { previous: { question: reading.question, stamp: reading.stamp } } : {}),
@@ -575,30 +593,41 @@ export function ConfigurationCenter({
             }
           }}
           placeholder={
-            reading
-              ? '继续追问，或说明想修改哪一项…'
-              : p
-                ? '补充条件，或说明要调整的内容…'
-                : '例如，退款到账由谁审核？如果把未分摊上限调到 12 元，哪些订单会受影响？'
+            chatting
+              ? chat.last
+                ? '继续提问，或描述需要调整的配置…'
+                : chat.view?.published
+                  ? '想了解哪些业务数据，或调整什么规则？'
+                  : '描述你要建立的本体，例如用商品和仓库两份清单建立库存图谱…'
+              : reading
+                ? '继续追问，或说明想修改哪一项…'
+                : p
+                  ? '补充条件，或说明要调整的内容…'
+                  : '例如，退款到账由谁审核？如果把未分摊上限调到 12 元，哪些订单会受影响？'
           }
-          maxLength={2500}
+          maxLength={chatting ? 2000 : 2500}
           value={text}
           disabled={!!busy}
           onChange={(e) => edit(e.target.value)}
         />
         <div className="cc-line">
-          <Materials busy={!!busy} run={(params) => void act('discover', params)} />
+          <Materials
+            sample={d.space.id === 'haohu'}
+            busy={!!busy}
+            run={(params) => void act('discover', params)}
+          />
           <button
             className="primary"
             disabled={
               !board ||
+              (chatting && (!chat.view || chat.waiting || chat.running)) ||
               (Boolean(loaded) && !board.provider) ||
               !!busy ||
-              text.trim().length < (answering ? 1 : 3)
+              text.trim().length < (answering || chatting ? 1 : 3)
             }
           >
             <Send size={15} />
-            {board?.needsGrant && board.background
+            {!chatting && board?.needsGrant && board.background
               ? '授权后台执行'
               : loaded
                 ? '生成实施方案'
@@ -612,35 +641,45 @@ export function ConfigurationCenter({
       </form>
       <div className="cc-policy">
         <small>
-          {board?.provider?.model ?? '本地查询'}
+          {chatting ? 'Helix Founder' : (board?.provider?.model ?? '本地查询')}
           {board?.engines && board.provider ? ' · 自动调度' : ''}
         </small>
         <small>
-          {loaded
-            ? board?.engines
-              ? '按需调用建模引擎，发送制度、规则和字段信息。历史明细留在本地。'
-              : '生成时发送需求、制度、规则和字段信息。历史明细留在本地。'
-            : board?.provider
-              ? '模型读取对话和配置摘要，订单明细留在本地。'
-              : '未启用模型，可查询当前配置。'}
+          {chatting
+            ? '图谱问答使用当前工作区的模型。变更须经独立审核。'
+            : loaded
+              ? board?.engines
+                ? '按需调用建模引擎，发送制度、规则和字段信息。历史明细留在本地。'
+                : '生成时发送需求、制度、规则和字段信息。历史明细留在本地。'
+              : board?.provider
+                ? '模型读取对话和配置摘要，订单明细留在本地。'
+                : '未启用模型，可查询当前配置。'}
           {p && step > 1 ? '重新生成会撤回当前审核。' : ''}
         </small>
       </div>
       {!board?.provider && board && loaded && <p>生成方案前请在服务端启用模型并重启工作台。</p>}
     </>
   )
-  if (board?.foundry && (modeling ?? (!d.space.model_rev && !initialPlan)))
-    return (
-      <FoundryWorkbench
-        key={d.space.id + d.actor.id}
-        space={d.space.id}
-        owner={owner}
-        initial={text}
-        back={() => setModeling(false)}
-      />
-    )
+  const graphOpen =
+    board?.foundry && (modeling ?? (owner && !board.founder && !d.space.model_rev && !initialPlan))
+  const graphCard = graphOpen && (
+    <FoundryWorkbench
+      key={d.space.id + d.actor.id}
+      space={d.space.id}
+      owner={owner}
+      initial={text}
+      back={() => {
+        setModeling(false)
+        edit('')
+        if (owner) void load(id).catch((e) => warn(e.message))
+      }}
+    />
+  )
   return (
-    <div className={'cc' + (!p && owner && !jobId ? ' studio-home' : '')} aria-busy={!!busy}>
+    <div
+      className={'cc' + (!p && owner && !jobId ? ' studio-home' + (founderEnabled ? ' fa-home' : '') : '')}
+      aria-busy={!!busy}
+    >
       <div className="cc-top">
         <div>
           {(p || jobId || !owner) && <h1>本体工作室</h1>}
@@ -651,8 +690,17 @@ export function ConfigurationCenter({
           </p>
         </div>
         <div className="cc-actions">
-          {board?.foundry && (
-            <button type="button" disabled={!!busy} onClick={() => setModeling(true)}>
+          {board?.foundry && !graphOpen && (
+            <button
+              type="button"
+              disabled={!!busy}
+              onClick={() => {
+                if ((loaded || note.trim()) && !confirmDiscard()) return
+                setLoaded(undefined)
+                comment('')
+                setModeling(true)
+              }}
+            >
               <Network size={16} />
               {owner ? '本体建模' : '图谱审核'}
             </button>
@@ -664,7 +712,12 @@ export function ConfigurationCenter({
             <RefreshCw size={15} />
             刷新
           </button>
-          <select aria-label="配置方案" disabled={!!busy} value={id} onChange={(e) => move(e.target.value)}>
+          <select
+            aria-label="配置方案"
+            disabled={!!busy || !!graphOpen}
+            value={id}
+            onChange={(e) => move(e.target.value)}
+          >
             <option value="">{owner ? '方案记录' : '全部方案'}</option>
             {board?.plans.map((q) => (
               <option key={q.id} value={q.id}>
@@ -686,7 +739,7 @@ export function ConfigurationCenter({
           )}
         </div>
       </div>
-      {p && (
+      {!graphOpen && p && (
         <div className="cc-bar">
           {' '}
           <ol>
@@ -719,16 +772,40 @@ export function ConfigurationCenter({
         />
       )}
       {jobId && !job && !problem && <p role="status">正在读取任务进度…</p>}
-      {!p && jobId ? null : !p ? (
+      {graphOpen ? (
+        <div className="cc-home fa-model">
+          <div className="fa-card-title">
+            <Network size={18} />
+            <b>本体助手</b>
+            <span>{owner ? '核对资料和本体版本' : '请独立核对本次变更'}</span>
+          </div>
+          {graphCard}
+        </div>
+      ) : !p && jobId ? null : !p ? (
         <div className="cc-home">
           {owner ? (
             <>
-              {reading ? (
-                <ReadingPanel key={reading.question} value={reading} clear={() => showReading(undefined)} />
+              {chatting ? (
+                <FounderChat
+                  chat={chat}
+                  prompt={prompt}
+                  linked={!!counts?.linked && d.space.id === 'haohu'}
+                  model={() => setModeling(true)}
+                  busy={!!busy}
+                  expanded={!!text}
+                >
+                  {composer}
+                </FounderChat>
               ) : (
-                <StudioHeader linked={!!counts?.linked} prompt={prompt} disabled={!!busy} />
+                <>
+                  {reading ? (
+                    <ReadingPanel key={reading.question} value={reading} clear={() => showReading(undefined)} />
+                  ) : (
+                    <StudioHeader linked={!!counts?.linked} prompt={prompt} disabled={!!busy} />
+                  )}
+                  {composer}
+                </>
               )}
-              {composer}
               {status}
               {loaded ? (
                 <div className="cc-selected">
@@ -754,6 +831,7 @@ export function ConfigurationCenter({
                   </button>
                 </div>
               ) : (
+                !chatting &&
                 !reading &&
                 !text && (
                   <div className="cc-prompts">
@@ -789,6 +867,7 @@ export function ConfigurationCenter({
             </div>
           )}
           {owner &&
+            !chat.last &&
             !!counts?.linked &&
             d.space.id === 'haohu' &&
             (['runs', 'rules', 'bindings', 'feeds'] as const).every((menu) =>
@@ -804,7 +883,7 @@ export function ConfigurationCenter({
                 confirm={(selection) => void act('adopt', selection)}
               />
             )}
-          {!reading && !loaded && !text && !!recent?.length && (
+          {!chat.last && !reading && !loaded && !text && !!recent?.length && (
             <div className="cc-recent">
               {owner && <h3>最近方案</h3>}
               {recent.slice(0, 3).map((q) => (
@@ -832,7 +911,7 @@ export function ConfigurationCenter({
         >
           <section>
             <div className="cc-line">
-              <h2>需求对话</h2>
+              <h2>{board?.foundry ? '本体助手 · 配置方案' : '需求对话'}</h2>
               <small>{board?.provider?.model ?? '模型未启用'}</small>
             </div>
             {answering && v && 'questions' in v ? (

@@ -32,7 +32,7 @@ Rebinding rotates the revision and clears the active publication pointer. Previo
 
 ## Operate and recover
 
-Open **本体工作室 → 本体建模**. A provisioned empty space opens the workbench directly. The separate **本体引擎演练** control continues to use the signed Haohu exercise.
+Open **本体工作室 → 本体建模**. A provisioned empty space opens the workbench directly by default. With Founder enabled, choose **根据资料建模** in the conversation. The separate **本体引擎演练** control continues to use the signed Haohu exercise.
 
 | Step | What Studio checks |
 | --- | --- |
@@ -48,7 +48,7 @@ When the remote response is lost, reopen the workspace and choose **核对并恢
 
 Name ambiguity belongs to the current load. The owner explicitly links an existing entity key or marks it absent. Studio settles the review and looks up the returned decision ID. The next load must pass checks before publication. A staged card is read-only. If a preview introduces a new unresolved conflict, withdraw the preview and correct the source or draft. Generation questions use a separate endpoint.
 
-The operator still provisions Helix instances and provider credentials. The workbench covers modeling through publication. The separate AI proposal pilot, Founder conversations, question scoring, use cases and automation approval retain their existing boundaries.
+The operator still provisions Helix instances and provider credentials. The workbench covers modeling through publication. Opt in to [Chinese Founder](founder.md) to ask questions about the published graph and prepare changes on the same page. Question scoring, use case execution and native automation approval remain in Helix.
 
 ## Implementation map
 
@@ -93,4 +93,4 @@ A2,Hangzhou
 
 [Helix Founder](https://github.com/HelixDB/helix-foundry/blob/2ce501bded6a76110ca212a47a4f5a382897c8bd/backend/agent/tools.go) 是 Foundry 内置对话助手。它能检索图谱、调用 Analyst、追问用户，按权限准备本体生成、修订、连接器同步、审核、看板和自动化操作。执行权限和人工确认仍由 Helix 管理。
 
-工作室提供中文建模和审核流程。原生 Founder 可另行汉化，建议从 [对话区和确认卡片](https://github.com/HelixDB/helix-foundry/tree/2ce501bded6a76110ca212a47a4f5a382897c8bd/src/web/areas/agent) 提取文案，加入中文语言包，并独立测试中文回答、追问、工具调用和取消操作。保留协议标识与服务端授权校验。本版未改动上游客户端。
+从 0.24.0 起，可按工作区开通[中文本体助手](founder.md#简体中文操作说明)。图谱问答只读，建模、变更和审核沿用工作室已有流程。另提供固定版本的原生 Founder 简体中文构建，供本机所有者验收。

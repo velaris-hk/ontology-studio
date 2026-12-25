@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
+import { founder, routeFounder, type FounderView } from '../src/founder.ts'
+import { compareEntries } from '../integrations/engines/contribution.ts'
 import { randomUUID } from 'node:crypto'
 import { writeFile, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -27,10 +29,11 @@ const grant = (space: string): Target => ({
   issuer: 'demo',
   origin: 'http://localhost:39894',
   credential: 'private',
+  founder: true,
   workspace: 'remote-' + space,
   ontology: 'stock',
 })
-const spaces = Array.from({ length: 6 }, () => randomUUID())
+const spaces = Array.from({ length: 7 }, () => randomUUID())
 process.env.STUDIO_FOUNDRY_TARGETS = file
 before(async () => {
   await migrate(db)
@@ -359,4 +362,164 @@ test('a bootstrap response may be lost after the new graph became current', asyn
   assert.equal(result.state?.load?.current, true)
   assert.equal(result.published, undefined)
   assert.equal(w.stats().loads, 1)
+})
+
+test('Founder routes in Chinese without giving the router publish authority', async () => {
+  for (const [text, mode] of [
+    ['根据这两份表建模', 'model'],
+    ['查询已发布图谱，统计设备数量', 'graph'],
+    ['分析经营贡献', 'graph'],
+    ['修改巡检字段的显示名', 'settings'],
+    ['确认发布图谱', 'clarify'],
+    ['查看审核岗位', 'settings'],
+  ]) {
+    assert.equal((await routeFounder(text, false)).route, mode)
+  }
+  await assert.rejects(routeFounder('分析图谱，密码：此处是演练', false), /凭据/)
+})
+
+test('Founder keeps native threads per member and release, deduplicates, answers, stops and refuses foreign evidence', async () => {
+  const s = spaces[6],
+    w = mock(s)
+  await w.bind()
+  const owner = w.actor(),
+    t = grant(s)
+  const h = await w.open(t)
+  const thread = { id: 'session-1', workspaceId: t.workspace }
+  let sent = 0,
+    stops = 0,
+    foreign = false
+  const turns: {
+    id: string
+    threadId: string
+    status: string
+    text?: string
+    pageContext: object
+    asked?: unknown
+  }[] = []
+  const open = async () => ({
+    ...h,
+    call: async (path: string, data?: any) => {
+      if (path === '/agent/turns') {
+        assert.equal(data.readOnly, true)
+        assert.equal(data.clientToken.length, 64)
+        assert.equal(data.pageContext.loadId, 'l2')
+        assert.equal(data.pageContext.ontologyId, t.ontology)
+        if (!sent) assert.match(data.text, /简体中文/)
+        else assert.equal(data.threadId, thread.id)
+        sent++
+        if (sent === 2) assert.equal(data.answers.turnId, 'turn1')
+        const turn = {
+          id: 'turn' + sent,
+          threadId: thread.id,
+          text: data.text,
+          status: sent === 3 ? 'running' : 'done',
+          pageContext: data.pageContext,
+          ...(sent === 1 ? { asked: { questions: [{ id: 'q1', text: '哪个库房？', blocking: true }] } } : {}),
+        }
+        turns.push(turn)
+        return { thread, turn }
+      }
+      if (path === '/agent/threads/session-1') return { thread, turns }
+      if (path === '/agent/turns/turn3:cancel') {
+        stops++
+        turns[2].status = 'cancelled'
+        return {}
+      }
+      if (path.endsWith('/events?afterSeq=0')) {
+        const data = [
+          { type: 'tool_call', name: 'helix_foundry_ask', input: { secret: 'must-stay-remote' } },
+          { type: 'text', step: 2, text: '共三件' },
+          {
+            type: 'tool_result',
+            question: { load_id: foreign ? 'other' : 'l2' },
+            output: { result: { answer: { blocks: [{ para: '三件库存' }] }, citations: [{}] } },
+          },
+        ]
+        return {
+          events: data.map((e, i) => ({ seq: i + 1, eventJson: JSON.stringify(e) })),
+          lastSeq: data.length,
+        }
+      }
+      throw Error('Unexpected ' + path)
+    },
+  })
+  const ask = (q: object, u = owner) => founder(db, s, u, null, q, open) as Promise<FounderView>
+  const state = { action: 'status' }
+  const cursor = (await ask(state)).cursor
+  await assert.rejects(ask({ ...state, threadId: 'other' }))
+  await assert.rejects(ask(state, w.actor('reviewer')), /权限/)
+  await assert.rejects(ask(state, { ...owner, identity: { ...owner.identity, issuer: 'another' } }))
+  await assert.rejects(ask({ action: 'send', text: '查询图谱', token: randomUUID(), cursor }), /审核发布/)
+  await w.generate()
+  await w.send({ action: 'stage' })
+  await w.send({ action: 'submit' })
+  await w.send(review, w.actor('reviewer'))
+  await w.send({ action: 'publish' })
+  const pinned = await ask(state)
+  assert.notEqual(pinned.cursor, cursor)
+  const body = { action: 'send', text: '查询图谱中的库存品种', token: randomUUID(), cursor: pinned.cursor }
+  await assert.rejects(ask({ ...body, cursor }), /刷新/)
+  const [one, two] = await Promise.all([ask(body), ask(body)])
+  assert.equal(one.cursor, two.cursor)
+  assert.equal(sent, 1)
+  assert.equal(one.messages[0].proofs[0].citations, 1)
+  assert.ok(!JSON.stringify(one).includes('must-stay-remote'))
+  assert.equal(one.messages[0].questions.length, 1)
+  assert.equal((await ask(state, w.actor('owner', 'second'))).messages.length, 0)
+  await assert.rejects(ask({ ...body, text: '查看其他图谱' }), /刷新/)
+  const answer = {
+    action: 'answer',
+    cursor: one.cursor,
+    token: randomUUID(),
+    answers: [{ questionId: 'q1', text: '一号库房' }],
+  }
+  await assert.rejects(ask({ ...answer, answers: [{ questionId: 'wrong', text: '其他' }] }), /核对/)
+  const done = await ask(answer)
+  assert.equal(done.messages.length, 2)
+  const running = await ask({ ...body, cursor: done.cursor, token: randomUUID() })
+  await assert.rejects(ask({ action: 'new', cursor: running.cursor }), /等待/)
+  const stopped = await ask({ action: 'stop', cursor: running.cursor })
+  assert.equal(stopped.messages.at(-1)?.status, 'cancelled')
+  assert.equal(stops, 1)
+  foreign = true
+  await assert.rejects(ask(state), /不同装载/)
+  foreign = false
+  const [receipt] = await db`select report from engine_receipts where space=${s} and engine='question'`
+  assert.doesNotMatch(JSON.stringify(receipt), /库存品种|三件|一号库房|must-stay-remote/)
+  const fresh = await ask({ action: 'new', cursor: stopped.cursor })
+  assert.equal(fresh.messages.length, 0)
+  assert.notEqual(fresh.cursor, stopped.cursor)
+  await writeFile(
+    file,
+    JSON.stringify([
+      ...spaces.map((space) => ({ ...grant(space), founder: space !== s })),
+      { ...grant(s), key: 'alternate', workspace: 'alternate', ontology: 'alternate' },
+    ]),
+  )
+  await assert.rejects(ask(state), /授权/)
+  assert.ok((await w.status()).published)
+})
+
+test('the Haohu adapter joins by scenario, rejects unbalanced amounts, duplicates and missing pairs', () => {
+  function rows(entry: string, delta = 0) {
+    return {
+      kind: 'query',
+      result: {
+        kind: 'rows',
+        total: 3,
+        rows: ['D1010-L1', 'D1011-L1', 'D1012-L1'].map((s) => ({
+          edges: [{ fact: { link: 'of_scenario', subject: { type: 'Review' }, object: { type: 'Scenario' } } }],
+          cells: [s + entry, s, entry, 'O04', 0, 0, 34000, 9000, 25000 + delta, 0, 25000],
+        })),
+      },
+    }
+  }
+  const left = rows('native'),
+    right = rows('agent')
+  assert.equal(compareEntries(left, right, false).length, 3)
+  assert.throws(() => compareEntries(left, rows('agent', 2), false))
+  assert.throws(() => compareEntries(left, right, true))
+  right.result.rows[1] = right.result.rows[0]
+  assert.throws(() => compareEntries(left, right, false))
 })
