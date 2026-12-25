@@ -1,0 +1,254 @@
+.fw {
+  --pine: #174f42;
+  max-width: 940px;
+  margin: 0 auto;
+  color: #142f2a;
+  overflow-wrap: anywhere;
+}
+.fw-top,
+.fw-row,
+.fw-steps,
+.fw-steps li,
+.fw-sources label,
+.fw-upload {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fw-top {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.fw-top span {
+  flex: auto;
+  text-align: right;
+}
+.fw-steps {
+  margin: 32px auto 24px;
+  padding: 0;
+  list-style: none;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.fw-steps li {
+  position: relative;
+  font-size: 13px;
+  flex: 1;
+  justify-content: center;
+  color: #64716d;
+  gap: 6px;
+}
+.fw-steps li:after {
+  content: '';
+  position: absolute;
+  height: 1px;
+  background: #bacac3;
+  width: 22%;
+  left: 91%;
+}
+.fw-steps li:last-child:after {
+  display: none;
+}
+.fw-steps li span {
+  display: grid;
+  place-items: center;
+  border: 1px solid #a4b2ac;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  font:
+    13px ui-monospace,
+    monospace;
+}
+.fw-steps .on {
+  color: var(--pine);
+  font-weight: 600;
+}
+.fw-steps .on span {
+  background: var(--pine);
+  border-color: var(--pine);
+  color: white;
+}
+.fw fieldset {
+  margin: 0;
+  padding: clamp(18px, 4vw, 44px);
+  border: 1px solid #d9e1da;
+  border-radius: 16px;
+  background: white;
+  min-width: 0;
+}
+.fw h1 {
+  font:
+    600 clamp(21px, 3vw, 29px)/1.4 'Songti SC',
+    'STSong',
+    serif;
+  margin: 0 0 16px;
+  letter-spacing: 0.02em;
+}
+.fw h2 {
+  font-size: 16px;
+  margin: 0;
+}
+.fw .fw-row {
+  margin: 18px 0 10px;
+}
+.fw small,
+.fw-row span {
+  font-size: 12px;
+  line-height: 1.7;
+  color: #486459;
+}
+.fw p,
+.fw summary,
+.fw-definition,
+.fw-question {
+  font-size: 14px;
+  line-height: 1.75;
+}
+.fw .fw-goal {
+  margin: 0 0 8px;
+}
+.fw .fw-definition {
+  border-block: 1px solid #d9e1da;
+  padding: 16px 0;
+  margin: 16px 0;
+}
+.fw .fw-definition b {
+  display: inline-block;
+  min-width: 68px;
+}
+.fw textarea,
+.fw input:not([type='checkbox'], [type='file']) {
+  width: 100%;
+  margin: 8px 0;
+  line-height: 1.65;
+}
+.fw select {
+  max-width: 100%;
+}
+.fw .fw-upload {
+  margin-left: auto;
+  color: var(--pine);
+  position: relative;
+  cursor: pointer;
+}
+.fw-upload input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.fw-upload:focus-within {
+  outline: 2px solid var(--pine);
+  outline-offset: 4px;
+}
+.fw-sources {
+  max-height: 224px;
+  overflow: auto;
+}
+.fw-sources label {
+  min-height: 44px;
+  border-bottom: 1px solid #e2eae4;
+  padding: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.fw-sources label:has(:checked) {
+  background: #e9f4ec;
+}
+.fw-sources input {
+  accent-color: var(--pine);
+  width: 16px;
+  height: 16px;
+}
+.fw-sources small {
+  margin-left: auto;
+}
+.fw .primary {
+  background: var(--pine);
+  color: #fff;
+}
+.fw button {
+  white-space: normal;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.fw button + button {
+  margin-left: 6px;
+}
+.fw details {
+  margin-top: 12px;
+}
+.fw summary {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  color: var(--pine);
+}
+.fw .fw-long {
+  margin: 0 0 10px;
+}
+.fw .fw-long p {
+  max-height: 12em;
+  overflow: auto;
+}
+.fw pre {
+  max-height: 260px;
+  overflow: auto;
+  background: #f7f7f2;
+  padding: 14px;
+  font:
+    13px/1.7 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+}
+.fw [role='alert'] {
+  border-left: 3px solid #b34c2a;
+  padding-left: 12px;
+  color: #8a3417;
+}
+.fw fieldset > small:last-child {
+  display: block;
+  margin-top: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fw fieldset {
+    animation: open-sheet 0.22s ease-out;
+  }
+  @keyframes open-sheet {
+    from {
+      opacity: 0.3;
+      transform: translateY(5px);
+    }
+  }
+}
+@media (max-width: 670px) {
+  .fw-steps {
+    gap: 2px;
+  }
+  .fw-steps li {
+    font-size: 11px;
+    flex-direction: column;
+  }
+  .fw-steps li:after {
+    top: 12px;
+    width: 42%;
+    left: 80%;
+  }
+  .fw-top span {
+    order: 3;
+    width: 100%;
+    text-align: left;
+  }
+  .fw-row span {
+    width: 100%;
+  }
+  .fw .fw-upload {
+    margin: 0;
+  }
+  .fw-sources small {
+    max-width: 100%;
+  }
+}

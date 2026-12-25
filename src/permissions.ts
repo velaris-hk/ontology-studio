@@ -75,7 +75,10 @@ export function checkRequest(p: Profile, path: string, input: Input = {}) {
   if (route.startsWith('center/')) {
     guard(!restricted(p) && !p.post && p.menus.includes('center'))
     if (p.key === 'reviewer')
-      guard(can(p, 'check') && ['center/overview', 'center/tasks', 'center/review'].includes(route))
+      guard(
+        can(p, 'check') &&
+          ['center/overview', 'center/tasks', 'center/review', 'center/foundry'].includes(route),
+      )
     else
       guard(
         p.key === 'owner' &&
@@ -86,6 +89,10 @@ export function checkRequest(p: Profile, path: string, input: Input = {}) {
           can(p, 'access') &&
           can(p, 'publish'),
       )
+    if (route === 'center/foundry') {
+      const action = (input.command as { action?: string } | undefined)?.action ?? input.action
+      guard(p.key === 'owner' ? action !== 'review' : action === 'status' || action === 'review')
+    }
     return
   }
   if (restricted(p))

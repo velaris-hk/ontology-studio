@@ -1,3 +1,4 @@
+import { runtimeGraph } from './foundry-runtime.ts'
 import { applyReviewer, authority, versionAt } from './org-access.ts'
 import { recompute } from './recompute.ts'
 import { z } from 'zod'
@@ -192,6 +193,7 @@ export async function processRun(
       403,
     )
   }
+  const graphRelease = !vote && !resume ? await runtimeGraph(db, s, c.companyId, entry) : null
   const native =
     !vote && !resume && entry === 'native' ? await findNative(db, c, s, a, scenario, ticket) : undefined
   if (!resume) await allow(c, entry, 'logistics')
@@ -217,13 +219,15 @@ export async function processRun(
       ensure(claimed.length, '已有其他人处理该步骤')
       return claimed
     }
+    const [publication] = await tx`select release_id from foundry_bindings where space=${s}`
+    ensure((publication?.release_id ?? null) === graphRelease, '图谱发布版本已变更，请重试')
     const live = await activeRule(tx, s, m.rev)
     validateFlow(live.program, c)
     const org = await authority(tx, s)
     ensure(!org || org.company === c.companyId, '请先同步当前智脉组织，避免使用其他组织配置', 403)
     const rows =
-      await tx`insert into runs(space,scenario,actor,company,version,request_key,state,entry,rule_rev,org_version)
-      values(${s},${scenario},${a.id},${c.companyId},${c.version},${requestKey},'running',${entry},${live.rev},${org?.version || null}) on conflict do nothing returning id,rule_rev,attempt,org_version`
+      await tx`insert into runs(space,scenario,actor,company,version,request_key,state,entry,rule_rev,org_version,foundry_release)
+      values(${s},${scenario},${a.id},${c.companyId},${c.version},${requestKey},'running',${entry},${live.rev},${org?.version || null},${graphRelease}) on conflict do nothing returning id,rule_rev,attempt,org_version`
     if (rows.length && ticket) {
       const [claimed] =
         await tx`update native_tickets set run_id=${rows[0].id} where space=${s} and token=${ticket} and run_id is null and valid_until>now() returning token`

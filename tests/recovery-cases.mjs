@@ -9,7 +9,8 @@ const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
-const notices = process.argv.includes('--notifications')
+const foundry = process.argv.includes('--foundry')
+const notices = foundry || process.argv.includes('--notifications')
 const orchestration = notices || process.argv.includes('--orchestration')
 const background = process.argv.includes('--jobs')
 const center = background || insights || guided || process.argv.includes('--center')
@@ -22,7 +23,7 @@ const ops = org || dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers')
-const prefix = notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
+const prefix = foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
   ? '.local/insights18-'
   : studio
     ? '.local/studio17-'
@@ -89,7 +90,7 @@ const snap = async (name) => {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (notices ? 'jobs22-case-' : background ? 'jobs21-case-' : orchestration ? 'orchestration20-case-' : insights
+      (foundry ? 'foundry23-' : notices ? 'jobs22-case-' : background ? 'jobs21-case-' : orchestration ? 'orchestration20-case-' : insights
         ? 'insights18-case-'
         : studio
           ? 'studio17-case-'
@@ -377,7 +378,7 @@ try {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (notices ? 'jobs22-' : background ? 'jobs21-' : orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') +
+      (foundry ? 'foundry23-' : notices ? 'jobs22-' : background ? 'jobs21-' : orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') +
       'error.png',
     fullPage: true,
   })
@@ -613,7 +614,7 @@ async function runProof(entry, scenario, stage) {
         await report.screenshot({
           path:
             '.local/screens/' +
-            (notices ? 'jobs22-' : background ? 'jobs21-' : orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : 'proof-') +
+            (foundry ? 'foundry23-' : notices ? 'jobs22-' : background ? 'jobs21-' : orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : 'proof-') +
             tag +
             '-comparison.png',
         })

@@ -6,7 +6,11 @@ Ontology Studio connects a business decision to its data, rules, evidence and re
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-**New in 0.22.0 · [Delegated tasks and Feishu replies](docs/communications.md)**
+**New in 0.23.0 · [Helix ontology workbench](docs/foundry-workbench.md)**
+
+Bind a workspace, select documents or synced connectors and describe a graph. Answer questions, preview a version and recover interrupted operations in Studio. An independent reviewer checks the evidence before release. The pilot verified six new Zhimai cases and a separate inventory graph in an empty enterprise workspace.
+
+**[Delegated tasks and Feishu replies](docs/communications.md)**
 
 An owner signed in with Zhimai can authorize a time-limited background task and choose where to receive progress, questions, failures and results. Reply to a quoted Feishu direct message to continue validation. A separate reviewer must still approve the proposal in Studio. Delivery is opt-in. The [Haohu exercise](docs/communications.md#皓湖验收) used local receivers and synthetic data.
 

@@ -1,3 +1,4 @@
+import { inventory } from './foundry-targets.ts'
 import {
   checkpoint,
   enqueue,
@@ -164,6 +165,7 @@ export async function center(
     return {
       background: supportsJobs(a) && !!provider(),
       needsGrant: owner && (await grantStatus(db, s, a)).active === false,
+      foundry: (await inventory(s, a.identity.issuer).catch(() => [])).length > 0,
       engines: enginesEnabled(s, a, !!c),
       provider: provider(),
       plans: rows.map((row) => {

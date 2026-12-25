@@ -17,14 +17,15 @@ const upload = z.object({
   headers: z.record(z.string(), z.string()),
 })
 export const native = 'http://127.0.0.1:39893'
-const origin = 'http://127.0.0.1:39894'
-export function foundry(token: string) {
-  async function request(path: string, data?: object, method?: 'GET' | 'POST' | 'PATCH') {
+export type Endpoint = { origin: string; storage?: string; workspace: string; ontology: string }
+export function foundry(token: string, endpoint?: Endpoint) {
+  const origin = endpoint?.origin ?? 'http://127.0.0.1:39894'
+  async function request(path: string, data?: object, method?: 'GET' | 'POST' | 'PATCH' | 'DELETE') {
     const verb = method ?? (data ? 'POST' : 'GET')
     const res = await fetch(origin + path, {
       headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
       method: verb,
-      body: verb === 'GET' ? undefined : JSON.stringify(data ?? {}),
+      body: verb === 'GET' || verb === 'DELETE' ? undefined : JSON.stringify(data ?? {}),
       redirect: 'error',
       signal: AbortSignal.timeout(22000),
     })
@@ -36,17 +37,28 @@ export function foundry(token: string) {
     return res.json() as Promise<unknown>
   }
   return async function connect() {
-    const { workspaces } = z
-      .object({ workspaces: z.array(z.object({ id, slug: z.string() })) })
-      .parse(await request('/v1/workspaces'))
-    const workspace = workspaces.find((w) => w.slug === 'my-workspace')
-    ensure(workspace, '请先创建 Helix 本地工作区')
+    const workspace = endpoint
+      ? { id: id.parse(endpoint.workspace) }
+      : z
+          .object({ workspaces: z.array(z.object({ id, slug: z.string() })) })
+          .parse(await request('/v1/workspaces'))
+          .workspaces.find((w) => w.slug === 'my-workspace')
+    ensure(workspace, 'Helix 工作区无权访问或不存在')
     const workspaceId = workspace.id
-    const call = (path: string, data?: object, method?: 'GET' | 'POST' | 'PATCH') =>
+    const call = (path: string, data?: object, method?: 'GET' | 'POST' | 'PATCH' | 'DELETE') =>
       request('/v1/workspaces/' + workspace.id + '/foundry' + path, data, method)
-    const { ontologies } = z.object({ ontologies: z.array(item) }).parse(await call('/ontologies'))
-    const targets = ontologies.filter((o) => o.name === 'Velaris Haohu')
-    ensure(targets.length === 1, '请绑定唯一的 Velaris Haohu 演练本体')
+    const { ontologies } = endpoint
+      ? {
+          ontologies: [
+            z.object({ ontology: item }).parse(await call('/ontologies/' + id.parse(endpoint.ontology)))
+              .ontology,
+          ],
+        }
+      : z.object({ ontologies: z.array(item) }).parse(await call('/ontologies'))
+    const targets = ontologies.filter((o) =>
+      endpoint ? o.id === endpoint.ontology : o.name === 'Velaris Haohu',
+    )
+    ensure(targets.length === 1, '请核对 Helix 工作区中的目标本体')
     function bind(ontologyId: string) {
       id.parse(ontologyId)
       const graph = (path: string, data?: object) => call('/ontologies/' + ontologyId + path, data)
@@ -104,6 +116,7 @@ export function foundry(token: string) {
       return { ontologyId, graph, mcp }
     }
     async function sandbox(key: string, existing?: string) {
+      ensure(!endpoint, '显式绑定不能访问演练沙箱')
       const slug =
         'studio-' +
         z
@@ -164,8 +177,12 @@ export function foundry(token: string) {
         sets.find((t) => t.name === name) ??
         z
           .object({ set: item })
-          .parse(await call('/document-sets', { name, description: 'Synthetic Studio exercise. Integer fen.' }))
-          .set
+          .parse(
+            await call('/document-sets', {
+              name,
+              description: endpoint ? 'Studio' : 'Synthetic Studio exercise. Integer fen.',
+            }),
+          ).set
       const send = async (name: string, mediaType: string, body: string) => {
         const sha256 = digest(body)
         const created = z.object({ document, upload: upload.nullish() }).parse(
@@ -175,7 +192,7 @@ export function foundry(token: string) {
             mediaType,
             sizeBytes: String(Buffer.byteLength(body)),
             sha256,
-            clientToken: 'studio-' + sha256.slice(0, 32),
+            clientToken: 'studio-' + (endpoint ? digest(set.id + ':' + sha256) : sha256).slice(0, 32),
           }),
         )
         const doc = created.document
@@ -184,7 +201,7 @@ export function foundry(token: string) {
         const ticket = created.upload
         const url = new URL(ticket.url)
         ensure(
-          url.origin === 'http://localhost:8333' &&
+          url.origin === (endpoint ? endpoint.storage : 'http://localhost:8333') &&
             !url.username &&
             !url.password &&
             Object.keys(ticket.headers).every(

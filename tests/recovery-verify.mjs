@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto'
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
-const notices = process.argv.includes('--notifications')
+const foundry = process.argv.includes('--foundry')
+const notices = foundry || process.argv.includes('--notifications')
 const orchestration = notices || process.argv.includes('--orchestration')
 const background = process.argv.includes('--jobs')
 const center = background || insights || guided || process.argv.includes('--center')
@@ -19,7 +20,7 @@ const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
+  prefix = foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
     ? '.local/insights18-'
     : studio
       ? '.local/studio17-'
@@ -136,6 +137,7 @@ const plans = JSON.parse(
   await readFile(ops && !implementation && !center ? '.local/feeds-plans.json' : prefix + 'plans.json'),
 )
 const req = await fetch(url + '/api/state?space=haohu', { redirect: 'error' })
+assert.equal(req.status, 200, 'Studio failed to verify the local host or session')
 const { integration: c, runs, facts, scenarios, space, access: login } = await req.json()
 // The workbench includes open cases and the most recent 60. Resolve older receipts via the same scoped case link.
 async function findRun(id, caseId) {
@@ -192,6 +194,7 @@ const getJob = async (t, entry) => {
   }
   assert.equal(jobs.get(id), t.actor_ref)
 }
+if (foundry) assert.ok(plans.foundryRelease && plans.baseline)
 for (const item of items) {
   const { entry, node, id, caseId, before, events, scenario } = item
   const downstream = center && node !== 'R12'
@@ -207,6 +210,15 @@ for (const item of items) {
       r.attempt === finalAttempt &&
       !r.resumable,
   )
+  if (foundry) {
+    assert.equal(r.foundry_release, plans.foundryRelease)
+    const pinned = plans.baseline.rows.find(row => row.scenario === scenario && row.entry === entry)
+    assert.ok(pinned)
+    for (const measure of ['refund', 'gross', 'variable', 'unallocated', 'contribution'])
+      assert.equal(r.summary[measure], pinned[measure + '_fen'])
+    assert.equal(r.supplements.filter(t => t.state === 'approved').map(t => t.node).join('_'), pinned.approved_steps)
+    assert.equal(r.supplements.filter(t => t.state === 'rejected').length, pinned.returned)
+  }
   verifyFiles(r)
   if (policy) {
     assert.equal(r.proofIssues.length, node === 'R12' ? 0 : 1)
@@ -400,6 +412,7 @@ for (const item of items) {
     caseId,
     before,
     events,
+    ...(foundry ? { foundryRelease: r.foundry_release } : {}),
     finalRev: v.case.rev,
     delivery: v.case.delivery.decision,
     remote: v.steps.map(({ stepCode, kind, handoffHash }) => ({ stepCode, kind, handoffHash })),

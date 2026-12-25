@@ -569,11 +569,11 @@ export function Engines({ space }: { space: string }) {
         }}
       >
         <CircuitBoard size={16} />
-        本体引擎
+        本体引擎演练
       </button>
       <dialog className="engine-panel" aria-labelledby="en-title" ref={dialog} onClose={() => setOpened(false)}>
         <header>
-          <h2 id="en-title">本体引擎</h2>
+          <h2 id="en-title">本体引擎演练</h2>
           <div className="row">
             <button type="button" aria-label="刷新引擎" onClick={() => void run()} disabled={!!busy}>
               <RefreshCw size={15} />

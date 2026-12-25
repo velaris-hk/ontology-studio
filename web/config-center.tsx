@@ -1,3 +1,4 @@
+import { FoundryWorkbench } from './foundry.tsx'
 import { Progress, useJob } from './jobs.tsx'
 import { Orchestration, OutcomeCheck } from './orchestration.tsx'
 import type { Dispatch } from '../src/orchestration.ts'
@@ -67,6 +68,7 @@ type Plan = {
 type Board = {
   background?: boolean
   needsGrant?: boolean
+  foundry?: boolean
   engines?: boolean
   plans: Plan[]
   provider: null | { model: string }
@@ -378,6 +380,7 @@ export function ConfigurationCenter({
   changed: () => void
   initialPlan: string
 }) {
+  const [modeling, setModeling] = useState<boolean>()
   const [reading, showReading] = useState<Reading>()
   const textarea = useRef<HTMLTextAreaElement>(null)
   const prompt = (value: string) => {
@@ -626,6 +629,16 @@ export function ConfigurationCenter({
       {!board?.provider && board && loaded && <p>生成方案前请在服务端启用模型并重启工作台。</p>}
     </>
   )
+  if (board?.foundry && (modeling ?? (!d.space.model_rev && !initialPlan)))
+    return (
+      <FoundryWorkbench
+        key={d.space.id + d.actor.id}
+        space={d.space.id}
+        owner={owner}
+        initial={text}
+        back={() => setModeling(false)}
+      />
+    )
   return (
     <div className={'cc' + (!p && owner && !jobId ? ' studio-home' : '')} aria-busy={!!busy}>
       <div className="cc-top">
@@ -638,6 +651,12 @@ export function ConfigurationCenter({
           </p>
         </div>
         <div className="cc-actions">
+          {board?.foundry && (
+            <button type="button" disabled={!!busy} onClick={() => setModeling(true)}>
+              <Network size={16} />
+              {owner ? '本体建模' : '图谱审核'}
+            </button>
+          )}
           {board?.engines && owner && d.access.mode === 'local_implicit' && (
             <Engines key={d.space.id} space={d.space.id} />
           )}

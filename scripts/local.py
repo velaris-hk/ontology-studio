@@ -296,6 +296,9 @@ def main(action):
     postgres()
     if action == "db":
         return
+    if action == "foundry-test":
+        cmd([NODE, "--test", "tests/foundry.test.ts"], {"DATABASE_URL": dsn("studio_test")})
+        return
     if action == "implementation-test":
         cmd([NODE, "--test", "tests/implementation.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
@@ -409,6 +412,8 @@ def main(action):
         )
     if action == "provision":
         return
+    if os.environ.get("STUDIO_FOUNDRY_TARGETS"):
+        extra["STUDIO_FOUNDRY_TARGETS"] = str(Path(os.environ["STUDIO_FOUNDRY_TARGETS"]).resolve())
     configure_ai(extra)
     stop("studio")
     cmd([NODE, "scripts/build.mjs"])
@@ -444,6 +449,7 @@ if __name__ == "__main__":
         "implementation-ui",
         "workspace-ui",
         "implementation-test",
+        "foundry-test",
         "access-test",
         "access-ui",
         "org-test",

@@ -1,6 +1,6 @@
 {
   "name": "ontology-studio",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@9.15.4",
@@ -41,6 +41,10 @@
     "test:orchestration:cases": "node tests/recovery-cases.mjs --orchestration && node tests/recovery-cases.mjs --orchestration --chain",
     "test:orchestration:outcome": "node tests/orchestration-pilot.mjs --pilot --outcome",
     "test:orchestration:verify": "node tests/recovery-verify.mjs --orchestration --with-chain",
+    "test:foundry": "python3 scripts/local.py foundry-test",
+    "test:foundry:ui": "node tests/foundry-ui.mjs",
+    "test:foundry:cases": "node tests/foundry-cases.mjs && node tests/recovery-cases.mjs --foundry",
+    "test:foundry:verify": "node tests/recovery-verify.mjs --foundry && node tests/foundry-live.mjs",
     "test:engines": "node --test tests/engines.test.ts",
     "test:engines:live": "node tests/engines.live.mjs",
     "test:canvas": "python3 scripts/local.py canvas-test",

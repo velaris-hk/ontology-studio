@@ -1,3 +1,4 @@
+import { workbench } from './foundry-workbench.ts'
 import { startBot } from './job-feishu.ts'
 import { startDelivery } from './job-outbox.ts'
 import { delegate } from './job-grants.ts'
@@ -356,7 +357,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       ['/api/vouchers/inspect', '/api/vouchers/trial', '/api/vouchers/import-ledger'].includes(path) &&
       a?.role === 'owner'
         ? 7050000
-        : ['/api/modeling/extract', '/api/center/discover'].includes(path) && a?.role === 'owner'
+        : ['/api/modeling/extract', '/api/center/discover', '/api/center/foundry'].includes(path) &&
+            a?.role === 'owner'
           ? 11200000
           : path === '/api/modeling/review' && a?.role === 'reviewer'
             ? 1500000
@@ -402,6 +404,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     ensure(a.role !== 'viewer', '当前为只读身份', 403)
+    if (path === '/api/center/foundry') {
+      send(await workbench(db, s, user, x))
+      return
+    }
     if (path === '/api/center/communication') {
       send(await jobSettings(db, s, user, taskBot, x))
       return

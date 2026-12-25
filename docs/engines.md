@@ -2,9 +2,9 @@
 
 [English overview](../README.md) · [简体中文验收](#皓湖本机验收) · [Modeling components](modeling-components.md)
 
-For policy intake and proposals use [automatic orchestration](orchestration.md) on the Studio home page. The following advanced controls inspect signed cases separately.
+For explicit sources, workspace binding, staged loads and release approval use the [Helix workbench](foundry-workbench.md). For policy intake and proposals use [automatic orchestration](orchestration.md) on the Studio home page. The following advanced controls inspect signed cases separately.
 
-In **本体工作室 → 本体引擎**, review the eight synthetic decisions. Sync the signed projection, generate an ontology and inspect the native version and its source mappings. Confirm the load, reconcile both entries and ask a question. Use **原生工具** to reach the native editors, connect a source or inspect a workflow run.
+In **本体工作室 → 本体引擎演练**, review the eight synthetic decisions. Sync the signed projection, generate an ontology and inspect the native version and its source mappings. Confirm the load, reconcile both entries and ask a question. Use **原生工具** to reach the native editors, connect a source or inspect a workflow run.
 
 ## What runs where
 

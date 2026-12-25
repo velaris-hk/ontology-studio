@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
-import { readFile, lstat } from 'node:fs/promises'
+import { privateFile } from './foundry-targets.ts'
+export { privateFile }
 import { z } from 'zod'
 import { can, restricted } from '../examples/access.ts'
 import { foundry, native, type Files, type Foundry } from '../integrations/engines/foundry.ts'
@@ -59,12 +60,6 @@ export function proposalEnginesEnabled(space: string, user: Access, online: bool
     can(p, 'download') &&
     existsSync(local('engines.json'))
   )
-}
-export async function privateFile(name: string) {
-  const path = local(name)
-  const info = await lstat(path)
-  ensure(info.isFile() && !(info.mode & 0o077) && info.size < 4096, '请核对引擎配置文件权限')
-  return (await readFile(path, 'utf8')).trim()
 }
 const key = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/)
 const common = {

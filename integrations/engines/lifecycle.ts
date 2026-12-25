@@ -115,7 +115,7 @@ export async function read(
 }
 function parseGraph(raw: unknown, length: number) {
   const parsed = graphResult.safeParse(raw)
-  ensure(parsed.success && parsed.data.results.length === length, '图谱查询失败，请核对 Review 类型与字段映射')
+  ensure(parsed.success && parsed.data.results.length === length, '图谱查询失败，请核对对象类型与字段映射')
   return parsed.data.results.map((r) => r.ok)
 }
 export const columns = Object.keys(fields)
@@ -169,7 +169,8 @@ export function answerConfirmed(
   )
 }
 
-const listed = z.object({
+export const listed = z.object({
+  tables:z.array(z.object({connectorId:id, table:z.string().min(1)})).optional(),
   id,
   status: z.string().default(''),
   goal: z.string().default(''),
@@ -201,17 +202,17 @@ const choice = z.union([
   z.strictObject({ entityKey: z.string().trim().min(1).max(256) }),
   z.strictObject({ notInData: z.literal(true) }),
 ])
-const ontologyEdit = z.union([
+export const ontologyEdit = z.union([
   z.strictObject({ put: z.strictObject({ itemId: z.string().trim().min(1).max(256), toml: z.string().min(1) }) }),
   z.strictObject({ remove: z.strictObject({ itemId: z.string().trim().min(1).max(256) }) }),
 ])
 
-function sameIds(left: string[], right: string[]) {
+export function sameIds(left: string[], right: string[]) {
   if (left.length !== right.length) return false
   const [a, b] = [[...left].sort(), [...right].sort()]
   return a.every((item, index) => item === b[index])
 }
-function phaseOf(status: string) {
+export function phaseOf(status: string) {
   return status.replace('ONTOLOGY_GENERATION_STATUS_', '')
 }
 /** 进行中的生成占着本体名额。已成功、失败或取消的不占。 */
@@ -234,6 +235,9 @@ function asksOf(g: Listed) {
     q.id ? [{ id: q.id, text: q.text.slice(0, 350), options: q.options.map((o) => o.label) }] : [],
   )
 }
+function usedConnectors(g: Listed) {
+  return g.tables ? [...new Set(g.tables.map(t=>t.connectorId))] : g.connectorIds
+}
 function sameSources(
   g: Listed,
   goal: string,
@@ -245,7 +249,7 @@ function sameSources(
     !finished(g.status) &&
     g.goal === goal &&
     sameIds(g.documentSetIds, sets) &&
-    (connectors.length === 0 ? g.connectorIds.length === 0 : sameIds(g.connectorIds, connectors))
+    sameIds(usedConnectors(g),connectors)
   )
 }
 
@@ -263,6 +267,7 @@ export async function generateSources(
   const goal = z.string().trim().min(1).max(2000).parse(body.goal)
   const sets = body.documentSetIds.map((item) => id.parse(item))
   const connectors = body.kind === 'connectors' ? body.connectorIds.map((item) => id.parse(item)) : []
+  ensure(new Set(sets).size===sets.length && new Set(connectors).size===connectors.length,'来源不能重复')
   ensure(body.kind === 'documents' ? sets.length >= 2 : connectors.length >= 1, '显式来源不能沿用单文件演练')
   if (
     prior &&
@@ -272,8 +277,7 @@ export async function generateSources(
   ) {
     const saved = await generationOf(h, prior.id)
     const echoed =
-      (connectors.length === 0 && saved.connectorIds.length === 0) ||
-      (connectors.length > 0 && (saved.connectorIds.length === 0 || sameIds(saved.connectorIds, connectors)))
+      sameIds(usedConnectors(saved),connectors) || (!saved.tables && !saved.connectorIds.length)
     if (!finished(saved.status) && saved.goal === goal && sameIds(saved.documentSetIds, sets) && echoed)
       return saved.id
   }
@@ -292,9 +296,7 @@ export async function generateSources(
   const created = z.object({ generation: z.object({ id }) }).parse(await h.graph(':generate', payload)).generation.id
   const confirmed = await generationOf(h, created)
   ensure(confirmed.goal === goal && sameIds(confirmed.documentSetIds, sets), '生成来源与请求不一致')
-  if (body.kind === 'documents') ensure(confirmed.connectorIds.length === 0, '生成来源与请求不一致')
-  if (connectors.length && confirmed.connectorIds.length)
-    ensure(sameIds(confirmed.connectorIds, connectors), '生成来源与请求不一致')
+  if (confirmed.tables || confirmed.connectorIds.length) ensure(sameIds(usedConnectors(confirmed), connectors),'生成来源与请求不一致')
   return confirmed.id
 }
 
