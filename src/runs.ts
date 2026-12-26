@@ -1,3 +1,6 @@
+import type { Access } from './access.ts'
+import { pinKnowledge } from './knowledge-runs.ts'
+import { invalidRun } from './run-validity.ts'
 import { runtimeGraph } from './foundry-runtime.ts'
 import { applyReviewer, authority, versionAt } from './org-access.ts'
 import { recompute } from './recompute.ts'
@@ -48,15 +51,8 @@ export async function authorize(db: DB, s: string, input: Record<string, unknown
   return subject(c, run.entry, step.role)
 }
 export async function listRuns(db: DB, s: string, pinnedCase?: string) {
-  const runs = await db`select r.*,exists(
-    select 1 from (select space,run_id,binding_id from run_steps union all select space,run_id,binding_id from rule_calls) t join bindings b on b.space=t.space and b.id=t.binding_id
-    join bound_evidence be on be.space=b.space and be.binding_id=b.id
-    join evidence e on e.space=b.space and e.id=be.evidence_id
-    join sources u on u.space=b.space and u.id=e.source_id
-    join facts f on f.space=b.space and f.id=e.fact_id
-    where t.space=r.space and t.run_id=r.id and (f.superseded_by is not null or u.state<>'published'
-       or u.policy_rev<>be.policy_rev or u.valid_until<=now())
-  ) as invalid from runs r where r.space=${s} and (r.case_id=${pinnedCase ?? null}::uuid or r.resumable or r.state in ('running','waiting') or
+  const runs =
+    await db`select r.*,${invalidRun(db)} as invalid from runs r where r.space=${s} and (r.case_id=${pinnedCase ?? null}::uuid or r.resumable or r.state in ('running','waiting') or
     r.id in (select recent.id from runs recent where recent.space=${s} order by recent.created_at desc limit 60))
     order by (r.state in ('running','waiting')) desc,r.created_at desc`
   const steps = runs.length
@@ -90,6 +86,9 @@ export async function listRuns(db: DB, s: string, pinnedCase?: string) {
     original: r.invalid ? null : (originals.find((t) => t.run_id === r.id && t.step === 'O09')?.vals ?? null),
     calls: r.invalid ? [] : calls.filter((t) => t.run_id === r.id),
     ...r,
+    id: r.id as string,
+    scenario: r.scenario as string,
+    entry: r.entry as string,
     recovery:
       r.invalid || !r.recovery
         ? null
@@ -113,6 +112,7 @@ export async function processRun(
   api: API,
   approval?: unknown,
   vote?: Decision,
+  user?: Access,
 ) {
   ensure(
     c && s === 'haohu' && (vote ? a.role === 'reviewer' && vote.accept && !approval : a.role === 'owner'),
@@ -228,6 +228,7 @@ export async function processRun(
     const rows =
       await tx`insert into runs(space,scenario,actor,company,version,request_key,state,entry,rule_rev,org_version,foundry_release)
       values(${s},${scenario},${a.id},${c.companyId},${c.version},${requestKey},'running',${entry},${live.rev},${org?.version || null},${graphRelease}) on conflict do nothing returning id,rule_rev,attempt,org_version`
+    if (rows.length && user) await pinKnowledge(tx, s, user, { id: rows[0].id, scenario, entry })
     if (rows.length && ticket) {
       const [claimed] =
         await tx`update native_tickets set run_id=${rows[0].id} where space=${s} and token=${ticket} and run_id is null and valid_until>now() returning token`

@@ -848,7 +848,8 @@ export function ConfigurationCenter({
                   >
                     <summary>
                       <Network size={15} />
-                      维护记录与关联{work.todo ? ' · ' + work.todo + ' 项待处理' : ''}
+                      维护记录与关联{work.tools.includes('recall') ? ' · 企业知识' : ''}
+                      {work.todo ? ' · ' + work.todo + ' 项待处理' : ''}
                       <ChevronRight size={14} />
                     </summary>
                     <DeskTools w={work} compact />

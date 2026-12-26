@@ -9,7 +9,8 @@ const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
-const founder = process.argv.includes('--founder')
+const knowledge = process.argv.includes('--knowledge')
+const founder = knowledge || process.argv.includes('--founder')
 const foundry = founder || process.argv.includes('--foundry')
 const notices = foundry || process.argv.includes('--notifications')
 const orchestration = notices || process.argv.includes('--orchestration')
@@ -24,7 +25,7 @@ const ops = org || dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers')
-const prefix = founder ? '.local/founder24-' : foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
+const prefix = knowledge ? '.local/knowledge26-' : founder ? '.local/founder24-' : foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
   ? '.local/insights18-'
   : studio
     ? '.local/studio17-'
@@ -91,7 +92,7 @@ const snap = async (name) => {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (founder ? 'founder24-' : foundry ? 'foundry23-' : notices ? 'jobs22-case-' : background ? 'jobs21-case-' : orchestration ? 'orchestration20-case-' : insights
+      (knowledge ? 'knowledge26-' : founder ? 'founder24-' : foundry ? 'foundry23-' : notices ? 'jobs22-case-' : background ? 'jobs21-case-' : orchestration ? 'orchestration20-case-' : insights
         ? 'insights18-case-'
         : studio
           ? 'studio17-case-'
@@ -169,6 +170,11 @@ async function start(entry, scenario, node) {
     run.case_id && run.rule_rev === plans.rev && run.source_mode === 'synthetic',
     run.error || 'missing case',
   )
+  if (knowledge) {
+    const hint = run.guidance?.find(t => t.evidence.includes(scenario))
+    assert.ok(hint && hint.revision === 2, 'No reviewed guidance at case start')
+    item.knowledge = { id: hint.id, revision: hint.revision }
+  }
   if (item.caseId) assert.equal(item.caseId, run.case_id)
   item.caseId = run.case_id
   item.id = out.id
@@ -207,6 +213,12 @@ try {
     await role('operator')
     const profile = await get()
     assert.equal(profile.access.current.key, 'operator')
+    if (knowledge) {
+      const desk = await api('/api/workspace', { action: 'status' })
+      for (const scenario of ['D1011-L1','D1010-L1','D1012-L1']) {
+        assert.ok(desk.memory?.items.some(r => r.state === 'published' && r.scenario === scenario))
+      }
+    }
     assert.deepEqual(profile.scenarios.map((s) => s.code).sort(), [
       'D1010-L1',
       'D1011-L1',

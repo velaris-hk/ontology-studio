@@ -1,3 +1,4 @@
+import { knowledgeQuestion } from '../examples/knowledge.ts'
 import { z } from 'zod'
 import { toolNames, type Finding, type Tool, type Line } from '../examples/workspace.ts'
 import type { Scope } from './workspace-data.ts'
@@ -5,12 +6,23 @@ import { askModel, provider } from './model-gateway.ts'
 import { ensure, type Subject } from './shared.ts'
 
 const plan = z.strictObject({
-  type: z.enum(['records', 'knowledge', 'quality', 'suggest', 'tasks', 'help', 'attach', 'checkSources']),
+  type: z.enum([
+    'records',
+    'knowledge',
+    'quality',
+    'suggest',
+    'tasks',
+    'help',
+    'attach',
+    'checkSources',
+    'memory',
+  ]),
   term: z.string().trim().max(80).optional(),
 })
 type Intent = z.infer<typeof plan>
 export type Recall = { question: string; when: string; intent: Intent; focus?: string }
 export async function interpret(q: string, send: typeof fetch): Promise<Intent> {
+  if (knowledgeQuestion(q)) return { type: 'memory' }
   if (/能做什么|权限|怎么用|什么是/.test(q)) return { type: 'help' }
   if (/审核资料|复核资料|资料审核|待审核的资料/.test(q)) return { type: 'checkSources' }
   if (/补充资料|提交资料|登记资料|录入资料/.test(q)) return { type: 'attach' }
@@ -29,7 +41,7 @@ export async function interpret(q: string, send: typeof fetch): Promise<Intent> 
     // The model classifies language only. No record, evidence or previous turn leaves Studio.
     try {
       const { value } = await askModel(
-        '将单条业务问题归类。仅返回 JSON，type 取 records 查记录与关联、knowledge 查资料、quality 查缺少关联、suggest 提出新关联、tasks 查待办、help 看权限。term 可选，只能是原句中的记录名或编号。禁止执行操作或回答问题。',
+        '将单条业务问题归类。仅返回 JSON，type 取 records 查记录与关联、knowledge 查资料、quality 查缺少关联、suggest 提出新关联、tasks 查待办、help 看权限、memory 查询经审核的团队经验或业务口径。term 可选，只能是原句中的记录名或编号。禁止执行操作或回答问题。',
         q,
         plan,
         send,
@@ -79,6 +91,10 @@ const lines = (
 })
 export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior?: string): Finding {
   const type = intent.type
+  if (type === 'memory') {
+    ensure(tools.includes('recall'), '当前身份未开通企业知识', 403)
+    return lines(type, '企业知识', [], '只引用已确认、仍有效且当前身份可用的经验。')
+  }
   if (type === 'help')
     return lines(
       type,
@@ -86,6 +102,9 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
       tools.map((t) => ({
         title: toolNames[t],
         detail: {
+          recall: '查询本企业已审核的业务知识和处理经验。',
+          share: '确认依据和适用岗位后，提交给其他人审核。',
+          curate: '独立核对知识建议，决定共享、退回或停用。',
           records: '按编号或名称查看记录、字段和两端的关联。',
           knowledge: '仅引用当前有效的业务资料，显示字段值和原文位置。',
           attach: '选定记录，登记资料出处、原文和可核对的字段。',

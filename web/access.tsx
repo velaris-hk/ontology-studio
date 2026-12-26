@@ -434,7 +434,7 @@ export function AccessCenter({ d, changed, switchSpace }: Props) {
                     <section>
                       <h2>业务助手能做什么</h2>
                       <p>
-                        只在当前企业生效。关闭「记录与关联」会同时关闭以下工具。限定记录范围后，不能送审、审核或发布关联。
+                        只在当前企业生效。关闭「记录与关联」会同时关闭以下工具。查企业知识需要开通查记录与查资料。限定记录范围后只能复用对应案件的经验，不能共享知识、送审或发布关联。
                       </p>
                       <div className="ac-checks">
                         {capabilities(selected.key).map((t) => {
@@ -445,7 +445,7 @@ export function AccessCenter({ d, changed, switchSpace }: Props) {
                                 type="checkbox"
                                 aria-label={'助手权限 ' + toolNames[t]}
                                 checked={toolsFor(selected).includes(t)}
-                                disabled={!toolsFor({ ...selected, tools: [t] }).includes(t)}
+                                disabled={!toolsFor({ ...selected, tools: [...enabled, t] }).includes(t)}
                                 onChange={() => patch({ tools: flip(enabled, t) })}
                               />
                               {toolNames[t]}

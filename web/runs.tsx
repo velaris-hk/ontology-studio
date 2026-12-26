@@ -197,6 +197,13 @@ export function Runs({
                 <b>{entryLabel[r.entry]}</b> · 智脉案件 <code>{r.case_id || '暂无回执'}</code>{' '}
                 {r.case_id && <CopyKey value={r.case_id} />} · rev {r.external_rev ?? '—'}
               </div>
+              {r.guidance?.map((t) => (
+                <details key={t.id} className="ws-run-note">
+                  <summary>办理时引用的企业知识 · {t.title}</summary>
+                  <p>{t.guidance}</p>
+                  <small>依据　{t.evidence}　·　仅供核对，审批与计算按生效规则执行。</small>
+                </details>
+              ))}
               {r.state === 'waiting' && (
                 <Approval key={r.id + r.external_rev} r={r} d={d} busy={busy} write={write} />
               )}

@@ -1,3 +1,4 @@
+import { caseGuidance } from './knowledge-runs.ts'
 import { desk } from './workspace.ts'
 import { founder } from './founder.ts'
 import { workbench } from './foundry-workbench.ts'
@@ -258,7 +259,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
           a.role === 'viewer'
             ? [{ active: 0, total: 0 }]
             : await tx`select count(*) filter (where valid_until > now())::int as active, count(*)::int as total from bindings where space=${s}`
-        return { ...selectState(user.view.current, baseState, scenarios, runs), bStats }
+        const scoped = selectState(user.view.current, baseState, scenarios, runs)
+        const guidance = await caseGuidance(tx, s, user, scoped.runs)
+        return { ...scoped, runs: scoped.runs.map((r) => ({ ...r, guidance: guidance.get(r.id) })), bStats }
       })
       const integration =
         s === 'haohu' && c && a.role !== 'viewer'
@@ -527,7 +530,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (path === '/api/runs') {
-      send(await processRun(db, s, a, x, c, resolver))
+      send(await processRun(db, s, a, x, c, resolver, undefined, undefined, user))
       return
     }
     send(

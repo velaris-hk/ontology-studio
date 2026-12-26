@@ -1,6 +1,6 @@
 {
   "name": "ontology-studio",
-  "version": "0.24.0",
+  "version": "0.26.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@9.15.4",
@@ -54,6 +54,10 @@
     "test:engines:live": "node tests/engines.live.mjs",
     "test:canvas": "python3 scripts/local.py canvas-test",
     "test:center": "python3 scripts/local.py center-test",
+    "test:knowledge:prepare": "node tests/knowledge-pilot.mjs",
+    "test:knowledge:cases": "node tests/recovery-cases.mjs --knowledge",
+    "test:knowledge:verify": "node tests/recovery-verify.mjs --knowledge && node tests/foundry-live.mjs && node tests/knowledge-readback.mjs",
+    "test:knowledge:isolation": "node tests/knowledge-pilot.mjs --isolation",
     "test:enterprise": "python3 scripts/local.py enterprise-test",
     "test:enterprise:pilot": "node tests/workspace-enterprise.mjs --pilot",
     "test:enterprise:ui": "python3 scripts/local.py enterprise-ui",

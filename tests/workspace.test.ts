@@ -187,3 +187,156 @@ test('an intervening relationship invalidates approval and allows return for cor
   await move(owner, stale, 'return')
   assert.equal((await item(manager, id)).stage, 'returned')
 })
+
+async function suggestion(person: Access, source = 'manual', title = '换班交接的设备核对') {
+  const view = await run(person)
+  const candidate = view.memory!.candidates.find((x) => x.source === source)!
+  assert.ok(candidate)
+  return {
+    action: 'submitKnowledge',
+    id: randomUUID(),
+    cursor: view.cursor,
+    key: candidate.key,
+    category: candidate.category,
+    title: candidate.title || title,
+    guidance: candidate.guidance || '换班交接时核对设备编号及所属车间。',
+    evidence: candidate.evidence || '交接规范第三条',
+    audience: ['operator', 'manager', 'owner'],
+    days: 90,
+  }
+}
+async function reviewNote(person: Access, id: string, step = 'approve', revision = 1, s = space) {
+  const { cursor } = await run(person, state, s)
+  return run(person, { action: 'reviewKnowledge', cursor, id, step, revision, note: '已核对范围和出处' }, s)
+}
+const listed = async (user: Access, id: string, s = space) =>
+  (await run(user, state, s)).memory?.items.find((i) => i.id === id)
+test('long-term advice needs explicit submission, independent approval and live tool, role and workspace grants', async () => {
+  const author = who('manager', 'writer'),
+    business = who('operator', 'reader')
+  const cmd = await suggestion(author)
+  await run(author, cmd)
+  await run(author, cmd)
+  assert.equal((await listed(author, cmd.id))?.state, 'pending')
+  assert.equal(await listed(business, cmd.id), undefined)
+  await assert.rejects(reviewNote(who('reviewer', 'writer'), cmd.id), /身份/)
+  await assert.rejects(reviewNote(who('reviewer', 'checker', {}, other), cmd.id, 'approve', 1, other), /身份/)
+  const votes = await Promise.allSettled([reviewNote(reviewer, cmd.id), reviewNote(reviewer, cmd.id)])
+  assert.equal(votes.filter((v) => v.status === 'fulfilled').length, 1)
+  assert.equal((await listed(business, cmd.id))?.state, 'published')
+  assert.ok((await ask(business, '换班交接有哪些业务口径？')).memory!.matched.includes(cmd.id))
+  assert.equal(await listed(who('operator', 'reader', { tools: ['records', 'knowledge'] }), cmd.id), undefined)
+  assert.equal(await listed(reviewer, cmd.id), undefined)
+  assert.equal(await listed(op, cmd.id), undefined)
+  assert.equal(await listed(who('operator', 'reader', {}, other), cmd.id, other), undefined)
+  await assert.rejects(reviewNote(owner, cmd.id, 'withdraw', 1), /已变化/)
+  await reviewNote(owner, cmd.id, 'withdraw', 2)
+  assert.equal(await listed(business, cmd.id), undefined)
+  assert.doesNotMatch(JSON.stringify(await run(business)), /核对设备编号及所属车间/)
+})
+test('private activity patterns outlive eight questions, stay personal and reset on forget', async () => {
+  const me = who('operator', 'serial')
+  for (let j = 0; j < 3; j++) await ask(me, '查记录 A100 我的私人测试词')
+  for (let j = 0; j < 9; j++) await ask(me, '我能做什么')
+  const view = await run(me)
+  assert.equal(view.history.length, 8)
+  const privateIdea = view.memory!.candidates.find((x) => x.source === 'pattern')
+  assert.ok(privateIdea)
+  assert.doesNotMatch(JSON.stringify(privateIdea), /私人测试词|A100/)
+  assert.ok(!(await run(who('operator', 'else'))).memory!.candidates.some((x) => x.source === 'pattern'))
+  const cmd = await suggestion(me, 'pattern')
+  await run(me, cmd)
+  await reviewNote(reviewer, cmd.id)
+  const cleared = await run(me, { action: 'forget', cursor: view.cursor })
+  assert.ok(!cleared.memory!.candidates.some((x) => x.source === 'pattern'))
+  assert.equal((await listed(me, cmd.id))?.state, 'published')
+  const [counts] =
+    await db`select count(*)::int as n from workspace_patterns where space=${space} and member='serial'`
+  assert.equal(counts.n, 0)
+})
+test('expired, rejected, malformed and stale knowledge is excluded from recall', async () => {
+  const person = who('operator', 'independent')
+  const invalid = await suggestion(owner, 'manual', '停机登记')
+  await assert.rejects(run(owner, { ...invalid, audience: ['unknown'] }))
+  await assert.rejects(run(owner, { ...invalid, days: 0 }))
+  await assert.rejects(run(op, { ...invalid, cursor: (await run(op)).cursor }), /不能提交/)
+  await run(owner, invalid)
+  await reviewNote(reviewer, invalid.id, 'reject')
+  assert.equal(await listed(person, invalid.id), undefined)
+  const cmd = await suggestion(owner, 'manual', '交接班记录')
+  await run(owner, cmd)
+  await reviewNote(reviewer, cmd.id)
+  await db`update enterprise_lessons set valid_until=now()-interval '1 hour' where id=${cmd.id} and space=${space}`
+  assert.equal(await listed(person, cmd.id), undefined)
+  assert.equal((await listed(owner, cmd.id))?.state, 'expired')
+  const stale = await suggestion(owner, 'relationship')
+  await run(owner, stale)
+  await db`update enterprise_lessons set policy=0 where id=${stale.id} and space=${space}`
+  await assert.rejects(reviewNote(reviewer, stale.id), /权限发生变化/)
+  await reviewNote(reviewer, stale.id, 'reject')
+})
+test('field knowledge is tied to a live business source and model advice does not receive evidence', async () => {
+  const { id } = await db.begin((tx) =>
+    submit(tx, space, owner.actor, {
+      objectId: c,
+      title: '切割机档案',
+      ref: 'm-03',
+      locator: '第3行',
+      excerpt: '仅限本地核对的原文',
+      values: { memo: '确认机型' },
+      audience: 'business',
+    }),
+  )
+  await db.begin((tx) => decide(tx, space, reviewer.actor, id, { decision: 'publish', reason: '核对原文' }))
+  const cmd = await suggestion(owner, 'field')
+  assert.match(cmd.evidence, /仅限本地核对的原文/)
+  await assert.rejects(run(owner, { ...cmd, evidence: '替换原有依据' }), /原始依据/)
+  const env = { ...process.env }
+  try {
+    process.env.STUDIO_AI_PROVIDER = '97api'
+    process.env.API97_GEMINI_KEY = 'test'
+    const res = await desk(
+      db,
+      space,
+      owner,
+      { action: 'compose', key: cmd.key, cursor: cmd.cursor },
+      async (_, init) => {
+        assert.doesNotMatch(String(init?.body), /切割机|仅限本地核对|确认机型|交接单|A100|私人测试词/)
+        return Response.json({
+          candidates: [
+            {
+              finishReason: 'STOP',
+              content: { parts: [{ text: JSON.stringify({ advice: '请与负责人员确认最新登记日期。' }) }] },
+            },
+          ],
+        })
+      },
+    )
+    assert.match(res.memory!.draft!.guidance, /登记日期/)
+    assert.equal(await listed(owner, cmd.id), undefined)
+  } finally {
+    for (const k of ['STUDIO_AI_PROVIDER', 'API97_GEMINI_KEY'])
+      if (env[k] === undefined) delete process.env[k]
+      else process.env[k] = env[k]
+  }
+  await run(owner, cmd)
+  await reviewNote(reviewer, cmd.id)
+  const reader = who('operator', 'business')
+  assert.equal((await listed(reader, cmd.id))?.state, 'published')
+  await db.begin((tx) => decide(tx, space, owner.actor, id, { decision: 'revoke', reason: '重新登记' }))
+  assert.equal(await listed(reader, cmd.id), undefined)
+  assert.doesNotMatch(JSON.stringify((await run(owner)).memory), /仅限本地核对的原文/)
+})
+
+test('a submitter outside the audience can retire their receipt but cannot retrieve the article', async () => {
+  const author = who('manager', 'teamReviewer')
+  const command = { ...(await suggestion(author, 'manual', '值班交接')), audience: ['operator'] }
+  await run(author, command)
+  await reviewNote(reviewer, command.id)
+  const mine = await listed(author, command.id)
+  assert.ok(mine?.canWithdraw && mine.state === 'submitted' && !mine.guidance)
+  assert.ok(!(await ask(author, '值班交接的业务口径')).memory!.matched.includes(command.id))
+  assert.equal((await listed(who('operator', 'receiver'), command.id))?.state, 'published')
+  await reviewNote(author, command.id, 'withdraw', 2)
+  assert.equal(await listed(who('operator', 'receiver'), command.id), undefined)
+})

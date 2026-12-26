@@ -45,7 +45,7 @@ const schema = z.strictObject({
         post: field.optional(),
         tools: z
           .array(z.enum(Object.keys(toolNames) as [Tool, ...Tool[]]))
-          .max(9)
+          .max(Object.keys(toolNames).length)
           .optional(),
         menus: z
           .array(z.enum(Object.keys(menus) as [keyof typeof menus]))

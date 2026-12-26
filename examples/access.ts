@@ -141,7 +141,7 @@ export function templates(d: Directory): Profile[] {
     ...(post ? { post } : {}),
     menus,
     actions,
-    ...(key === 'operator' ? { tools: ['records', 'knowledge', 'suggest'] as Profile['tools'] } : {}),
+    ...(key === 'operator' ? { tools: ['records', 'knowledge', 'suggest', 'recall', 'share'] as Profile['tools'] } : {}),
     scope: 'all',
     orders: [],
     entries: ['native', 'agent'],

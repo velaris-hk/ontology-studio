@@ -4,6 +4,8 @@
 
 A maintenance team can answer “Which workshop uses this machine, and where did that information come from?” on **业务工作台**. A colleague can propose a missing connection in the same conversation. A manager checks the impact, a different reviewer examines the basis, and a modeling administrator publishes it. Everyone queries the updated records using their own permissions.
 
+For the additional knowledge tools and the distinction between recent questions, personal patterns and approved team practices, see [enterprise memory](enterprise-knowledge.md).
+
 ## Configure one enterprise
 
 Create a workspace and map its members under **组织与平台 → 身份与数据权限 → 成员映射**. In **菜单与操作**, select a profile and choose **业务助手能做什么**. Set the record scope under **数据范围**. Publish the access policy with a reason. Repeat separately in each enterprise.

@@ -1,3 +1,4 @@
+import { knowledgeQuestion } from './knowledge.ts'
 import { can, restricted, type Profile } from './access.ts'
 
 // A profile can narrow this set. It can never override its base role, menu or row scope.
@@ -11,14 +12,17 @@ export const toolNames = {
   prepare: '核对影响并送审',
   review: '审核关联变更',
   publish: '发布已审核的关联',
+  recall: '查企业知识',
+  share: '提交知识建议',
+  curate: '审核企业知识',
 }
 export type Tool = keyof typeof toolNames
 const caps: Record<string, Tool[]> = {
-  owner: ['records', 'knowledge', 'attach', 'quality', 'suggest', 'prepare', 'publish'],
-  manager: ['records', 'knowledge', 'quality', 'suggest', 'prepare'],
-  operator: ['records', 'knowledge', 'suggest'],
-  reviewer: ['records', 'knowledge', 'checkSources', 'quality', 'review'],
-  viewer: ['records', 'knowledge'],
+  owner: ['recall', 'share', 'records', 'knowledge', 'attach', 'quality', 'suggest', 'prepare', 'publish'],
+  manager: ['recall', 'share', 'records', 'knowledge', 'quality', 'suggest', 'prepare'],
+  operator: ['recall', 'share', 'records', 'knowledge', 'suggest'],
+  reviewer: ['recall', 'curate', 'records', 'knowledge', 'checkSources', 'quality', 'review'],
+  viewer: ['recall', 'records', 'knowledge'],
 }
 export function capabilities(key: string): Tool[] {
   return Object.hasOwn(caps, key) ? caps[key] : []
@@ -31,9 +35,17 @@ export function toolsFor(p: Profile) {
   )
     return []
   const enabled =
-    p.tools ?? (p.key === 'viewer' ? [] : p.key === 'operator' ? ['records', 'knowledge'] : capabilities(p.key))
+    p.tools ??
+    (p.key === 'viewer' ? [] : p.key === 'operator' ? ['records', 'knowledge', 'recall'] : capabilities(p.key))
   return capabilities(p.key).filter((t) => {
     if (!enabled.includes(t)) return false
+    if (t === 'recall' || t === 'share' || t === 'curate') {
+      if (!enabled.includes('records') || !enabled.includes('knowledge') || !enabled.includes('recall'))
+        return false
+      if (t === 'curate')
+        return !restricted(p) && can(p, 'review') && can(p, 'check') && p.menus.includes('review')
+      return t === 'recall' || !restricted(p)
+    }
     if (t === 'attach') return !restricted(p) && can(p, 'source')
     if (t === 'checkSources') return !restricted(p) && p.menus.includes('review') && can(p, 'review')
     if (t === 'publish') return !restricted(p) && can(p, 'publish') && can(p, 'source')
@@ -65,6 +77,7 @@ export type Stage = keyof typeof stepNames
 
 // Distinguish concrete record maintenance from schema design and cross-system graph analysis.
 export function maintenanceQuestion(q: string) {
+  if (knowledgeQuestion(q)) return true
   if (
     /建模|模型|本体|规则|岗位|工作流|阈值|经营贡献|图谱|配置|修改.{0,12}(属性|字段)|字段.{0,10}(显示名|改名)/.test(
       q,
@@ -83,7 +96,8 @@ export type Finding = {
   lines: Line[]
   summary: string
   focus?: string
-  type: 'records' | 'knowledge' | 'attach' | 'checkSources' | 'quality' | 'suggest' | 'tasks' | 'help'
+  type:
+    'records' | 'knowledge' | 'attach' | 'checkSources' | 'quality' | 'suggest' | 'tasks' | 'help' | 'memory'
   count?: number
 }
 export type RequestItem = {
@@ -103,6 +117,7 @@ export type RequestItem = {
   stale: boolean
 }
 export type Desk = {
+  memory?: import('./knowledge.ts').Knowledge
   tools: Tool[]
   history: { question: string; when: string }[]
   cursor: string

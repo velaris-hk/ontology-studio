@@ -1,3 +1,4 @@
+import { MemoryPane, Related } from './knowledge.tsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
@@ -74,6 +75,15 @@ export function useDesk(d: Data, changed: () => void, write?: Write) {
       }
       if (body.action === 'propose') tell('已提交建议。管理者核对后会送审。')
       if (body.action === 'forget') tell('已清除当前身份的记录查询历史。')
+      if (body.action === 'submitKnowledge') tell('建议已提交，等待另一位审核人确认。')
+      if (body.action === 'reviewKnowledge')
+        tell(
+          body.step === 'approve'
+            ? '已按指定岗位共享。'
+            : body.step === 'withdraw'
+              ? '已停止引用这条知识。'
+              : '建议已退回。',
+        )
       return data
     } catch (e) {
       if (current === epoch.current) warn((e as Error).message)
@@ -116,7 +126,7 @@ export function useDesk(d: Data, changed: () => void, write?: Write) {
     close: () => expand(false),
   }
 }
-type Control = ReturnType<typeof useDesk>
+export type Control = ReturnType<typeof useDesk>
 const tasks = '查看我的关联待办'
 function Arrow({ from, label, to }: { from: string; label: string; to: string }) {
   return (
@@ -374,6 +384,7 @@ function Results({ w }: { w: Control }) {
     <div className="ws-result">
       <h3>{data.title}</h3>
       <p>{data.summary}</p>
+      {data.type === 'memory' && w.board?.memory && <MemoryPane key={w.board.cursor} w={w} />}
       {data.type === 'attach' && <Attach w={w} key={w.board?.cursor} />}
       {data.type === 'checkSources' && (
         <div className="ws-sources">
@@ -429,6 +440,12 @@ export function DeskTools({ w, compact = false }: { w: Control; compact?: boolea
           最近提问
         </button>
       )}
+      {tools.includes('recall') &&
+        button(
+          board?.memory?.pending ? '待审核企业知识' : '企业知识',
+          '企业知识' + (board?.memory?.pending ? ' · ' + board.memory.pending + ' 待审' : ''),
+          <BookOpen size={15} />,
+        )}
       {tools.includes('records') && button('查记录', '查记录', <Search size={15} />)}
       {tools.includes('knowledge') && button('查资料', '查依据', <BookOpen size={15} />)}
       {tools.includes('attach') && button('补充资料', '补充资料', <BookOpen size={15} />)}
@@ -506,6 +523,7 @@ export function DeskPanel({
       )}
       {board?.result && <p className="ws-user">{board.history.at(-1)?.question}</p>}
       {board?.result && <Results w={w} />}
+      {board?.result && ['records', 'knowledge', 'suggest'].includes(board.result.type) && <Related w={w} />}
       {showingQueue && <Queue w={w} />}
       {children}
       <DeskTools w={w} />

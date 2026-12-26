@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto'
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
-const founder = process.argv.includes('--founder')
+const knowledge = process.argv.includes('--knowledge')
+const founder = knowledge || process.argv.includes('--founder')
 const foundry = founder || process.argv.includes('--foundry')
 const notices = foundry || process.argv.includes('--notifications')
 const orchestration = notices || process.argv.includes('--orchestration')
@@ -21,7 +22,7 @@ const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = founder ? '.local/founder24-' : foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
+  prefix = knowledge ? '.local/knowledge26-' : founder ? '.local/founder24-' : foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
     ? '.local/insights18-'
     : studio
       ? '.local/studio17-'
@@ -211,6 +212,12 @@ for (const item of items) {
       r.attempt === finalAttempt &&
       !r.resumable,
   )
+  if (knowledge) {
+    const hint = r.guidance?.find(t => t.id === item.knowledge.id)
+    assert.ok(hint && hint.evidence.includes(scenario) && hint.revision === item.knowledge.revision)
+    assert.equal(items.find(t => t.scenario === scenario && t.entry !== entry).knowledge.id, hint.id)
+    console.log('PASS reviewed guidance', entry, node, 'revision', hint.revision)
+  }
   if (foundry) {
     assert.equal(r.foundry_release, plans.foundryRelease)
     const pinned = plans.baseline.rows.find(row => row.scenario === scenario && row.entry === entry)
@@ -413,6 +420,7 @@ for (const item of items) {
     caseId,
     before,
     events,
+    ...(knowledge ? { knowledge: item.knowledge } : {}),
     ...(foundry ? { foundryRelease: r.foundry_release } : {}),
     finalRev: v.case.rev,
     delivery: v.case.delivery.decision,

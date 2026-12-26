@@ -1,0 +1,216 @@
+.cc .kn,
+.cc .kn-article,
+.cc .kn-edit {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cc .kn-tabs,
+.cc .kn-kicker,
+.cc .kn-edit fieldset,
+.cc .kn-edit fieldset label,
+.cc .kn summary,
+.cc .kn-article summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cc .kn-tabs {
+  border-bottom: 1px solid var(--line, #dadfd9);
+  gap: 18px;
+}
+.cc .kn-tabs button,
+.cc .kn .kn-link {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 6px 1px 10px;
+  color: var(--ink-secondary);
+  height: auto;
+  box-shadow: none;
+  font-size: 13px;
+}
+.cc .kn-tabs button[aria-pressed='true'] {
+  box-shadow: inset 0 -2px #174f42;
+  font-weight: 600;
+  color: #174f42;
+}
+.cc .kn-tabs .kn-add {
+  margin-left: auto;
+  color: #174f42;
+}
+.cc .kn-article {
+  border-left: 2px solid #b59659;
+  padding: 4px 0 4px 18px;
+  gap: 8px;
+  margin: 7px 0;
+}
+.cc .kn-kicker {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+.cc .kn-kicker span {
+  color: #174f42;
+  font-weight: 600;
+}
+.cc .kn-article h4 {
+  font-size: 17px;
+  line-height: 1.45;
+  margin: 0;
+}
+.cc .kn-article p {
+  color: var(--ink);
+}
+.cc .kn-evidence,
+.ws-run-note {
+  font-size: 13px;
+  padding: 9px 12px;
+  line-height: 1.6;
+  background: #eef3eb;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.cc .kn .kn-candidate {
+  border: 0;
+  border-bottom: 1px solid #dde2d9;
+  padding: 9px 0 14px;
+  background: none;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.6;
+  border-radius: 0;
+  height: auto;
+  box-shadow: none;
+}
+.cc .kn .kn-candidate:hover {
+  background: #f1f5ee;
+}
+.cc .kn-candidate span,
+.cc .kn-edit label,
+.cc .kn-article label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.cc .kn-candidate small:last-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.cc .kn summary,
+.ws-run-note summary {
+  cursor: pointer;
+  color: #174f42;
+  font-weight: 500;
+}
+.cc .kn-article details[open] summary {
+  margin-bottom: 8px;
+}
+.cc .kn-article input,
+.cc .kn-edit input:not([type='checkbox']),
+.cc .kn-edit textarea,
+.cc .kn-edit select {
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+.cc .kn-edit fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  gap: 10px 18px;
+  min-width: 0;
+}
+.cc .kn-edit legend {
+  margin: 0 0 8px;
+}
+.cc .kn-edit .ws-row {
+  justify-content: space-between;
+}
+.cc .kn-edit fieldset input {
+  width: 16px;
+  height: 16px;
+  accent-color: #174f42;
+  margin: 0;
+}
+.cc .kn .kn-filter {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.cc .kn .kn-filter select {
+  width: auto;
+}
+.cc .kn .kn-link {
+  color: #174f42;
+  padding: 3px;
+}
+.cc .kn-empty {
+  padding: 12px 0;
+}
+.ws-run-note {
+  margin: 10px 0;
+}
+@media (max-width: 550px) {
+  .cc .kn-tabs {
+    gap: 5px 13px;
+  }
+  .cc .kn-tabs .kn-add {
+    margin: 0;
+  }
+  .cc .kn-article {
+    padding-left: 12px;
+  }
+  .cc .kn-edit .ws-actions {
+    flex-wrap: wrap;
+  }
+}
+.cc .kn-body > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+  color: var(--ink);
+}
+.cc .kn-body > summary strong {
+  font-size: 16px;
+  line-height: 1.4;
+}
+.cc .kn-body > summary svg {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+.cc .kn-body[open] > summary svg {
+  transform: rotate(180deg);
+}
+.cc .kn-body > details {
+  margin-top: 8px;
+}
+.cc .kn-body .kn-citation summary {
+  font-size: 13px;
+}
+.cc .kn-citation .kn-evidence {
+  margin: 6px 0;
+}
+.cc .kn .kn-article {
+  margin: 4px 0;
+  padding: 0 0 0 14px;
+}
+.cc .kn-article:has(.kn-body:not([open])) {
+  border-left-color: #d7dfd8;
+}
+.cc .kn-article:has(.kn-body:not([open])) .kn-body > summary {
+  margin: 0;
+}
+.cc .kn-related > summary {
+  padding: 8px 0;
+}
+.cc .kn-related .kn-article {
+  margin: 12px 0;
+}
