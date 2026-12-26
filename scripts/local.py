@@ -296,6 +296,10 @@ def main(action):
     postgres()
     if action == "db":
         return
+    if action == "market-test":
+        cmd([NODE, "--test", "tests/market.test.ts"], {"DATABASE_URL": dsn("studio_test")})
+        cmd([NODE, "tests/market-cli.mjs"], {"DATABASE_URL": dsn("studio_test")})
+        return
     if action == "flows-test":
         cmd([NODE, "--test", "tests/flows.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
@@ -354,17 +358,22 @@ def main(action):
             {"DATABASE_URL": dsn("studio_test")},
         )
         return
-    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "implementation-ui", "workspace-ui", "enterprise-ui", "modules-ui", "flows-ui"):
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "implementation-ui", "workspace-ui", "enterprise-ui", "modules-ui", "flows-ui", "market-ui"):
         testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
         portfree(testport)
         cmd([NODE, "scripts/build.mjs"])
+        market_ai = action == "market-ui" and os.environ.get("STUDIO_MARKET_AI") == "1"
+        planner = {}
+        if market_ai:
+            configure_ai(planner)
         run(
             "studio_test",
             testport,
             ["tests/jobs-provider.mjs" if action == "jobs-ui" else "src/server.ts"],
             BASE,
             {
-                "STUDIO_STARTER": "empty" if action in ("modules-ui", "flows-ui") else "pilot",
+                **planner,
+                "STUDIO_STARTER": "empty" if action in ("modules-ui", "flows-ui", "market-ui") else "pilot",
                 "STUDIO_APP_DIR": str(HOME / "test_apps"),
                 "PORT": str(testport),
                 "DATABASE_URL": dsn("studio_test"),
@@ -388,6 +397,7 @@ def main(action):
                         "workspace-ui": "tests/workspace.mjs",
                         "modules-ui": "tests/modules-ui.mjs",
                         "flows-ui": "tests/flows-ui.mjs",
+                        "market-ui": "tests/market-ui.mjs",
                         "enterprise-ui": "tests/workspace-enterprise.mjs",
                         "dispatch-ui": "tests/dispatch.mjs",
                         "modeling-test": "tests/modeling.mjs",
@@ -397,6 +407,7 @@ def main(action):
                 {
                     "STUDIO_APP_DIR": str(HOME / "test_apps"),
                     "STUDIO_PORT": str(testport),
+                    "STUDIO_MARKET_AI": "1" if market_ai else "0",
                     "CHROME_BIN": os.environ.get("CHROME_BIN", ""),
                     "MODELING_DEEP": os.environ.get("MODELING_DEEP", "0"),
                 },
@@ -427,10 +438,10 @@ def main(action):
         return
     if os.environ.get("STUDIO_FOUNDRY_TARGETS"):
         extra["STUDIO_FOUNDRY_TARGETS"] = str(Path(os.environ["STUDIO_FOUNDRY_TARGETS"]).resolve())
-    for key in ("STUDIO_STARTER", "STUDIO_MODULES", "STUDIO_SOLUTIONS", "STUDIO_BUILTIN_SOLUTIONS"):
+    for key in ("STUDIO_STARTER", "STUDIO_MODULES", "STUDIO_SOLUTIONS", "STUDIO_BUILTIN_SOLUTIONS", "STUDIO_MARKET"):
         if os.environ.get(key):
             extra[key] = os.environ[key]
-    if extra.get("STUDIO_MODULES"):
+    if extra.get("STUDIO_MODULES") or extra.get("STUDIO_MARKET"):
         extra.update({k: v for k, v in os.environ.items() if k.startswith("STUDIO_MODULE_KEY_")})
     configure_ai(extra)
     stop("studio")
@@ -466,6 +477,8 @@ if __name__ == "__main__":
         "center-test",
         "implementation-ui",
         "workspace-ui",
+        "market-test",
+        "market-ui",
         "flows-test",
         "flows-ui",
         "modules-test",

@@ -24,6 +24,9 @@ import {
   Workflow,
   X,
 } from 'lucide-react'
+import { Automate, Impact, type Mode } from './automate.tsx'
+import { Market } from './market.tsx'
+import { Workflow as RouteMark, Store, WandSparkles } from 'lucide-react'
 import { api } from './data.ts'
 import { can, restricted, type Profile } from '../examples/access.ts'
 import { asFile } from './material-file.ts'
@@ -66,7 +69,7 @@ function download(g: Diagram) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 export function Composition(props: Props) {
-  const [open, show] = useState(false)
+  const [open, show] = useState<Mode | null>(null)
   const p = props.profile
   if (
     restricted(p) ||
@@ -81,16 +84,30 @@ export function Composition(props: Props) {
     return null
   return (
     <>
-      <button type="button" disabled={props.disabled} onClick={() => show(true)}>
+      {props.owner && (
+        <button type="button" className="au-launch" disabled={props.disabled} onClick={() => show('auto')}>
+          <WandSparkles size={16} />
+          智能编排
+        </button>
+      )}
+      <button type="button" disabled={props.disabled} onClick={() => show('board')}>
         <Workflow size={16} />
         能力编排
       </button>
-      {open && createPortal(<Designer {...props} close={() => show(false)} />, document.body)}
+      {!props.owner && (
+        <button type="button" disabled={props.disabled} onClick={() => show('market')}>
+          <Store size={16} />
+          能力市场
+        </button>
+      )}
+      {open && createPortal(<Designer {...props} initial={open} close={() => show(null)} />, document.body)}
     </>
   )
 }
 
-function Designer({ space, owner, close, staged }: Props & { close: () => void }) {
+function Designer({ space, owner, close, staged, initial }: Props & { close: () => void; initial: Mode }) {
+  const [mode, change] = useState<Mode>(initial)
+  const [offer, setOffer] = useState('')
   const dialog = useRef<HTMLDialogElement>(null),
     importer = useRef<HTMLInputElement>(null)
   const [directory, set] = useState<Directory>()
@@ -142,7 +159,11 @@ function Designer({ space, owner, close, staged }: Props & { close: () => void }
     choose(v ? identity(v) : '')
     edit(g)
     mark(false)
-    select(keep && g.nodes.some((n) => n.id === focus) ? focus : (g.nodes[0]?.id ?? ''))
+    select(
+      keep && g.nodes.some((n) => n.id === focus)
+        ? focus
+        : ((v?.planning ? v.latest?.steps.at(-1)?.id : undefined) ?? g.nodes[0]?.id ?? ''),
+    )
     arm('')
     reason('')
     say('')
@@ -165,6 +186,7 @@ function Designer({ space, owner, close, staged }: Props & { close: () => void }
       d.editions[0]
     const g = recipe(d.packs.length ? 'pack' : 'upload', d.packs[0]?.id)
     see(v?.graph ?? g, v, !!key)
+    return v
   }
   async function wait(task: () => Promise<void>) {
     spin(true)
@@ -179,7 +201,9 @@ function Designer({ space, owner, close, staged }: Props & { close: () => void }
   }
   useEffect(() => {
     dialog.current!.showModal()
-    void wait(() => refresh())
+    void wait(async () => {
+      await refresh()
+    })
     const modal = dialog.current!
     return () => modal.close()
   }, [])
@@ -307,6 +331,11 @@ function Designer({ space, owner, close, staged }: Props & { close: () => void }
         ...(action === 'review' ? { approve, reason: note } : {}),
       })
       await refresh(version)
+      if (action === 'submit') {
+        ask('')
+        attach([])
+        agree(false)
+      }
       say(
         action === 'submit'
           ? '已提交，请由另一位审核人处理'
@@ -351,11 +380,33 @@ function Designer({ space, owner, close, staged }: Props & { close: () => void }
     if (current.active)
       return (
         <>
-          {directory?.blank && !graph.nodes.some((n) => n.use === 'workspace') && (
-            <button disabled={!ready} onClick={() => run('stage')}>
+          {current.prepared && current.mine && current.trial ? (
+            <button
+              onClick={() =>
+                void wait(async () => {
+                  await call({
+                    action: 'prepare',
+                    version: current.version,
+                    id: current.id,
+                    trial: current.trial?.id,
+                    seal: current.seal,
+                  })
+                  close()
+                  staged()
+                })
+              }
+            >
               <PackagePlus size={16} />
-              生成初始化预览
+              使用已审候选
             </button>
+          ) : (
+            directory?.blank &&
+            !graph.nodes.some((n) => n.use === 'workspace') && (
+              <button disabled={!ready} onClick={() => run('stage')}>
+                <PackagePlus size={16} />
+                生成初始化预览
+              </button>
+            )
           )}
           <button disabled={!ready} className="fc-main" onClick={() => run('run')}>
             <Play size={16} />
@@ -401,47 +452,87 @@ function Designer({ space, owner, close, staged }: Props & { close: () => void }
               <Workflow size={22} />
             </span>
             <div>
-              <strong>能力编排</strong>
+              <strong>本体工作室</strong>
               <small>{space.title}</small>
             </div>
           </div>
-          <div className="fc-select">
-            <Layers3 size={16} />
-            <select aria-label="选择编排" onChange={(e) => start(e.target.value)} value={starterKey}>
-              {!starterKey && (
-                <option value="" disabled>
-                  自定义编排
-                </option>
-              )}
-              {!!editions.length && (
-                <optgroup label="本工作区">
-                  {editions.map((v) => (
-                    <option key={identity(v)} value={identity(v)}>
-                      {v.graph.title} · V{v.version} {states[v.state]}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {owner && (
-                <optgroup label="从模板新建">
-                  {starters
-                    .map((k) => recipe(k, directory?.packs[0]?.id))
-                    .map((g, i) => (
-                      <option
-                        key={i}
-                        value={starters[i]}
-                        disabled={g.nodes.some((n) => !caps.some((c) => c.key === n.use && !c.disabled))}
-                      >
-                        {g.title}
+          <div className="au-tabs">
+            {owner && (
+              <button
+                aria-pressed={mode === 'auto'}
+                onClick={() => {
+                  if (!dirty || protect()) {
+                    say('')
+                    change('auto')
+                  }
+                }}
+              >
+                <WandSparkles size={15} />
+                智能编排
+              </button>
+            )}
+            <button
+              aria-pressed={mode === 'board'}
+              onClick={() => {
+                change('board')
+                say('')
+              }}
+            >
+              <RouteMark size={15} />
+              编排画布
+            </button>
+            <button
+              aria-pressed={mode === 'market'}
+              onClick={() => {
+                if (!dirty || protect()) {
+                  change('market')
+                  say('')
+                }
+              }}
+            >
+              <Store size={15} />
+              能力市场
+            </button>
+          </div>
+          {mode === 'board' && (
+            <div className="fc-select">
+              <Layers3 size={16} />
+              <select aria-label="选择编排" onChange={(e) => start(e.target.value)} value={starterKey}>
+                {!starterKey && (
+                  <option value="" disabled>
+                    自定义编排
+                  </option>
+                )}
+                {!!editions.length && (
+                  <optgroup label="本工作区">
+                    {editions.map((v) => (
+                      <option key={identity(v)} value={identity(v)}>
+                        {v.graph.title} · V{v.version} {states[v.state]}
                       </option>
                     ))}
-                </optgroup>
-              )}
-            </select>
-            <ChevronDown size={14} />
-          </div>
+                  </optgroup>
+                )}
+                {owner && (
+                  <optgroup label="从模板新建">
+                    {starters
+                      .map((k) => recipe(k, directory?.packs[0]?.id))
+                      .map((g, i) => (
+                        <option
+                          key={i}
+                          value={starters[i]}
+                          disabled={g.nodes.some((n) => !caps.some((c) => c.key === n.use && !c.disabled))}
+                        >
+                          {g.title}
+                        </option>
+                      ))}
+                  </optgroup>
+                )}
+              </select>
+              <ChevronDown size={14} />
+            </div>
+          )}
           <div className="fc-actions">
-            {owner && (
+            {mode === 'board' && owner && (
               <>
                 <input
                   hidden
@@ -490,21 +581,65 @@ function Designer({ space, owner, close, staged }: Props & { close: () => void }
                 )}
               </>
             )}
-            <button
-              aria-label="刷新编排"
-              title="刷新编排"
-              onClick={() => {
-                if (protect()) void wait(() => refresh())
-              }}
-            >
-              <RefreshCw size={16} />
-            </button>
+            {mode === 'board' && (
+              <button
+                aria-label="刷新编排"
+                title="刷新编排"
+                onClick={() => {
+                  if (protect())
+                    void wait(async () => {
+                      await refresh()
+                    })
+                }}
+              >
+                <RefreshCw size={16} />
+              </button>
+            )}
             <button aria-label="关闭编排" onClick={exit}>
               <X size={19} />
             </button>
           </div>
         </header>
-        {directory && (owner || current) ? (
+        {mode === 'market' ? (
+          <Market
+            space={space.id}
+            owner={owner}
+            initial={offer}
+            wait={wait}
+            say={say}
+            sync={async () => {
+              set(await call({ action: 'status' }))
+              staged()
+            }}
+          />
+        ) : directory && mode === 'auto' && owner ? (
+          <Automate
+            space={space.id}
+            directory={directory}
+            busy={busy}
+            question={question}
+            ask={ask}
+            files={files}
+            attach={attach}
+            wait={wait}
+            change={(next, digest) => {
+              setOffer(digest ?? '')
+              change(next)
+            }}
+            done={async (key) => {
+              const v = await refresh(key)
+              change('board')
+              select(v?.latest?.steps.at(-1)?.id ?? 'n1')
+              allow(false)
+              agree(false)
+              say(
+                v?.latest?.state === 'done'
+                  ? '已生成并试跑，请核对影响后提交审核'
+                  : '试跑未通过，请查看失败节点',
+              )
+            }}
+          />
+        ) : directory && (owner || current) ? (
           <>
             <div className="fc-bar">
               <button
@@ -534,7 +669,7 @@ function Designer({ space, owner, close, staged }: Props & { close: () => void }
               </div>
               <div className="fc-primary">{controls()}</div>
             </div>
-            <div className="fc-body">
+            <div className="fc-body" data-planned={!!current?.planning && !dirty}>
               <aside className="fc-list" data-open={library}>
                 <h3>
                   能力库 <small>{caps.filter((c) => !c.disabled).length} 可用</small>
@@ -578,6 +713,7 @@ function Designer({ space, owner, close, staged }: Props & { close: () => void }
                             <Glyph size={16} />
                             <span>
                               {c.title}
+                              {c.key.startsWith('addon-') && <small>v{c.version}</small>}
                               {!!c.disabled && <small>{c.disabled}</small>}
                             </span>
                             {existing ? (
@@ -634,6 +770,11 @@ function Designer({ space, owner, close, staged }: Props & { close: () => void }
                     </div>
                   </section>
                 )}
+                {!dirty &&
+                  current?.planning &&
+                  (selected?.use === 'summary' || !!step?.error || openReview) && (
+                    <Impact entry={current} value={current.planning} />
+                  )}
                 {owner && hasInput && (editable || current?.active) && (
                   <section>
                     <h3>运行资料</h3>
@@ -662,7 +803,11 @@ function Designer({ space, owner, close, staged }: Props & { close: () => void }
                         仅向模型发送文字需求
                       </label>
                     )}
-                    <p>资料只用于本次运行，生成初始化预览时会保存图谱。</p>
+                    <p>
+                      {current?.prepared
+                        ? '已保留本次试跑图谱，用于首次安装审核。'
+                        : '资料只用于本次运行，生成初始化预览时会保存图谱。'}
+                    </p>
                   </section>
                 )}
                 {!!remote.length && (
@@ -814,7 +959,7 @@ function Designer({ space, owner, close, staged }: Props & { close: () => void }
             {busy ? '读取工作区…' : '暂无需要审核的编排'}
           </div>
         )}
-        {(busy || message || stale) && (
+        {(busy || message || (mode === 'board' && stale)) && (
           <div className="fc-toast" role="status">
             {busy ? (
               <>

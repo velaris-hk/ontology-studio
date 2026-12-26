@@ -8,8 +8,9 @@ import { ensure, text } from './shared.ts'
 import { checkRequest } from './permissions.ts'
 import { intake } from './module-intake.ts'
 import { provider } from './model-gateway.ts'
+import { blueprint, verify } from '../modules/contract.ts'
 import { defaults } from '../modules/registry.ts'
-import type { Diagram, Directory, Trace } from '../modules/flow.ts'
+import type { Diagram, Directory, Trace, Planning } from '../modules/flow.ts'
 import type { Flow } from './routing.ts'
 import type { Access } from './access.ts'
 
@@ -27,6 +28,7 @@ const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('submit'), ...ref, trial: z.uuid() }),
   z.strictObject({ action: z.literal('withdraw'), ...ref }),
   z.strictObject({ action: z.literal('review'), ...ref, trial: z.uuid(), approve: z.boolean(), reason: text }),
+  z.strictObject({ action: z.literal('prepare'), ...ref, trial: z.uuid() }),
   z.strictObject({ action: z.literal('simulate'), ...run }),
   z.strictObject({ action: z.literal('run'), ...run }),
   z.strictObject({ action: z.literal('stage'), ...run }),
@@ -41,6 +43,7 @@ type Row = {
   seal: string
   state: string
   graph: Diagram
+  planning?: Planning
   trial: string | null
   reviewer?: string
   reason?: string
@@ -53,7 +56,7 @@ const output = (r: Record<string, any>): Trace => ({
   steps: r.steps,
   error: r.error,
 })
-function stamp(
+export function stamp(
   d: Resources,
   s: string,
   issuer: string,
@@ -90,7 +93,7 @@ async function stage(
   member: string,
   d: Resources,
   r: Row,
-  x: Run,
+  x: { request: string },
   out: Awaited<ReturnType<typeof execute>>,
 ) {
   ensure(d.blank && out.graphs?.length === 1 && out.workers, '仅空白工作区可以接收一份已校验的图谱')
@@ -145,11 +148,17 @@ export async function compositions(db: Pool, s: string, u: Access, body: unknown
     // A disconnected process cannot leave a permanently running execution.
     await tx`update composition_runs set state='failed',error='运行超时，请发起新的一次运行'
       where space=${s} and issuer=${issuer} and state='running' and created_at<=now()-interval '10 minutes'`
+    await tx`delete from composition_previews p where p.space=${s} and p.issuer=${issuer} and
+    (created_at<=now()-interval '7 days' or not exists(select from composition_versions v where (v.space,v.issuer,v.id,v.version,v.trial)=(p.space,p.issuer,p.flow,p.version,p.trial) and v.state in ('draft','pending','published')))`
     return directory(tx, s, u, host)
   }
   const stale = (d: Resources, r: Row) => {
     try {
-      return r.policy !== policy || stamp(d, s, issuer, policy, r) !== r.seal
+      return (
+        r.policy !== policy ||
+        !!(r.state !== 'published' && r.planning && r.planning.impact.baseline !== d.space.model_rev) ||
+        stamp(d, s, issuer, policy, r) !== r.seal
+      )
     } catch {
       return true
     }
@@ -164,8 +173,8 @@ export async function compositions(db: Pool, s: string, u: Access, body: unknown
   const log = (tx: DB, id: string, version: number, state: string) =>
     audit(tx, s, actor, '能力编排', id, { version, state })
   async function status(tx: DB, d: Resources): Promise<Directory> {
-    const rows = await tx<(Row & { tested?: Trace; recent?: Trace })[]>`
-     select v.*,to_jsonb(t) as tested,to_jsonb(l) as recent from composition_versions v
+    const rows = await tx<(Row & { tested?: Trace; recent?: Trace; prepared: boolean })[]>`
+     select v.*,exists(select from composition_previews p where (p.space,p.issuer,p.flow,p.version,p.trial)=(v.space,v.issuer,v.id,v.version,v.trial)) as prepared,to_jsonb(t) as tested,to_jsonb(l) as recent from composition_versions v
      left join composition_runs t on (t.space,t.issuer,t.id)=(v.space,v.issuer,v.trial)
      left join lateral (select * from composition_runs b where (b.space,b.issuer,b.flow,b.version)=(v.space,v.issuer,v.id,v.version)
        order by b.created_at desc limit 1) l on true
@@ -175,6 +184,7 @@ export async function compositions(db: Pool, s: string, u: Access, body: unknown
       blank: d.blank,
       ai: !!provider(),
       capabilities: d.caps,
+      offers: d.offers,
       packs: d.packs.map(({ id, title, version }) => ({ id, title, version })),
       editions: rows.flatMap((r) => {
         const invalid = stale(d, r)
@@ -188,8 +198,14 @@ export async function compositions(db: Pool, s: string, u: Access, body: unknown
             state: r.state as Directory['editions'][number]['state'],
             active: r.state === 'published',
             mine: r.author === member,
+            prepared: !invalid && r.prepared && d.blank,
             reason: r.reason,
             stale: invalid,
+            ...(r.planning &&
+            !invalid &&
+            (r.trial === r.tested?.id || (r.recent?.state === 'failed' && r.recent?.mode === 'simulate'))
+              ? { planning: r.planning }
+              : {}),
             ...(r.tested && !invalid ? { trial: output(r.tested) } : {}),
             ...(r.recent && !invalid ? { latest: output(r.recent) } : {}),
           },
@@ -224,6 +240,35 @@ export async function compositions(db: Pool, s: string, u: Access, body: unknown
         return { id: x.id, version, seal }
       }
       const r = await fetchRow(tx, x)
+      if (x.action === 'prepare') {
+        ensure(
+          !stale(d, r) && d.blank && r.state === 'published' && r.trial === x.trial && r.author === member,
+          '只能由发起人转交已审核版本',
+        )
+        const [saved] =
+          await tx`select body,fingerprint from composition_previews where space=${s} and issuer=${issuer} and flow=${r.id} and version=${r.version} and trial=${x.trial}`
+        if (!saved) {
+          const [existing] =
+            await tx`select id from solution_installs where space=${s} and issuer=${issuer} and body->'composition'->>'run'=${x.trial} and state in ('preview','pending')`
+          ensure(existing, '无可用的初始化候选，请重新运行')
+          return { state: 'preview' }
+        }
+        ensure(hash([s, issuer, r.id, x.trial, r.seal, saved.body]) === saved.fingerprint, '候选校验未通过')
+        const graph = blueprint.parse(saved.body.graph)
+        verify(graph)
+        await stage(
+          tx,
+          s,
+          u,
+          member,
+          d,
+          r,
+          { request: x.trial },
+          { graphs: [graph], workers: saved.body.workers, trace: [] },
+        )
+        await tx`delete from composition_previews where space=${s} and issuer=${issuer} and flow=${r.id} and version=${r.version}`
+        return { state: 'preview' }
+      }
       let next = 'draft',
         reason: string | null = null,
         reviewer: string | null = null
@@ -291,7 +336,7 @@ export async function compositions(db: Pool, s: string, u: Access, body: unknown
         const [busy] =
           await tx`select 1 from composition_runs where space=${s} and issuer=${issuer} and flow=${r.id} and version=${r.version} and state='running' and created_at>now()-interval '10 minutes'`
         ensure(!busy, '试跑中，请稍候')
-        await tx`update composition_versions set trial=null where space=${s} and issuer=${issuer} and id=${r.id} and version=${r.version}`
+        await tx`update composition_versions set trial=null,planning=null where space=${s} and issuer=${issuer} and id=${r.id} and version=${r.version}`
       }
       await tx`insert into composition_runs(space,issuer,flow,version,id,mode,member,digest,state)
         values(${s},${issuer},${r.id},${r.version},${req.request},${req.action},${member},${digest},'running')`

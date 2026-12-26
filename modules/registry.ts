@@ -16,9 +16,10 @@ import {
   type Report,
   type material,
 } from './contract.ts'
+import { evaluate, type Metric } from './market.ts'
 import { builtins } from './builtins.ts'
 
-const remote = z.strictObject({
+export const remote = z.strictObject({
   alias: slug,
   pin: manifest,
   url: z.url(),
@@ -30,6 +31,12 @@ export const chain = z.array(slug).min(4).max(8)
 export const defaults = stages.map((s) => 'studio-' + s)
 export class Registry {
   entries = new Map<string, Entry>()
+  #metrics = new Map<string, Metric[]>()
+  registerMetrics(alias: string, pin: Manifest, metrics: Metric[]) {
+    ensure(!this.entries.has(alias), '模块别名冲突')
+    this.entries.set(alias, { alias, pin, remote: false })
+    this.#metrics.set(alias, metrics)
+  }
   #routes = new Map<string, z.infer<typeof remote>>()
   constructor(s: string, settings: unknown = []) {
     for (const [alias, m] of builtins) this.entries.set(alias, { alias, pin: m.manifest, remote: false })
@@ -75,6 +82,12 @@ export class Registry {
     ensure(e.pin.stage === stage, '模块能力不匹配')
     const c = contracts[stage],
       valid = c.input.parse(input)
+    const metrics = this.#metrics.get(e.alias)
+    if (metrics) {
+      const b = blueprint.parse(valid)
+      verify(b)
+      return c.output.parse(evaluate(metrics, b)) as z.infer<(typeof contracts)[S]['output']>
+    }
     if (!e.remote)
       return c.output.parse(builtins.get(e.alias)!.run(valid)) as z.infer<(typeof contracts)[S]['output']>
     const r = this.#routes.get(e.alias)!
@@ -138,7 +151,8 @@ export class Registry {
     return { blueprint: b, steps }
   }
 }
-export async function registry(s: string) {
+export async function registry(s: string, extra: z.infer<typeof remote>[] = []) {
   const file = process.env.STUDIO_MODULES
-  return new Registry(s, file ? JSON.parse(await readFile(file, 'utf8')) : [])
+  const base = file ? remote.array().parse(JSON.parse(await readFile(file, 'utf8'))) : []
+  return new Registry(s, [...base, ...extra])
 }

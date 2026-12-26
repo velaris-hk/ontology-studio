@@ -48,7 +48,28 @@ export type Trace = {
   at: string
   error?: string
 }
+export type Planning = {
+  engine: string
+  reasons: string[]
+  corrections: string[]
+  searched: number
+  files: number
+  attempts: number
+  impact: {
+    baseline: number
+    types: number
+    links: number
+    records: number
+    fields: number
+    warnings: number
+    scenarios: number
+    services: number
+    mode: 'workspace' | 'upload' | 'pack'
+  }
+}
 export type Edition = {
+  prepared?: boolean
+  planning?: Planning
   id: string
   version: number
   graph: Diagram
@@ -64,6 +85,7 @@ export type Edition = {
 export type Directory = {
   blank: boolean
   capabilities: Capability[]
+  offers: { digest: string; title: string; tags: string[] }[]
   packs: { id: string; title: string; version: string }[]
   editions: Edition[]
   ai: boolean

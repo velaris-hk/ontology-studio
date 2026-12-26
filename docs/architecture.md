@@ -6,6 +6,8 @@ Start a new tenant through [the blank workspace](../web/launch.tsx). [Intake](..
 
 For a connected example, consider a question a refund reviewer might ask. **Which return record justified this refund, which rule used it and what happens if the record changes?** The graph describes the order and return. A published source supplies the facts. A versioned rule decides what to check. A case records which facts and approvals were used. If a verification feed fails, the operator can find and recheck the affected cases.
 
+The [orchestration assistant](market.md) passes an authorized inventory and an optional model proposal to the [planner](../src/flow-planner.ts). Its [trial and impact service](../src/autonomous.ts) uses the same executor and approval process as the editor. [Partner artifacts](../modules/market.ts) become usable through [workspace orders](../src/market.ts). Migrations [030](../db/030-market.sql) and [031](../db/031-flow-preview.sql) separate publisher releases, tenant installations and optional initialization candidates.
+
 The [capability editor](compositions.md) loads authorized [adapters and worker registrations](../src/capabilities.ts). Its [portable graph](../modules/flow.ts) connects the [visual canvas](../web/flow-board.tsx) to the [runtime](../src/flow-runtime.ts). The [review service](../src/compositions.ts) owns release and run history in [migration 029](../db/029-compositions.sql). Only a reviewed installation can alter the workspace catalog.
 
 ## Locate a task

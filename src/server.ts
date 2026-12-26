@@ -34,6 +34,8 @@ import { consumeTicket } from './ticket-gateway.ts'
 import { fileType, renderPDF } from './recognition.ts'
 import { operations } from './operations.ts'
 import { feedCommand, schedule } from './feeds.ts'
+import { autonomous } from './autonomous.ts'
+import { market, publishRelease } from './market.ts'
 import { compositions } from './compositions.ts'
 import { modules } from './modules.ts'
 import { configCommand } from './proof-config.ts'
@@ -156,6 +158,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     }
     if (read && path === '/api/health') {
       send({ ok: true, local: true, plugin: !!c, login: browserOrigin === base ? c?.origin : undefined })
+      return
+    }
+    if (path === '/v1/market/releases') {
+      ensure(req.method === 'POST', '请提交已签名的版本', 403)
+      send(await publishRelease(db, await body(req, 3000000)), 201)
       return
     }
     if (path === '/v1/access/plans') {
@@ -371,6 +378,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
         ? 7050000
         : [
               '/api/compositions',
+              '/api/compose-ai',
               '/api/modules',
               '/api/modeling/extract',
               '/api/center/discover',
@@ -403,6 +411,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     ensure(!internal && !client, '服务无管理权限', 403)
     ensure(active, '请重新登录', 401)
     const user = active
+    if (path === '/api/compose-ai') {
+      send(await autonomous(db, s, user, x, s === pilotSpace ? c : null))
+      return
+    }
+    if (path === '/api/market') {
+      send(await market(db, s, user, x))
+      return
+    }
     if (path === '/api/compositions') {
       send(await compositions(db, s, user, x, s === pilotSpace ? c : null))
       return

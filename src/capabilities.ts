@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import { wireError, type Capability, type Diagram, type Port } from '../modules/flow.ts'
 import { slug, type Stage } from '../modules/contract.ts'
-import { registry } from '../modules/registry.ts'
-import { catalog } from '../solutions/catalog.ts'
+import { installedCatalog } from './market.ts'
 import { toolsFor } from '../examples/workspace.ts'
 import { can } from '../examples/access.ts'
 import type { Access } from './access.ts'
@@ -42,8 +41,7 @@ const stages: Record<Stage, [Port[], Port, string]> = {
   impact: [['graph', 'live'], 'metric', '估算结构和记录的影响范围'],
 }
 export async function directory(tx: DB, s: string, u: Access, host: Flow | null) {
-  const hub = await registry(s),
-    packs = await catalog(),
+  const { hub, packs, addons, offers } = await installedCatalog(tx, s, u.identity.issuer),
     p = u.view.current
   const [space] = await tx`select model_rev,edit_seq from spaces where id=${s}`
   const [binding] =
@@ -103,7 +101,11 @@ export async function directory(tx: DB, s: string, u: Access, host: Flow | null)
       title: e.pin.title,
       version: e.pin.version,
       category: e.remote ? '独立服务' : output === 'metric' ? '验证' : '建模',
-      inputs: e.remote && e.pin.stage === 'coverage' ? ['graph'] : inputs,
+      inputs:
+        output === 'metric' &&
+        (addons.some((a) => a.alias === e.alias) || (e.remote && e.pin.stage === 'coverage'))
+          ? ['graph']
+          : inputs,
       output,
       detail,
       remote: e.remote,
@@ -169,7 +171,18 @@ export async function directory(tx: DB, s: string, u: Access, host: Flow | null)
   )
   add('gate', '告警阈值', '验证', ['metric'], 'metric', '告警超过设定数量时终止运行')
   add('summary', '汇总报告', '输出', ['metric'], 'result', '汇合各分支的核验结果')
-  return { hub, packs, caps, host, rule, binding, space, blank: !space.model_rev && !space.edit_seq }
+  return {
+    hub,
+    packs,
+    addons,
+    offers,
+    caps,
+    host,
+    rule,
+    binding,
+    space,
+    blank: !space.model_rev && !space.edit_seq,
+  }
 }
 export type Resources = Awaited<ReturnType<typeof directory>>
 

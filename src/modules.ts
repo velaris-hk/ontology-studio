@@ -2,9 +2,9 @@ import { currentPreview } from './compositions.ts'
 import { hash, workspaceAccess } from './module-access.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { catalog } from '../solutions/catalog.ts'
+import { installedCatalog } from './market.ts'
 import { blueprint, slug, verify, version, type Blueprint } from '../modules/contract.ts'
-import { chain, defaults, registry, type Entry } from '../modules/registry.ts'
+import { chain, defaults, type Entry } from '../modules/registry.ts'
 import { intake, intakeMaterial } from './module-intake.ts'
 import { lock, saveModel, submit, decide, addObject, addLink, model } from './catalog.ts'
 import { audit, type Pool, type DB } from './db.ts'
@@ -82,8 +82,7 @@ export async function modules(db: Pool, s: string, u: Access, body: unknown) {
   const owner = u.view.current.key === 'owner'
   const { member, current } = workspaceAccess(s, u)
   await current(db)
-  const hub = await registry(s),
-    packs = await catalog()
+  const { hub, packs } = await installedCatalog(db, s, issuer)
   const pipeline = async (tx: DB) => {
     const [row] = await tx`select issuer,revision,pins from module_pipelines where space=${s}`
     ensure(!row || row.issuer === issuer, '工作区绑定不匹配', 403)
@@ -137,7 +136,7 @@ export async function modules(db: Pool, s: string, u: Access, body: unknown) {
   }
   const result = await prepare()
   // The route or its version may change while remote steps are in flight.
-  const fresh = result ? await registry(s) : hub
+  const fresh = result ? (await installedCatalog(db, s, issuer)).hub : hub
   return db.begin(async (tx) => {
     const space = await lock(tx, s)
     await current(tx)

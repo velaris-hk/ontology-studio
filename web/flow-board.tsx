@@ -82,7 +82,7 @@ export function Board({ graph, caps, focus, select, trace, update, editable, sou
   const w = Math.max(...graph.nodes.map((n) => n.x + width), width) + 38,
     h = Math.max(...graph.nodes.map((n) => n.y + height), height) + 36
   const fit = Math.max(0.26, Math.min(rect[0] / w, rect[1] / h, 1.18))
-  const ratio = manual ?? Math.max(rect[0] < 580 ? 0.87 : 0.69, fit)
+  const ratio = manual ?? Math.max(rect[0] < 580 ? 0.87 : 0.58, fit)
   const canvasWidth = Math.max(rect[0], Math.ceil(w * ratio)),
     canvasHeight = Math.max(rect[1], Math.ceil(h * ratio))
   const ox = (canvasWidth - w * ratio) / 2,

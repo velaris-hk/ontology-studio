@@ -123,6 +123,20 @@ function summarize(graph: Blueprint) {
   }
 }
 
+// Workflow instructions and checks are not ontology relations. Keep document contents intact.
+export function modelingText(question: string) {
+  return question
+    .split(/[。；;，,\n]+/)
+    .map((t) => t.trim())
+    .filter(
+      (t) =>
+        /^[\p{L}\d_]{1,24}(?:包含|字段为|包括|属于|对应|位于|隶属|：|:)/u.test(t) ||
+        !/^(?:并|同时|请|并且|然后|再|自动|需要|帮我|要求|允许|如果|当|\s)*(?:检查|检验|校验|试算|核对|评估|巡检|检测|告警|警告|生成报告|关联覆盖|调用|使用模块|启用|零告警|有告警就停)/.test(
+          t,
+        ),
+    )
+    .join('，')
+}
 export async function execute(
   db: DB,
   s: string,
@@ -132,6 +146,7 @@ export async function execute(
   g: Diagram,
   input: Input | undefined,
   beforeExternal: () => Promise<void>,
+  prepared?: z.infer<typeof material>,
 ) {
   const { ordered } = plan(d, g)
   const results = new Map<string, Output>(),
@@ -146,7 +161,7 @@ export async function execute(
       case 'upload': {
         ensure(input, '请提供需求或资料', 400)
         if (input.ai) await beforeExternal()
-        const data = await intakeMaterial(input)
+        const data = prepared ?? (await intakeMaterial({ ...input, question: modelingText(input.question) }))
         return {
           data,
           report: stats({ 资料: input.files.length, 表格: data.tables.length, 对象: data.intent.types.length }),

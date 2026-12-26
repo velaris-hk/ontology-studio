@@ -1,0 +1,178 @@
+// A separate fixture DB. Only synthetic requirements for the opt-in model check.
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { mkdir } from 'node:fs/promises'
+import { chromium } from 'playwright-core'
+const origin = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39852)
+assert.notEqual(origin, 'http://127.0.0.1:39850')
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+})
+const p = await browser.newPage({ viewport: { width: 1440, height: 960 }, locale: 'zh-CN' })
+const useModel = process.env.STUDIO_MARKET_AI === '1'
+p.setDefaultTimeout(useModel ? 100000 : 9000)
+const errors = []
+p.on('pageerror', (e) => errors.push(e.message))
+p.on('dialog', (d) => d.accept())
+const marker = randomUUID().slice(0, 8)
+const state = async (s) => (await p.request.get(origin + '/api/state?space=' + s)).json()
+async function send(s, body, code = 200, path = 'modules') {
+  const res = await p.request.post(origin + '/api/' + path + '?space=' + s, { data: body, headers: { origin } })
+  const result = await res.json()
+  assert.equal(res.status(), code, [path, body.action, result.error].join(' '))
+  return result
+}
+const pick = (name, v) => p.getByLabel(name, { exact: true }).selectOption(v)
+const ui = p.locator('.launch')
+const click = (name) => ui.getByRole('button', { name, exact: true }).click()
+const waitFor = async (text) => {
+  await ui.getByText(text, { exact: false }).first().waitFor()
+}
+const fc = p.locator('dialog.fc')
+const button = (name) => fc.getByRole('button', { name, exact: true })
+const press = (name) => button(name).click()
+const label = (name) => fc.getByLabel(name, { exact: true })
+const see = async (name) => fc.getByText(name, { exact: false }).first().waitFor()
+const status = (s) => send(s, { action: 'status' }, 200, 'compositions')
+const screen = async (name) => {
+  for (const width of [1440, 768, 390, 360]) {
+    await p.setViewportSize({ width, height: 850 })
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    assert.ok(
+      await fc.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1),
+      name + ' overflow ' + width,
+    )
+    if (width === 1440 || width === 390)
+      await p.screenshot({
+        path: '.local/screens/market-' + name + '-' + width + '.png',
+        animations: 'disabled',
+      })
+  }
+  await p.setViewportSize({ width: 1440, height: 900 })
+}
+try {
+  await mkdir('.local/screens', { recursive: true })
+  await p.goto(origin + '/#center')
+  assert.equal((await state('studio')).access.mode, 'demo')
+  const custom = 'market-' + marker
+  await pick('切换工作区', '+')
+  await p.locator('dialog [name=title]').fill('云帆研究院')
+  await p.locator('dialog [name=id]').fill(custom)
+  await p.locator('dialog [name=sandboxReview]').check()
+  await p.locator('dialog').getByRole('button', { name: '新建工作区', exact: true }).click()
+  await p.waitForFunction((id) => document.querySelector('[aria-label=切换工作区]')?.value === id, custom)
+  await waitFor('生成预览')
+  const switchTo = async (role) => {
+    await pick('切换演练身份', role)
+    await ui
+      .getByRole('button', { name: '技术模块', exact: true })
+      .waitFor({ state: role === 'owner' ? 'visible' : 'hidden' })
+    await ui.getByRole('button', { name: role === 'owner' ? '智能编排' : '能力市场', exact: true }).waitFor()
+  }
+  const install = async (upgrade) => {
+    if (upgrade) {
+      await click('能力编排')
+      await press('能力市场')
+      await press('查看 资料完整度')
+    } else {
+      await click('智能编排')
+      await label('编排需求').fill('使用资料完整度检查这两份表格')
+      await press('查看「资料完整度」')
+      await fc.locator('.mk-info h3').filter({ hasText: '资料完整度' }).waitFor()
+    }
+    if (!upgrade) {
+      const old = await fc.locator('.mk-info option').filter({ hasText: '1.0.0' }).getAttribute('value')
+      await pick('发行版本', old)
+      await screen('catalog')
+    }
+    await press(upgrade ? '申请升级' : '申请安装')
+    await see('等待另一位审核人')
+    await press('关闭编排')
+    await switchTo('reviewer')
+    await click('能力市场')
+    await label('安装审核意见').fill('核对版本、企业授权和影响范围')
+    await press('通过并安装')
+    await see('已安装，可在编排中使用')
+    await press('关闭编排')
+    await switchTo('owner')
+  }
+  await install(false)
+  await click('智能编排')
+  const request = '请从资料建立设备与车间的关联，检查资料完整度和关联覆盖，告警上限 3 条。'
+  await label('编排需求').fill(request)
+  await label('智能编排资料').setInputFiles([
+    {
+      name: '设备.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('编号,型号,车间编号\nY1,测试型,T1\nY2,测试型,T1'),
+    },
+    { name: '车间.csv', mimeType: 'text/csv', buffer: Buffer.from('编号,名称\nT1,试制车间') },
+  ])
+  await fc.getByLabel(/保留图谱候选/).check()
+  await screen('planner')
+  await press('生成并试跑')
+  await see('已生成并试跑')
+  const draft = (await status(custom)).editions[0]
+  assert.equal(draft.prepared, true)
+  assert.equal(draft.trial.state, 'done')
+  assert.equal(draft.planning.impact.records, 3)
+  assert.equal(draft.planning.impact.links, 1)
+  assert.equal(draft.planning.impact.types, 2)
+  assert.ok(draft.graph.nodes.some((n) => n.use.startsWith('addon-')))
+  if (useModel) assert.match(draft.planning.engine, /gemini/i)
+  console.log('PASS blank workspace', draft.planning.engine, '3 records, 1 link type, trial and impact')
+  await press('关闭提示')
+  await screen('impact')
+  await press('提交审核')
+  await see('请由另一位审核人处理')
+  await press('关闭编排')
+  await switchTo('reviewer')
+  await click('能力编排')
+  await press('审核编排')
+  await label('编排审核意见').fill('确认生成结果及独立安装审批范围')
+  await press('通过并发布')
+  await see('编排已发布')
+  await press('关闭编排')
+  await switchTo('owner')
+  await install(true)
+  assert.equal((await status(custom)).editions.find((e) => e.id === draft.id).stale, false)
+  await click('能力编排')
+  await press('使用已审候选')
+  await fc.waitFor({ state: 'hidden' })
+  await waitFor('提交审核')
+  const preview = await send(custom, { action: 'status' })
+  assert.equal(preview.record.body.composition.run, draft.trial.id)
+  assert.equal((await state(custom)).objects.length, 0)
+  await click('提交审核')
+  await waitFor('请由另一位')
+  await switchTo('reviewer')
+  await waitFor('通过并发布')
+  await p.getByLabel('审核意见', { exact: true }).first().fill('完整核对候选与来源')
+  await click('通过并发布')
+  await waitFor('本体和资料已发布')
+  const current = await state(custom)
+  assert.equal(current.objects.length, 3)
+  assert.equal(current.links.length, 2)
+  await switchTo('owner')
+  const apps = await send(custom, { action: 'status' }, 200, 'market')
+  assert.equal(apps.items.filter((i) => i.installed).length, 2)
+  assert.equal(
+    (await send('studio', { action: 'status' }, 200, 'market')).items.filter((i) => i.installed).length,
+    0,
+  )
+  const versions = (await status(custom)).capabilities
+    .filter((c) => c.key.startsWith('addon-'))
+    .map((c) => c.version)
+    .sort()
+  assert.deepEqual(versions, ['1.0.0', '1.1.0'])
+  assert.deepEqual(errors, [])
+  console.log(
+    'PASS reviewed upgrade with old release pinned, cross-tenant isolation, one upload and reviewed installation',
+  )
+} catch (e) {
+  console.log((await fc.innerText({ timeout: 1000 }).catch(() => '')).slice(-420))
+  await p.screenshot({ path: '.local/screens/market-failure.png', animations: 'disabled' })
+  throw e
+} finally {
+  await browser.close()
+}

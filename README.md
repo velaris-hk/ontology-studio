@@ -4,7 +4,11 @@
 
 Ontology Studio connects an enterprise ontology, source evidence, AI-assisted modeling, controlled experiments and human approvals. Start with a quality goal for your own objects and relationships. Connect a workflow or an Agent when you also want to measure execution.
 
-**New in 0.33.0 · [Capability catalog and visual editor](docs/compositions.md)**
+**New in 0.34.0 · [AI orchestration and capability marketplace](docs/market.md)**
+
+Describe a task or add files in **智能编排**. Studio finds authorized capabilities, assembles a workflow, tests it and shows what would change. A second person reviews the result before publication. Partners can [sign and publish](docs/market.md#publish-a-partner-release) modules and industry packages with the standalone Node 24 tool. Each workspace approves installations and upgrades independently. Published workflows keep their original versions.
+
+**[Capability catalog and visual editor](docs/compositions.md)**
 
 Open **能力编排** to connect modeling, validation and governance steps. Compare signed workflow and Agent outcomes, inspect each branch and ask another person to review before publishing. Export the diagram for another workspace to bind and test. [Build a template](docs/compositions.md#distribute-a-template) or generate the five examples with `pnpm flow:export`.
 
