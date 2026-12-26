@@ -29,7 +29,10 @@ export const remote = z.strictObject({
 export type Entry = { alias: string; pin: Manifest; remote: boolean; binding?: string }
 export const chain = z.array(slug).min(4).max(8)
 export const defaults = stages.map((s) => 'studio-' + s)
+export type Budget = { timeout: number; bytes: number }
+export type Admission = <T>(entry: Entry, input: unknown, work: (budget: Budget) => Promise<T>) => Promise<T>
 export class Registry {
+  admission?: Admission
   entries = new Map<string, Entry>()
   #metrics = new Map<string, Metric[]>()
   registerMetrics(alias: string, pin: Manifest, metrics: Metric[]) {
@@ -82,11 +85,19 @@ export class Registry {
     ensure(e.pin.stage === stage, '模块能力不匹配')
     const c = contracts[stage],
       valid = c.input.parse(input)
+    const work = async (budget: Budget) => this.dispatch(e, stage, valid, budget)
+    return this.admission ? this.admission(e, valid, work) : work({ timeout: 12000, bytes: 3000000 })
+  }
+  private async dispatch<S extends Stage>(e: Entry, stage: S, valid: unknown, budget: Budget) {
+    const c = contracts[stage]
     const metrics = this.#metrics.get(e.alias)
     if (metrics) {
       const b = blueprint.parse(valid)
       verify(b)
-      return c.output.parse(evaluate(metrics, b)) as z.infer<(typeof contracts)[S]['output']>
+      const result = this.admission
+        ? await (await import('./metric-runner.ts')).isolated(metrics, b, budget.timeout)
+        : evaluate(metrics, b)
+      return c.output.parse(result) as z.infer<(typeof contracts)[S]['output']>
     }
     if (!e.remote)
       return c.output.parse(builtins.get(e.alias)!.run(valid)) as z.infer<(typeof contracts)[S]['output']>
@@ -99,14 +110,14 @@ export class Registry {
         body: JSON.stringify(valid),
         headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
         redirect: 'error',
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(budget.timeout),
       })
       ensure(res.ok && res.body, '模块拒绝请求')
       const parts: Buffer[] = []
       let bytes = 0
       for await (const part of res.body as unknown as AsyncIterable<Uint8Array>) {
         bytes += part.length
-        ensure(bytes <= 3000000, '响应超限')
+        ensure(bytes <= budget.bytes, '响应超限')
         parts.push(Buffer.from(part))
       }
       const result = z

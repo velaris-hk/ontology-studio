@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { organize, type Diagram, type Step } from '../modules/flow.ts'
 import { directory, plan, type Resources } from './capabilities.ts'
-import { stamp } from './compositions.ts'
+import { stamp, safeguards, createRollout } from './rollout.ts'
 import { execute } from './flow-runtime.ts'
 import { checkRequest } from './permissions.ts'
 import { workspaceAccess, hash } from './module-access.ts'
@@ -24,6 +24,7 @@ type Published = {
   graph: Diagram
   policy: number
   open: boolean
+  control: string | null
   base: number
   history: Observation[]
   optimization: Change | null
@@ -63,7 +64,7 @@ function analyze(r: Published, d: Resources) {
   const summary = g.nodes.find((n) => n.use === 'summary')!
   const source = g.nodes.find((n) => ['workspace', 'pack'].includes(n.use))
   const canReplay = source && !g.nodes.some((n) => d.hub.entries.get(n.use)?.remote)
-  if (canReplay && r.history.length && !r.open) {
+  if (canReplay && r.history.length && !r.open && (!r.control || r.control === 'watch')) {
     for (const node of g.nodes) {
       const key = node.pack ?? node.use
       const old = d.addons.find((a) => a.alias === key && !a.latest)
@@ -112,15 +113,18 @@ function analyze(r: Published, d: Resources) {
   }
   const failed = r.history.filter((h) => h.state === 'failed').length
   const evidence = hash([r.seal, r.base, r.history.map((h) => h.id), options.map((o) => o.graph)])
-  const reason = r.open
-    ? '已有修订待处理'
-    : !canReplay
-      ? '需重新提供资料或授权独立服务，请在画布复核'
-      : !r.history.length
-        ? '发布后运行一次即可评估'
-        : failed
-          ? '有运行失败，请先核对失败节点'
-          : '暂无可自动试跑的变更'
+  const reason =
+    r.control && r.control !== 'watch'
+      ? '已有巡检或灰度决策，请到持续运营查看'
+      : r.open
+        ? '已有修订待处理'
+        : !canReplay
+          ? '需重新提供资料或授权独立服务，请在画布复核'
+          : !r.history.length
+            ? '发布后运行一次即可评估'
+            : failed
+              ? '有运行失败，请先核对失败节点'
+              : '暂无可自动试跑的变更'
   return {
     options,
     view: {
@@ -132,6 +136,8 @@ function analyze(r: Published, d: Resources) {
       failed,
       metrics,
       previous: r.optimization,
+      monitorable: !!canReplay && !r.open && !r.control,
+      watching: r.control === 'watch',
       signal: health.signal,
       meanMs: health.meanMs,
       warnings: health.warnings,
@@ -148,6 +154,7 @@ const command = z.discriminatedUnion('action', [
     id: z.uuid(),
     evidence: z.string().length(64),
     model: z.boolean(),
+    rollout: safeguards.optional(),
   }),
 ])
 export async function tuning(
@@ -170,6 +177,7 @@ export async function tuning(
     await current(tx)
     const d = await directory(tx, s, u, host)
     const rows = await tx<Published[]>`select v.id,v.version,v.graph,v.policy,v.author,v.seal,v.optimization,
+    (select state from flow_rollouts g where (g.space,g.issuer,g.flow)=(v.space,v.issuer,v.id) and state in ('watch','pending','blocked','full','canary') order by state='watch' limit 1) as control,
     (select max(version) from composition_versions e where (e.space,e.issuer,e.id)=(v.space,v.issuer,v.id)) as base,
     exists(select from composition_versions e where (e.space,e.issuer,e.id)=(v.space,v.issuer,v.id) and e.state in ('draft','pending')) as open,
     coalesce((select jsonb_agg(row_to_json(h) order by h.created_at desc,h.id) from
@@ -196,6 +204,7 @@ export async function tuning(
       r = valid[0]
     ensure(r, '当前版本不可用', 404)
     const { view, options } = analyze(r, d)
+    ensure(!r.control || x.rollout, '请使用已开启的巡检申请灰度，或先结束观察')
     ensure(options.length && view.evidence === x.evidence, '运行依据已改变，请刷新后再试')
     return { r, d, view, options, grant: await currentGrant(tx, s, u) }
   }
@@ -260,6 +269,10 @@ export async function tuning(
     await tx`insert into composition_runs(space,issuer,flow,version,id,mode,member,digest,state,steps) values
      (${s},${issuer},${r.id},${version},${trial},'simulate',${member},${hash([pin, trial])},'done',${tx.json(result.trace)})`
     await tx`update composition_versions set state='pending',trial=${trial} where space=${s} and issuer=${issuer} and id=${r.id} and version=${version}`
+    if (x.rollout) {
+      const campaign = await createRollout(tx, s, u, d, r.id, r.version, version, x.rollout)
+      return { id: campaign, flow: r.id, version }
+    }
     await tx`insert into flow_tasks(space,issuer,id,author,member,policy,grant_id,request_hash,kind,state,flow,edition,trial,summary,note,total)
      values(${s},${issuer},${id},${actor},${u.identity.user.key},${policy},${grant},${pin},'run','approval',${r.id},${version},${trial},${r.graph.title},'优化试跑通过，待独立审核',${graph.nodes.length})`
     await audit(tx, s, actor, '优化试跑并提交审核', r.id, { version, trial, engine })

@@ -134,6 +134,9 @@ export async function inventory(tx: DB, s: string, issuer: string) {
     Order[]
   >`select * from market_orders where space=${s} and issuer=${issuer} order by created_at desc`
   const installed = orders.filter((o) => o.state === 'installed')
+  const stopped =
+    await tx`select distinct on(digest) digest,rules->>'mode' as mode from partner_policies where space=${s} and issuer=${issuer} and state='approved' order by digest,revision desc`
+  const off = (v: Product) => stopped.some((r) => r.digest === v.digest && r.mode !== 'enabled')
   const active: Product[] = []
   // Resolve the dependency closure against explicitly reviewed, still-trusted versions.
   const missing = (v: Product) =>
@@ -147,6 +150,7 @@ export async function inventory(tx: DB, s: string, issuer: string) {
     for (const v of products) {
       if (
         !active.includes(v) &&
+        !off(v) &&
         installed.some((o) => o.digest === v.digest && o.binding === v.binding) &&
         !missing(v).length
       ) {
@@ -160,6 +164,7 @@ export async function inventory(tx: DB, s: string, issuer: string) {
     hash(['lab1', v.binding, v.r.requires.map((r) => latest(r.publisher + '/' + r.id)?.binding)])
   const blocked = (v: Product) => {
     const prev = latest(v.family)
+    if (off(v)) return '该版本已暂停或退役'
     if (installed.some((o) => o.digest === v.digest))
       return active.includes(v) ? '已安装' : '信任或服务绑定已变更，需发布新版'
     if (prev && compareVersion(v.version, prev.version) <= 0) return '已有更新版本'

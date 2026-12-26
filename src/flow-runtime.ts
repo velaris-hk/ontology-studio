@@ -15,7 +15,8 @@ import { model } from './catalog.ts'
 import { ensure, Problem } from './shared.ts'
 import { hash } from './module-access.ts'
 import { invalidRun } from './run-validity.ts'
-import type { DB } from './db.ts'
+import type { DB, Pool } from './db.ts'
+import { governCalls, LimitError } from './partner-limits.ts'
 import type { Access } from './access.ts'
 
 type Input = z.infer<typeof intake>
@@ -144,7 +145,7 @@ export type Position = {
 }
 export type Progress = { saved?: Position; record: (p: Position) => Promise<void> }
 export async function execute(
-  db: DB,
+  db: Pool,
   s: string,
   u: Access,
   member: string,
@@ -156,6 +157,14 @@ export async function execute(
   progress?: Progress,
 ) {
   const { ordered } = plan(d, g)
+  governCalls(
+    db,
+    s,
+    u,
+    d.hub,
+    ordered[0].use === 'workspace' ? 'workspace' : ordered[0].use === 'pack' ? 'packages' : 'uploads',
+    d.addons.map((a) => a.alias),
+  )
   const results = new Map<string, Output>(),
     trace: Step[] = []
   const workers: { module: Entry; report?: Report }[] = []
@@ -360,11 +369,13 @@ export async function execute(
       })
     } catch (e) {
       const error =
-        e instanceof Problem &&
-        !d.hub.entries.get(n.use)?.remote &&
-        ['native', 'agent', 'compare', 'rules', 'gate', 'extract', 'helix'].includes(n.use)
+        e instanceof LimitError
           ? e.message
-          : '请检查输入格式、版本和服务连接'
+          : e instanceof Problem &&
+              !d.hub.entries.get(n.use)?.remote &&
+              ['native', 'agent', 'compare', 'rules', 'gate', 'extract', 'helix'].includes(n.use)
+            ? e.message
+            : '请检查输入格式、版本和服务连接'
       trace.push({ id: n.id, ms: Date.now() - start, items: [], warnings: [], error })
       return { trace, error }
     }

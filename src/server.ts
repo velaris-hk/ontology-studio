@@ -34,6 +34,8 @@ import { consumeTicket } from './ticket-gateway.ts'
 import { fileType, renderPDF } from './recognition.ts'
 import { operations } from './operations.ts'
 import { feedCommand, schedule } from './feeds.ts'
+import { governance, startInspections } from './governance.ts'
+import { partnerLimits } from './partner-limits.ts'
 import { developer } from './developer.ts'
 import { tuning } from './tuning.ts'
 import { flowTasks, startFlowTasks } from './flow-tasks.ts'
@@ -90,6 +92,7 @@ await db`update runs set state='error',error='服务重启，回执待人工核�
 
 if (c) await recoverHolds(db, c)
 const streams = await jobStreams(db)
+const stopInspections = startInspections(db, c)
 const stopFlowTasks = startFlowTasks(db, c)
 const stopJobs = startWorker(db, c)
 const stopPatrol = startPatrol(db, c)
@@ -422,6 +425,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     ensure(!internal && !client, '服务无管理权限', 403)
     ensure(active, '请重新登录', 401)
     const user = active
+    if (path === '/api/governance') {
+      send(await governance(db, s, user, x, s === pilotSpace ? c : null))
+      return
+    }
+    if (path === '/api/limits') {
+      send(await partnerLimits(db, s, user, x))
+      return
+    }
     if (path === '/api/developer') {
       send(await developer(db, s, user, x))
       return
@@ -683,6 +694,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
 const app = createServer((req, res) => hostRequest.run({}, () => handleRequest(req, res)))
 app.listen(port, '127.0.0.1', () => console.log('Ontology Studio', base))
 process.once('SIGTERM', () => {
+  stopInspections()
   stopFlowTasks()
   stopJobs()
   stopPatrol()

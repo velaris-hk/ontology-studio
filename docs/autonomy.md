@@ -21,6 +21,8 @@ A worker can repeat an in-flight request if the process stops before its checkpo
 
 ## Measure and improve a published workflow
 
+For scheduled inspections and staged adoption, see [Controlled rollouts](rollouts.md). The direct path below publishes an approved improvement in one step.
+
 **实施运营 → 运行优化** shows the most recent 30 completed or failed operational runs per published edition. Trials and staging are excluded. The latest 40 published workflows are available in the view. A module that never executed contributes no observations. Each row shows successes, attempted calls, mean elapsed milliseconds and warning totals. The overall warning count excludes gate echoes. The [measurement service](../src/flow-health.ts) updates the aggregate during run completion.
 
 The [optimizer](../src/tuning.ts) checks current permissions, versions and dependencies. It can add a missing relationship coverage check, add a gate at an observed warning peak, or test an already installed successor of a pinned module or package. It never loosens an existing gate. Plans that depend on uploads or external workers require fresh input or consent through the editor. The optional model chooses among bounded proposals using anonymous numeric statistics and change categories. Local ordering is used when the model is disabled or unavailable.

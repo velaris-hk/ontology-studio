@@ -1,3 +1,4 @@
+import { ReleaseDesk, LimitsDesk, Launch } from './release-desk.tsx'
 import { useEffect, useRef, useState } from 'react'
 import {
   Activity,
@@ -62,6 +63,7 @@ export function Operations({
   edit: (g: Diagram) => void
   start: () => void
 }) {
+  const [desk, setDesk] = useState<string | null>(initial.startsWith('rollout:') ? initial.slice(8) : null)
   const [tasks, set] = useState<TaskView[]>([]),
     [selected, pick] = useState(initial.replace(/^metrics:/, '')),
     [answer, reply] = useState('')
@@ -90,16 +92,17 @@ export function Operations({
   }
   useEffect(() => {
     void wait(load)
-    const timer = metrics
-      ? undefined
-      : setInterval(() => {
-          if (!document.hidden) void load().catch(() => say('任务更新中断，请刷新'))
-        }, 2000)
+    const timer =
+      metrics || desk !== null
+        ? undefined
+        : setInterval(() => {
+            if (!document.hidden) void load().catch(() => say('任务更新中断，请刷新'))
+          }, 2000)
     return () => {
       sequence.current++
       clearInterval(timer)
     }
-  }, [metrics, space])
+  }, [metrics, space, desk])
   const select = (id: string) => {
     pick(id)
     reply('')
@@ -131,6 +134,20 @@ export function Operations({
       await open(r.flow + '-' + r.version)
       say('优化方案已试跑并提交独立审核，原版本仍然生效')
     })
+  if (desk !== null)
+    return (
+      <ReleaseDesk
+        owner
+        space={space}
+        wait={wait}
+        say={say}
+        initial={desk}
+        back={() => {
+          setDesk(null)
+          say('')
+        }}
+      />
+    )
   const running = task && ['queued', 'running'].includes(task.state)
   const mine = task && ['question', 'manual', 'failed'].includes(task.state)
   return (
@@ -143,6 +160,15 @@ export function Operations({
         <button onClick={() => void wait(load)}>
           <RotateCw size={15} />
           刷新
+        </button>
+        <button
+          onClick={() => {
+            setDesk('')
+            say('')
+          }}
+        >
+          <ShieldCheck size={15} />
+          持续运营
         </button>
         <button className="fc-main" onClick={start}>
           新建编排
@@ -257,18 +283,33 @@ export function Operations({
                         由模型选择方案，仅发送匿名统计和改进类型
                       </label>
                     )}
-                    <div className="oh-actions">
-                      <button className="fc-main" onClick={trial}>
-                        试跑并提交审核
-                        <ArrowRight size={15} />
-                      </button>
-                      <small>通过后自动运行一次</small>
-                    </div>
+                    {!item.watching && (
+                      <div className="oh-actions">
+                        <button className="fc-main" onClick={trial}>
+                          试跑并提交审核
+                          <ArrowRight size={15} />
+                        </button>
+                        <small>通过后自动运行一次</small>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <p>{item.reason}</p>
                 )}
               </div>
+              {(item.monitorable || (item.watching && item.tips.length > 0)) && (
+                <Launch
+                  key={item.id}
+                  space={space}
+                  item={item}
+                  model={model}
+                  wait={wait}
+                  done={(id) => {
+                    setDesk(id)
+                    say('申请已提交，等待另一位审核人确认')
+                  }}
+                />
+              )}
               <h4>模块表现</h4>
               <div className="oh-table">
                 <table>
@@ -450,6 +491,7 @@ export function Developer({ owner, space, wait, say, back }: Common & { owner: b
     required: false,
     revoked: [],
   })
+  const [quota, manage] = useState(false)
   const [preview, show] = useState(false),
     [digest, pick] = useState(''),
     [remote, allow] = useState(false),
@@ -507,6 +549,20 @@ export function Developer({ owner, space, wait, say, back }: Common & { owner: b
               : '版本已退回',
       )
     })
+  if (quota)
+    return (
+      <LimitsDesk
+        owner={owner}
+        space={space}
+        wait={wait}
+        say={say}
+        back={() => {
+          manage(false)
+          say('')
+          void wait(load)
+        }}
+      />
+    )
   const change = (value: string) => {
     source(value)
     result(undefined)
@@ -519,6 +575,15 @@ export function Developer({ owner, space, wait, say, back }: Common & { owner: b
           <h2>开发者中心</h2>
           <p>验证发布清单，查看升级影响，按工作区认证版本。</p>
         </div>
+        <button
+          onClick={() => {
+            manage(true)
+            clear()
+          }}
+        >
+          <ShieldCheck size={15} />
+          运行治理
+        </button>
         <button onClick={back}>
           <ArrowLeft size={16} />
           返回能力市场

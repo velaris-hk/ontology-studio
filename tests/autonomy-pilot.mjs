@@ -4,7 +4,10 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { randomUUID, createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
-const { checks } = JSON.parse(await readFile('.local/autonomy35-recovery-verified.json', 'utf8'))
+import { exercise } from './rollout-pilot.mjs'
+const rollout = process.argv.includes('--rollout')
+const prefix = rollout ? 'governance36-' : 'autonomy35-'
+const { checks } = JSON.parse(await readFile('.local/' + prefix + 'recovery-verified.json', 'utf8'))
 const a = 'haohu',
   b = 'plant25',
   useModel = process.env.STUDIO_MARKET_AI === '1'
@@ -76,7 +79,15 @@ try {
     [b, a, '巡检已发布本体的知识治理和采纳情况。'],
   ]
   const journal =
-    '.local/autonomy35-' + digest([useModel, cases, checks.map((c) => c.id).sort()]).slice(0, 12) + '.json'
+    '.local/' +
+    prefix +
+    digest([
+      useModel,
+      cases,
+      checks.map((c) => c.id).sort(),
+      ...(rollout && process.env.STUDIO_ROLLOUT_ROUND ? [process.env.STUDIO_ROLLOUT_ROUND] : []),
+    ]).slice(0, 12) +
+    '.json'
   const ids = existsSync(journal) ? JSON.parse(await readFile(journal, 'utf8')) : [randomUUID(), randomUUID()]
   if (!existsSync(journal)) await writeFile(journal, JSON.stringify(ids), { flag: 'wx', mode: 0o600 })
   for (const [i, [s, t, question]] of cases.entries()) {
@@ -99,6 +110,12 @@ try {
     await api(t, 'compositions', { ...ref(e), action: 'run', request: randomUUID() }, 404)
     assert.ok(!(await metrics(t)).some((o) => o.id === ticket.flow))
     if (s === a) await api(t, 'compositions', { action: 'validate', graph: e.graph }, 403)
+    if (rollout) {
+      if (e.state === 'draft') await api(s, 'compositions', { action: 'submit', ...ref(e), trial: e.trial.id })
+      if (!e.active) await review(s, e)
+      await exercise({ api, s, t, e, role, metrics, useModel, list, ref, verify, delivery: s === a })
+      continue
+    }
     if (e.version === 1) {
       verify(s, e, e.trial)
       if (useModel) assert.match(e.planning.engine, /gemini/i)

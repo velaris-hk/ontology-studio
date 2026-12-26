@@ -82,7 +82,17 @@ export function checkRequest(p: Profile, path: string, input: Input = {}) {
     return
   }
   if (
-    ['modules', 'compositions', 'market', 'compose-ai', 'flow-tasks', 'tuning', 'developer'].includes(route)
+    [
+      'modules',
+      'compositions',
+      'market',
+      'compose-ai',
+      'flow-tasks',
+      'tuning',
+      'developer',
+      'governance',
+      'limits',
+    ].includes(route)
   ) {
     guard(
       !restricted(p) &&

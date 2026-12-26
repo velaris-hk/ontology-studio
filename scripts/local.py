@@ -296,6 +296,9 @@ def main(action):
     postgres()
     if action == "db":
         return
+    if action == "governance-test":
+        cmd([NODE, "--test", "tests/governance.test.ts"], {"DATABASE_URL": dsn("studio_test")})
+        return
     if action == "autonomy-test":
         cmd([NODE, "--test", "tests/autonomy.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
@@ -485,6 +488,7 @@ if __name__ == "__main__":
         "workspace-ui",
         "autonomy-ui",
         "autonomy-test",
+        "governance-test",
         "market-test",
         "market-ui",
         "flows-test",

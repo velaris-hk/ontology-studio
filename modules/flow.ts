@@ -41,6 +41,8 @@ export type Step = {
   error?: string
 }
 export type Trace = {
+  rollout?: string
+  edition?: number
   id: string
   mode: 'simulate' | 'run' | 'stage'
   state: 'running' | 'done' | 'failed'
@@ -68,6 +70,7 @@ export type Planning = {
   }
 }
 export type Edition = {
+  head?: number
   prepared?: boolean
   planning?: Planning
   health?: import('../src/flow-health.ts').Health

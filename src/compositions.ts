@@ -1,3 +1,4 @@
+import { stamp, routeRun, observeRun, expireClaims } from './rollout.ts'
 import { recordHealth } from './flow-health.ts'
 import { z } from 'zod'
 import { diagram, directory, plan, type Resources } from './capabilities.ts'
@@ -44,6 +45,7 @@ type Row = {
   seal: string
   state: string
   graph: Diagram
+  head?: number
   planning?: Planning
   health?: import('./flow-health.ts').Health
   optimization?: import('./tuning.ts').Change
@@ -58,18 +60,9 @@ const output = (r: Record<string, any>): Trace => ({
   state: r.state,
   steps: r.steps,
   error: r.error,
+  ...(r.rollout ? { rollout: r.rollout, edition: r.version } : {}),
 })
-export function stamp(
-  d: Resources,
-  s: string,
-  issuer: string,
-  policy: number,
-  r: Pick<Row, 'id' | 'version' | 'graph' | 'author'>,
-) {
-  const { id, version, graph, author } = r
-  return hash({ s, issuer, policy, id, version, author, graph, pins: plan(d, graph).pins })
-}
-
+export { stamp } from './rollout.ts'
 export async function currentPreview(
   tx: DB,
   s: string,
@@ -156,8 +149,7 @@ export async function compositions(
     await lock(tx, s)
     await current(tx)
     // A disconnected process cannot leave a permanently running execution.
-    await tx`update composition_runs set state='failed',error='运行超时，请发起新的一次运行'
-      where space=${s} and issuer=${issuer} and state='running' and created_at<=now()-interval '10 minutes'`
+    await expireClaims(tx, s, issuer)
     await tx`delete from composition_previews p where p.space=${s} and p.issuer=${issuer} and
     (created_at<=now()-interval '7 days' or not exists(select from composition_versions v where (v.space,v.issuer,v.id,v.version,v.trial)=(p.space,p.issuer,p.flow,p.version,p.trial) and v.state in ('draft','pending','published')))`
     return directory(tx, s, u, host)
@@ -184,11 +176,12 @@ export async function compositions(
     audit(tx, s, actor, '能力编排', id, { version, state })
   async function status(tx: DB, d: Resources): Promise<Directory> {
     const rows = await tx<(Row & { tested?: Trace; recent?: Trace; prepared: boolean })[]>`
-     select v.*,exists(select from composition_previews p where (p.space,p.issuer,p.flow,p.version,p.trial)=(v.space,v.issuer,v.id,v.version,v.trial)) as prepared,to_jsonb(t) as tested,to_jsonb(l) as recent from composition_versions v
+     select v.*,(select max(version) from composition_versions f where (f.space,f.issuer,f.id)=(v.space,v.issuer,v.id)) as head,
+      exists(select from composition_previews p where (p.space,p.issuer,p.flow,p.version,p.trial)=(v.space,v.issuer,v.id,v.version,v.trial)) as prepared,to_jsonb(t) as tested,to_jsonb(l) as recent from composition_versions v
      left join composition_runs t on (t.space,t.issuer,t.id)=(v.space,v.issuer,v.trial)
      left join lateral (select * from composition_runs b where (b.space,b.issuer,b.flow,b.version)=(v.space,v.issuer,v.id,v.version)
        order by b.created_at desc limit 1) l on true
-     where v.space=${s} and v.issuer=${issuer} and v.state<>'archived' and (${owner} or v.state in ('pending','published'))
+     where v.space=${s} and v.issuer=${issuer} and v.state<>'archived' and not (v.state='pending' and exists(select 1 from flow_rollouts g where (g.space,g.issuer,g.flow,g.candidate)=(v.space,v.issuer,v.id,v.version))) and (${owner} or v.state in ('pending','published'))
      order by v.changed_at desc,v.version desc`
     return {
       blank: d.blank,
@@ -205,6 +198,7 @@ export async function compositions(
             version: r.version,
             seal: r.seal,
             graph: r.graph,
+            ...(owner && r.head && r.head > r.version ? { head: r.head } : {}),
             state: r.state as Directory['editions'][number]['state'],
             active: r.state === 'published',
             mine: r.author === member,
@@ -233,6 +227,9 @@ export async function compositions(
         plan(d, x.graph)
         return { graph: x.graph }
       }
+      const [guarded] =
+        await tx`select 1 from flow_rollouts where space=${s} and issuer=${issuer} and flow=${x.id} and state in ('pending','watch','canary','full','blocked')`
+      ensure(!guarded || x.action === 'prepare', '请先在持续运营中处理当前巡检或实验')
       if (x.action === 'save') {
         const [last] = await tx<
           Row[]
@@ -353,15 +350,17 @@ export async function compositions(
         ensure(existing.digest === digest, '请求编号已使用')
         return { existing: output(existing) }
       }
+      const allocation = req.action === 'run' ? await routeRun(tx, s, u, d, r.id, r.version) : undefined
+      const selected = allocation?.edition ?? r
       if (trial) {
         const [busy] =
           await tx`select 1 from composition_runs where space=${s} and issuer=${issuer} and flow=${r.id} and version=${r.version} and state='running' and created_at>now()-interval '10 minutes'`
         ensure(!busy, '试跑中，请稍候')
         await tx`update composition_versions set trial=null,planning=null where space=${s} and issuer=${issuer} and id=${r.id} and version=${r.version}`
       }
-      await tx`insert into composition_runs(space,issuer,flow,version,id,mode,member,digest,state)
-        values(${s},${issuer},${r.id},${r.version},${req.request},${req.action},${member},${digest},'running')`
-      return { r, d }
+      await tx`insert into composition_runs(space,issuer,flow,version,id,mode,member,digest,state,rollout)
+        values(${s},${issuer},${r.id},${selected.version},${req.request},${req.action},${member},${digest},'running',${allocation?.id ?? null})`
+      return { r: selected, d, allocation }
     })
     if ('existing' in claim) return claim.existing
     const finish = async (tx: DB, steps: Trace['steps'], error?: string) => {
@@ -369,8 +368,12 @@ export async function compositions(
         await tx`update composition_runs set state=${error ? 'failed' : 'done'},steps=${tx.json(steps)},error=${error ?? null}
         where space=${s} and issuer=${issuer} and id=${req.request} and state='running' and created_at>now()-interval '10 minutes' returning *`
       ensure(result, '运行已过期')
-      if (req.action === 'run') await recordHealth(tx, s, issuer, req.id, req.version)
-      await log(tx, req.id, req.version, req.action + '-' + result.state)
+      if (req.action === 'run') {
+        await recordHealth(tx, s, issuer, req.id, claim.r.version)
+        if (result.rollout)
+          await observeRun(tx, s, issuer, req.request, result.rollout, claim.r, steps, !!error)
+      }
+      await log(tx, req.id, claim.r.version, req.action + '-' + result.state)
       return output(result)
     }
     try {
@@ -379,6 +382,11 @@ export async function compositions(
       })
       return await db.begin(async (tx) => {
         const { d, r } = await authorized(tx)
+        if (claim.allocation) {
+          const [active] =
+            await tx`select 1 from flow_rollouts where space=${s} and issuer=${issuer} and id=${claim.allocation.id} and state in ('canary','full','watch')`
+          ensure(active && stamp(d, s, issuer, policy, claim.r) === claim.r.seal, '灰度已停止或版本已变化')
+        }
         if (!out.error) {
           if (trial)
             await tx`update composition_versions set trial=${req.request},changed_at=now()
@@ -388,7 +396,12 @@ export async function compositions(
         return finish(tx, out.trace, out.error)
       })
     } catch (error) {
-      await db`update composition_runs set state='failed',error='结果未写入，请刷新后重试' where space=${s} and issuer=${issuer} and id=${req.request} and state='running'`
+      await db.begin(async (tx) => {
+        await lock(tx, s)
+        const [missed] =
+          await tx`update composition_runs set state='failed',error='结果未写入，请刷新后重试' where space=${s} and issuer=${issuer} and id=${req.request} and state='running' returning rollout`
+        if (missed?.rollout) await observeRun(tx, s, issuer, req.request, missed.rollout, claim.r, [], true)
+      })
       throw error
     }
   }

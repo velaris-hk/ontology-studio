@@ -4,7 +4,11 @@
 
 Ontology Studio connects an enterprise ontology, source evidence, AI-assisted modeling, controlled experiments and human approvals. Start with a quality goal for your own objects and relationships. Connect a workflow or an Agent when you also want to measure execution.
 
-**New in 0.35.0 · [Background implementation, runtime optimization and partner testing](docs/autonomy.md)**
+**New in 0.36.0 · [Continuous operations and governed rollout](docs/rollouts.md)**
+
+Compare two reviewed workflow versions with scheduled checks and a controlled share of normal requests. Set failure, warning and duration safeguards before the first request. Inspect the evidence before expanding, promoting or rolling back. Manage partner input permissions, concurrency, throughput and release retirement independently in each workspace.
+
+**[Background implementation, runtime optimization and partner testing](docs/autonomy.md)**
 
 Select **后台自主实施** in **智能编排** to let work continue after you leave. Reopen **实施运营** to answer a question, take over a plan or compare module results. An optimization runs against the approved version only after a successful trial and independent review. In **能力市场 → 开发者中心**, test a manifest on synthetic fixtures, inspect affected workflows and certify the exact release for your workspace.
 

@@ -1,3 +1,4 @@
+import { governCalls } from './partner-limits.ts'
 import { z } from 'zod'
 import { inventory, route, type Product } from './market.ts'
 import { Registry } from '../modules/registry.ts'
@@ -147,6 +148,7 @@ export async function developer(db: Pool, s: string, u: Access, body: unknown) {
     const worker = product.external
       ? { hub: new Registry(s, [route(s, product)]), alias: product.alias }
       : undefined
+    if (worker) governCalls(db, s, u, worker.hub, 'probes', [product.alias])
     const test = await sandbox(product.r, worker)
     const receipt = hash([s, issuer, policy, impact, fingerprint, test])
     const result = { test, impact, receipt }

@@ -1,3 +1,4 @@
+import { governCalls } from './partner-limits.ts'
 import { currentPreview } from './compositions.ts'
 import { hash, workspaceAccess } from './module-access.ts'
 import { isDeepStrictEqual } from 'node:util'
@@ -82,7 +83,19 @@ export async function modules(db: Pool, s: string, u: Access, body: unknown) {
   const owner = u.view.current.key === 'owner'
   const { member, current } = workspaceAccess(s, u)
   await current(db)
-  const { hub, packs } = await installedCatalog(db, s, issuer)
+  const { hub, packs, addons } = await installedCatalog(db, s, issuer)
+  governCalls(
+    db,
+    s,
+    u,
+    hub,
+    x.action === 'inspect'
+      ? 'workspace'
+      : x.action === 'preview' && x.source.kind === 'package'
+        ? 'packages'
+        : 'uploads',
+    addons.map((a) => a.alias),
+  )
   const pipeline = async (tx: DB) => {
     const [row] = await tx`select issuer,revision,pins from module_pipelines where space=${s}`
     ensure(!row || row.issuer === issuer, '工作区绑定不匹配', 403)

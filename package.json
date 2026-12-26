@@ -1,6 +1,6 @@
 {
   "name": "ontology-studio",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@9.15.4",
@@ -63,6 +63,10 @@
     "flow:export": "node scripts/flow-export.mjs",
     "market:bundle": "node scripts/market-bundle.mjs",
     "market:publish": "node scripts/market-publish.mjs",
+    "test:rollout": "python3 scripts/local.py governance-test",
+    "test:rollout:cases": "node tests/recovery-cases.mjs --rollout",
+    "test:rollout:receipts": "node tests/recovery-verify.mjs --rollout && node tests/knowledge-readback.mjs --rollout && node tests/foundry-live.mjs",
+    "test:rollout:pilot": "node tests/autonomy-pilot.mjs --rollout",
     "test:autonomy": "python3 scripts/local.py autonomy-test",
     "test:autonomy:ui": "python3 scripts/local.py autonomy-ui",
     "test:autonomy:pilot": "node tests/autonomy-pilot.mjs",

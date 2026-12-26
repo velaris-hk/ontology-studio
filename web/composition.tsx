@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { Automate, Impact, type Mode } from './automate.tsx'
 import { Activity } from 'lucide-react'
+import { ReleaseDesk } from './release-desk.tsx'
 import { Operations, Developer } from './operations-hub.tsx'
 import { Market } from './market.tsx'
 import { Workflow as RouteMark, Store, WandSparkles } from 'lucide-react'
@@ -315,7 +316,7 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
       const result = await call({
         action: 'save',
         id: current?.id ?? crypto.randomUUID(),
-        base: current?.version ?? 0,
+        base: current?.head ?? current?.version ?? 0,
         graph,
       })
       await refresh(identity(result))
@@ -345,6 +346,12 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
         return
       }
       await refresh(version)
+      if (result.rollout && result.edition !== current.version) {
+        track('rollout:' + result.rollout)
+        change('operations')
+        say('本次分配至 V' + result.edition + '，' + (result.error ?? '运行完成，已记录实际效果'))
+        return
+      }
       select(result.steps.at(-1)?.id ?? focus)
       say(
         result.error ??
@@ -518,21 +525,19 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
               <RouteMark size={15} />
               编排画布
             </button>
-            {owner && (
-              <button
-                aria-pressed={mode === 'operations'}
-                onClick={() => {
-                  if (!dirty || protect()) {
-                    say('')
-                    track('')
-                    change('operations')
-                  }
-                }}
-              >
-                <Activity size={15} />
-                实施运营
-              </button>
-            )}
+            <button
+              aria-pressed={mode === 'operations'}
+              onClick={() => {
+                if (!dirty || protect()) {
+                  say('')
+                  track('')
+                  change('operations')
+                }
+              }}
+            >
+              <Activity size={15} />
+              实施运营
+            </button>
             <button
               aria-pressed={mode === 'market' || mode === 'developer'}
               onClick={() => {
@@ -652,7 +657,9 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
             </button>
           </div>
         </header>
-        {mode === 'operations' && owner ? (
+        {mode === 'operations' && !owner ? (
+          <ReleaseDesk space={space.id} owner={false} wait={wait} say={say} />
+        ) : mode === 'operations' && owner ? (
           <Operations
             space={space.id}
             initial={ticket}
