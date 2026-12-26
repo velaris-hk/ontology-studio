@@ -6,7 +6,11 @@ Ontology Studio connects a business decision to its data, rules, evidence and re
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-**New in 0.27.0 · [Enterprise knowledge governance](docs/knowledge-governance.md)**
+**New in 0.28.0 · [Knowledge change impact](docs/knowledge-impact.md)**
+
+Would an earlier check have avoided a second review? Edit a procedure to replay completed cases and compare rework, elapsed time, review cost and business contribution. Reviewers see the assumptions alongside the forecast. After approval, compare outcomes from the native workflow and Agent against the original estimate.
+
+**[Enterprise knowledge governance](docs/knowledge-governance.md)**
 
 Ask which guidance needs attention. Studio flags possible conflicts, overlapping procedures, expiring guidance and cases that required rework. Compare references, explicit adoption and verified outcomes by edition. A second person reviews the proposed wording before it becomes available to new cases. Earlier cases retain their original references.
 

@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto'
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
-const revised = process.argv.includes('--revised')
+import {impact,impactPrefix,afterImpact,edition,returnNote,revisedText} from './impact-fixture.mjs'
+const revised = impact || process.argv.includes('--revised')
 const governance = revised || process.argv.includes('--governance')
 const knowledge = governance || process.argv.includes('--knowledge')
 const founder = knowledge || process.argv.includes('--founder')
@@ -24,7 +25,7 @@ const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = revised ? '.local/edition27-' : governance ? '.local/governance27-' : knowledge ? '.local/knowledge26-' : founder ? '.local/founder24-' : foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
+  prefix = impact ? '.local/' + impactPrefix : revised ? '.local/edition27-' : governance ? '.local/governance27-' : knowledge ? '.local/knowledge26-' : founder ? '.local/founder24-' : foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
     ? '.local/insights18-'
     : studio
       ? '.local/studio17-'
@@ -220,7 +221,11 @@ for (const item of items) {
     assert.equal(items.find(t => t.scenario === scenario && t.entry !== entry).knowledge.id, hint.id)
     if(governance) {
       assert.equal(hint.adopted,revised||!(entry==='agent'&&node==='R12'))
-      assert.equal(hint.edition,revised&&node==='R12'?2:1)
+      assert.equal(hint.edition,impact ? edition(node) : revised&&node==='R12'?2:1)
+      if(impact){
+        assert.equal(hint.guidance.includes(revisedText(node)), afterImpact)
+        assert.equal(r.supplements.find(t=>t.state==='rejected')?.review_note,returnNote(node))
+      }
       if(revised&&node==='R12')assert.match(hint.guidance,/跨期分摊先核对/)
       else assert.doesNotMatch(hint.guidance,/跨期分摊先核对/)
     }

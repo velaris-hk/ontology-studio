@@ -5,6 +5,14 @@ import { pool, migrate } from '../src/db.ts'
 import { demoDirectory } from '../examples/organization.ts'
 import { firstPolicy, type Profile } from '../examples/access.ts'
 import { measure, compare, deviations, type Observation } from '../src/knowledge-analytics.ts'
+import {
+  replayImpact,
+  recurringCheck,
+  trackImpact,
+  recommendImpact,
+  settingsSchema,
+  type ImpactTrace,
+} from '../src/knowledge-impact.ts'
 import { desk } from '../src/workspace.ts'
 import { validatePolicy, type Access } from '../src/access.ts'
 import { saveModel, addObject, submit, decide, addLink } from '../src/catalog.ts'
@@ -579,4 +587,258 @@ test('AI triage is scoped, grounded and cannot publish or return stale advice', 
       if (env[k] === undefined) delete process.env[k]
       else process.env[k] = env[k]
   }
+})
+
+const settings = { prevention: 50, checkSeconds: 2, unitCostFen: 600 }
+function impactCase(entry: 'native' | 'agent' = 'native', patch: Partial<ImpactTrace> = {}): Observation {
+  return {
+    lesson_id: 'knowledge',
+    revision: 2,
+    entry,
+    recent: true,
+    adopted: true,
+    state: 'accepted',
+    invalid: false,
+    resolved: true,
+    rework: true,
+    issues: false,
+    trace: {
+      key: entry + '-sensitive',
+      elapsedMs: 60000,
+      contribution: 24500,
+      synthetic: true,
+      ruleMatches: true,
+      checks: [
+        { at: 5000, decisionAt: 9000, rejected: true, reason: '试点，未核对支付流水号，请补交。' },
+        { at: 25000, decisionAt: 45000, rejected: false, reason: '' },
+      ],
+      ...patch,
+    },
+  }
+}
+const check = '提交前逐项核对支付流水号并留存核对记录。'
+const old = '按原流程办理退款。'
+const simulate = (rows: Observation[], wording = old + check, options = settings) =>
+  replayImpact(rows, 1, 'source', old, wording, options)
+test('impact uses only eligible cases, matches actual returned fields and isolates inputs', () => {
+  const rows = [
+    impactCase(),
+    impactCase('agent'),
+    ...['waiting', 'manual', 'running', 'error', 'blocked'].map((state) => ({ ...impactCase(), state })),
+    { ...impactCase(), invalid: true },
+    { ...impactCase(), resolved: false },
+    impactCase('agent', { ruleMatches: false }),
+    impactCase('agent', { elapsedMs: 2000 }),
+    impactCase('agent', { contribution: null }),
+    impactCase('agent', { checks: [] }),
+  ]
+  const impact = simulate(rows)
+  assert.equal(impact.excluded, rows.length - 2)
+  assert.equal(impact.covered, 2)
+  assert.deepEqual(impact.before, {
+    cases: 2,
+    reworkPct: 100,
+    seconds: 60,
+    reviews: 2,
+    costFen: 1200,
+    contributionFen: 24500,
+  })
+  assert.deepEqual(impact.projected, {
+    cases: 2,
+    reworkPct: 50,
+    seconds: 52,
+    reviews: 1.5,
+    costFen: 900,
+    contributionFen: 24500,
+  })
+  assert.equal(impact.byEntry.agent.covered, 1)
+  assert.equal(impact.byEntry.native.before.cases, 1)
+  assert.doesNotMatch(JSON.stringify(impact), /sensitive|请补交/)
+  assert.notEqual(impact.stamp, simulate([impactCase('native', { key: 'different' }), ...rows.slice(1)]).stamp)
+  const mixed = simulate([...rows, impactCase('native', { synthetic: false })])
+  assert.equal(mixed.before.cases, 1)
+  assert.equal(mixed.synthetic, false)
+  const none = simulate([])
+  assert.equal(none.before.reworkPct, null)
+  assert.equal(none.projected.seconds, null)
+  assert.equal(none.before.costFen, null)
+  assert.equal(none.projected.contributionFen, null)
+})
+test('sensitivity is explicit, one matching return cannot remove unmatched rework', () => {
+  const mixed = impactCase('native', {
+    checks: [
+      { at: 0, decisionAt: 5000, rejected: true, reason: '未核对支付流水号' },
+      { at: 10000, decisionAt: 15000, rejected: true, reason: '其他问题退回' },
+      { at: 30000, decisionAt: 50000, rejected: false, reason: '' },
+    ],
+  })
+  const all = { ...settings, checkSeconds: 0, prevention: 100 }
+  const estimate = simulate([mixed], check, all)
+  assert.equal(estimate.covered, 0)
+  assert.equal(estimate.projected.reworkPct, 100)
+  assert.equal(estimate.projected.reviews, 2)
+  assert.equal(estimate.projected.seconds, 50)
+  assert.equal(simulate([mixed], check, { ...all, prevention: 0 }).projected.reviews, 3)
+  assert.equal(simulate([mixed], check, { ...all, checkSeconds: 11 }).projected.seconds, 61)
+  const unpriced = replayImpact([mixed], 1, 'source', old, check, { ...all, unitCostFen: null })
+  assert.equal(unpriced.projected.costFen, null)
+  const noChange = simulate([impactCase()], old, { ...all, unitCostFen: 0 })
+  assert.deepEqual(noChange.before, noChange.projected)
+  for (const change of [
+    '无需提交前核对支付流水号',
+    '先记录支付流水号',
+    '提交前核对设备编号',
+    '提交前不核对支付流水号',
+    '提交前核对支付流水号或到账时间。',
+    '提交前核对支付流水号？',
+    '提交前不应核对支付流水号。',
+  ]) {
+    assert.equal(simulate([impactCase()], change).covered, 0)
+  }
+  assert.deepEqual(replayImpact([impactCase()], 2, 'source', check, old, all).removed, ['支付流水号'])
+  const custom = impactCase('agent', {
+    checks: [
+      { at: 5000, decisionAt: 7500, rejected: true, reason: '缺少「工序卡号」' },
+      { at: 12000, decisionAt: 20000, rejected: false, reason: '' },
+    ],
+  })
+  assert.equal(simulate([custom], '送审前核对「工序卡号」。').covered, 1)
+  for (const values of [
+    { prevention: 101 },
+    { prevention: -1 },
+    { checkSeconds: -1 },
+    { unitCostFen: 0.4 },
+    { unitCostFen: -1 },
+    { predicted: 34 },
+  ])
+    assert.equal(settingsSchema.safeParse({ ...settings, ...values }).success, false)
+})
+test('drafts address recurring known fields conservatively without quoting ambiguous or private reasons', () => {
+  const cases = [impactCase(), impactCase('agent')]
+  assert.equal(recurringCheck(cases, old), check)
+  assert.equal(recurringCheck(cases, check), '')
+  assert.equal(recurringCheck(cases.slice(0, 1), old), '')
+  for (const reason of [
+    '未核对支付流水号，单据金额异常',
+    '未核对支付流水号及到账时间',
+    '并非未核对支付流水号',
+    '缺少「私人测试词」',
+  ]) {
+    for (const row of cases) row.trace!.checks[0].reason = reason
+    assert.equal(simulate(cases).covered, 0)
+    if (reason.includes('及')) assert.equal(simulate(cases, '提交前核对支付流水号、到账时间。').covered, 2)
+    else assert.equal(recurringCheck(cases, old), '')
+  }
+})
+test('post-release drift compares the pinned forecast with the new cohort without rewriting it', () => {
+  const snapshot = simulate([impactCase()])
+  const copy = structuredClone(snapshot)
+  const initial = trackImpact([], snapshot)
+  assert.equal(initial.actual.cases, 0)
+  assert.deepEqual(initial.alerts, [])
+  const current = trackImpact(
+    [impactCase('agent', { contribution: -2150 }), { ...impactCase(), invalid: true }],
+    snapshot,
+  )
+  assert.equal(current.actual.contributionFen, -2150)
+  assert.equal(current.byEntry.agent.cases, 1)
+  assert.equal(current.byEntry.native.cases, 0)
+  assert.deepEqual(current.alerts, [
+    '返工率高于预计',
+    '处理时间长于预计',
+    '审核成本高于预计',
+    '经营贡献低于原案均值',
+  ])
+  assert.deepEqual(current.forecast, copy)
+  const clean = impactCase('agent', {
+    elapsedMs: 25000,
+    checks: [{ at: 0, decisionAt: 20000, rejected: false, reason: '' }],
+  })
+  const improved = trackImpact([clean], snapshot)
+  assert.equal(improved.actual.reworkPct, 0)
+  assert.deepEqual(improved.alerts, [])
+})
+test('advisor sees aggregate counts and directions only, never the draft, identifiers, prices or absolute returns', async () => {
+  const impact = simulate([impactCase()])
+  const original = structuredClone(impact)
+  const env = { ...process.env }
+  try {
+    process.env.STUDIO_AI_PROVIDER = '97api'
+    process.env.API97_GEMINI_KEY = 'test'
+    const text = await recommendImpact(impact, async (_, init) => {
+      const body = String(init?.body)
+      assert.match(body, /下降/)
+      for (const source of [
+        check,
+        '支付流水号',
+        'sensitive',
+        impact.stamp,
+        '24500',
+        '1200',
+        'unitCostFen',
+        '提交前',
+      ])
+        assert.ok(!body.includes(source))
+      return Response.json({
+        candidates: [
+          {
+            finishReason: 'STOP',
+            content: { parts: [{ text: JSON.stringify({ advice: '分入口检查剩余的返工原因。' }) }] },
+          },
+        ],
+      })
+    })
+    assert.match(text, /分入口/)
+    assert.deepEqual(impact, original)
+  } finally {
+    for (const k of ['STUDIO_AI_PROVIDER', 'API97_GEMINI_KEY'])
+      if (env[k] === undefined) delete process.env[k]
+      else process.env[k] = env[k]
+  }
+})
+test('impact preview rejects foreign roles and stale settings, freezes a no-data forecast through review', async () => {
+  const cmd = await publishForReview('检修计划交接', '检修时先确认当班人员。')
+  const draft = await startEdit(cmd.id, '检修时先确认当班人员。提交前核对设备编号。')
+  const preview = {
+    action: 'previewImpact',
+    cursor: draft.cursor,
+    id: cmd.id,
+    token: draft.token,
+    wording: draft.wording,
+    settings,
+  }
+  const view = await run(owner, preview)
+  const impact = view.memory!.governance!.preview!.impact
+  assert.equal(impact.before.cases, 0)
+  assert.ok(!(await report(owner, cmd.id)).change)
+  const tenant = who('owner', 'owner', {}, other)
+  await assert.rejects(
+    run(tenant, { ...preview, cursor: (await run(tenant, state, other)).cursor }, other),
+    /不能评估/,
+  )
+  await assert.rejects(run(op, { ...preview, cursor: (await run(op)).cursor }), /不能评估/)
+  await assert.rejects(run(owner, { ...preview, token: '1'.repeat(64) }), /已变化/)
+  await assert.rejects(run(owner, { ...preview, optimize: impact.stamp }), /暂无历史样本/)
+  const request = { ...draft, settings, impactStamp: impact.stamp }
+  await assert.rejects(run(owner, { ...request, wording: draft.wording + '更改' }), /重新回放/)
+  await assert.rejects(run(owner, { ...request, settings: { ...settings, checkSeconds: 50 } }), /重新回放/)
+  await run(owner, request)
+  await run(owner, request)
+  assert.deepEqual((await report(reviewer, cmd.id)).change?.impact, impact)
+  await assert.rejects(run(owner, { ...request, settings: { ...settings, prevention: 75 } }), /提交内容已变化/)
+  const action = {
+    action: 'reviewRevision',
+    id: cmd.id,
+    token: draft.token,
+    step: 'approve',
+    cursor: (await run(reviewer)).cursor,
+    request: draft.request,
+    note: '按设备规范复核',
+  }
+  await assert.rejects(run(reviewer, { ...action, impactStamp: 'f'.repeat(64) }), /核对送审/)
+  await run(reviewer, { ...action, impactStamp: impact.stamp })
+  const published = await report(owner, cmd.id)
+  assert.deepEqual(published.versions[0].tracking?.forecast, impact)
+  assert.equal(published.versions[0].tracking?.actual.cases, 0)
+  assert.ok(!(await run(who('operator', 'reader'))).memory?.governance)
 })

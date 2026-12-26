@@ -9,7 +9,8 @@ const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
-const revised = process.argv.includes('--revised')
+import {impact,impactPrefix,afterImpact,edition,returnNote,revisedText} from './impact-fixture.mjs'
+const revised = impact || process.argv.includes('--revised')
 const governance = revised || process.argv.includes('--governance')
 const knowledge = governance || process.argv.includes('--knowledge')
 const founder = knowledge || process.argv.includes('--founder')
@@ -27,7 +28,7 @@ const ops = org || dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers')
-const prefix = revised ? '.local/edition27-' : governance ? '.local/governance27-' : knowledge ? '.local/knowledge26-' : founder ? '.local/founder24-' : foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
+const prefix = impact ? '.local/' + impactPrefix : revised ? '.local/edition27-' : governance ? '.local/governance27-' : knowledge ? '.local/knowledge26-' : founder ? '.local/founder24-' : foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
   ? '.local/insights18-'
   : studio
     ? '.local/studio17-'
@@ -94,7 +95,7 @@ const snap = async (name) => {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (revised ? 'edition27-' : governance ? 'governance27-' : knowledge ? 'knowledge26-' : founder ? 'founder24-' : foundry ? 'foundry23-' : notices ? 'jobs22-case-' : background ? 'jobs21-case-' : orchestration ? 'orchestration20-case-' : insights
+      (impact ? impactPrefix : revised ? 'edition27-' : governance ? 'governance27-' : knowledge ? 'knowledge26-' : founder ? 'founder24-' : foundry ? 'foundry23-' : notices ? 'jobs22-case-' : background ? 'jobs21-case-' : orchestration ? 'orchestration20-case-' : insights
         ? 'insights18-case-'
         : studio
           ? 'studio17-case-'
@@ -174,7 +175,7 @@ async function start(entry, scenario, node) {
   )
   if (knowledge) {
     const hint = run.guidance?.find(t => t.evidence.includes(scenario))
-    assert.ok(hint && hint.revision === (revised && node==='R12'?3:2), 'Unexpected reviewed guidance at case start')
+    assert.ok(hint && hint.revision === (impact ? edition(node)+1 : revised && node==='R12'?3:2), 'Unexpected reviewed guidance at case start')
     if(revised&&node==='R12')assert.match(hint.guidance,/跨期分摊先核对/)
     item.knowledge = { id: hint.id, revision: hint.revision }
   }
@@ -221,7 +222,8 @@ try {
       for (const scenario of ['D1011-L1','D1010-L1','D1012-L1']) {
         const item=desk.memory?.items.find(r => r.state === 'published' && r.scenario === scenario)
         assert.ok(item)
-        if(!journal.items.length)assert.equal(item.revision,revised&&scenario==='D1012-L1'?3:2)
+        if(!journal.items.length)assert.equal(item.revision,(revised&&scenario==='D1012-L1'?3:2)+Number(afterImpact))
+        if(afterImpact)assert.ok(item.guidance.includes(revisedText({'D1011-L1':'O04','D1010-L1':'O09','D1012-L1':'R12'}[scenario])))
         if(revised&&scenario==='D1012-L1')assert.match(item.guidance,/跨期分摊先核对/)
       }
     }
@@ -397,7 +399,7 @@ try {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (founder ? 'founder24-' : foundry ? 'foundry23-' : notices ? 'jobs22-' : background ? 'jobs21-' : orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') +
+      (impact ? impactPrefix : founder ? 'founder24-' : foundry ? 'foundry23-' : notices ? 'jobs22-' : background ? 'jobs21-' : orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : proof ? 'proof-' : 'case-') +
       'error.png',
     fullPage: true,
   })
@@ -650,7 +652,7 @@ async function runProof(entry, scenario, stage) {
       assert.ok(/attachment/.test(download.headers()['content-disposition']))
       await p.locator('details.rc-list[open] .vc-report').first().waitFor()
       await label('补证审核意见').fill(
-        reject ? '本机模拟驳回，复核退回补交。' : '本机自动化复核，核对合成原件、签发摘要和原案差异。',
+        reject ? (impact ? returnNote(node) : '本机模拟驳回，复核退回补交。') : '本机自动化复核，核对合成原件、签发摘要和原案差异。',
       )
       if (!reject) {
         const report = p.locator('details.rc-list[open] .vc-report').last()
@@ -660,7 +662,7 @@ async function runProof(entry, scenario, stage) {
         await report.screenshot({
           path:
             '.local/screens/' +
-            (founder ? 'founder24-' : foundry ? 'foundry23-' : notices ? 'jobs22-' : background ? 'jobs21-' : orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : 'proof-') +
+            (impact ? impactPrefix : founder ? 'founder24-' : foundry ? 'foundry23-' : notices ? 'jobs22-' : background ? 'jobs21-' : orchestration ? 'orchestration20-' : ops ? 'v10-' : feed ? 'v9-' : policy ? 'v8-' : 'proof-') +
             tag +
             '-comparison.png',
         })

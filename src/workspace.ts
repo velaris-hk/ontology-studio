@@ -1,3 +1,4 @@
+import { recommendImpact } from './knowledge-impact.ts'
 import { refine, isRevision, selectReports } from './knowledge-governance.ts'
 import { compose, knowledge, knowledgeActions } from './knowledge.ts'
 import { activity } from './knowledge-signals.ts'
@@ -268,9 +269,24 @@ export async function desk(
         result.result?.focus,
         command,
       )
+      if (x.action === 'previewImpact') {
+        const g = result.memory?.governance
+        const report = g?.reports.find((r) => r.id === x.id)
+        ensure(report?.canPropose, '当前岗位或范围不能评估这条知识', 403)
+        ensure(
+          g?.preview && (!x.optimize || x.optimize === g.preview.impact.stamp),
+          '修订或案件已变化，请重新回放',
+        )
+      }
       return result
     })
   const data = await execute()
+  if (x.action === 'previewImpact' && x.optimize) {
+    const advice = await recommendImpact(data.memory!.governance!.preview!.impact, send)
+    const fresh = await execute()
+    fresh.memory!.governance!.preview!.advice = advice
+    return fresh
+  }
   if (x.action === 'refineRevision') {
     const reports = selectReports(data.memory?.governance, x.tokens)
     const advice = await refine(reports, send)

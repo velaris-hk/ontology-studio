@@ -2,13 +2,16 @@
 import { chromium } from 'playwright-core'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
+import { impact, impactPrefix, edition } from './impact-fixture.mjs'
 const { checks } = JSON.parse(
   await readFile(
-    process.argv.includes('--revised')
-      ? '.local/edition27-recovery-verified.json'
-      : process.argv.includes('--governance')
-        ? '.local/governance27-recovery-verified.json'
-        : '.local/knowledge26-recovery-verified.json',
+    impact
+      ? '.local/' + impactPrefix + 'recovery-verified.json'
+      : process.argv.includes('--revised')
+        ? '.local/edition27-recovery-verified.json'
+        : process.argv.includes('--governance')
+          ? '.local/governance27-recovery-verified.json'
+          : '.local/knowledge26-recovery-verified.json',
   ),
 )
 assert.equal(checks.length, 6)
@@ -36,7 +39,10 @@ try {
     const [lesson] = run.guidance
     assert.equal(lesson.id, receipt.knowledge.id)
     assert.equal(lesson.revision, receipt.knowledge.revision)
-    assert.equal(lesson.edition, process.argv.includes('--revised') && receipt.node === 'R12' ? 2 : 1)
+    assert.equal(
+      lesson.edition,
+      impact ? edition(receipt.node) : process.argv.includes('--revised') && receipt.node === 'R12' ? 2 : 1,
+    )
     if ('adopted' in receipt) assert.equal(lesson.adopted, receipt.adopted)
     await p.goto(origin + '/?case=' + receipt.caseId + '#runs')
     await p.locator('.meta').filter({ hasText: receipt.caseId }).waitFor()

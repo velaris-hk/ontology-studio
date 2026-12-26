@@ -1,0 +1,111 @@
+.cc .ki,
+.cc .ki-draft {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+}
+.cc .ki {
+  border-block: 1px solid #cdd9ce;
+  padding: 12px 0;
+  margin: 3px 0 6px;
+}
+.cc .ki-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cc .ki-title span {
+  font-size: 12px;
+  color: #725019;
+}
+.cc .ki-title select {
+  width: auto;
+  min-width: 80px;
+  height: 30px;
+  font-size: 12px;
+  padding-block: 2px;
+  margin: 0 0 0 auto;
+}
+.cc .ki table {
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+}
+.cc .ki :is(th, td) {
+  text-align: right;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 7px 6px;
+  border: 0;
+  border-bottom: 1px solid #dfe6de;
+  background: none;
+  color: #193e34;
+}
+.cc .ki th:first-child {
+  text-align: left;
+  padding-left: 1px;
+}
+.cc .ki thead th {
+  font-weight: 500;
+  font-size: 12px;
+  color: #52645c;
+}
+.cc .ki tbody th {
+  font-weight: 500;
+}
+.cc .ki td:nth-child(3) {
+  background: #edf3ea;
+  font-weight: 600;
+  color: #154b3c;
+}
+.cc .ki td[data-caution] {
+  color: #914719;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-style: dotted;
+}
+.cc .ki-detail summary {
+  font-size: 13px;
+}
+.cc .ki-detail p,
+.cc .ki-tips,
+.cc .kg .ki-model {
+  font-size: 13px;
+  line-height: 1.65;
+  color: #40594e;
+}
+.cc .ki-tips b {
+  font-weight: 600;
+  color: #8a480f;
+}
+.cc .kg .ki-model {
+  padding: 10px 14px;
+  background: #eef3eb;
+  border-radius: 6px;
+}
+.cc .ki-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 6px 15px;
+  font-size: 13px;
+}
+.cc .ki-inputs input[type='range'] {
+  padding: 0;
+  accent-color: #174f42;
+}
+@media (max-width: 600px) {
+  .cc .ki :is(th, td) {
+    padding: 7px 2px;
+    font-size: 12px;
+  }
+  .cc .ki thead th {
+    font-size: 11px;
+  }
+  .cc .ki table {
+    font-size: 12px;
+  }
+}

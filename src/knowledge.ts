@@ -215,7 +215,7 @@ export async function knowledge(
     rows: stored,
     valid: (r: Row) => current(r.origin, r.scenario, v, samples),
   })
-  if (cmd && isRevision(cmd)) {
+  if (cmd && isRevision(cmd) && cmd.action !== 'previewImpact' && cmd.action !== 'refineRevision') {
     await revise(tx, context(), cmd)
     stored = await load()
   }
@@ -262,7 +262,7 @@ export async function knowledge(
     )
     .map(asCandidate)
   return {
-    governance: await analyze(tx, context()),
+    governance: await analyze(tx, context(), cmd?.action === 'previewImpact' ? cmd : undefined),
     items,
     candidates,
     matched: matches(items, query, v, focus),

@@ -6,6 +6,8 @@ Start with a question a refund reviewer might ask. **Which return record justifi
 
 ## Locate a task
 
+For [knowledge change impact](knowledge-impact.md), [case observations](../src/knowledge-analytics.ts) supply node and rule evidence to the [replay and outcome calculations](../src/knowledge-impact.ts). The [review transaction](../src/knowledge-governance.ts) validates the forecast stored by [migration 024](../db/024-knowledge-impact.sql). The [comparison](../web/knowledge-impact.tsx) shows the original estimate next to newer observations. The [workspace API](../src/workspace.ts) checks access and freshness on both sides of a model call.
+
 For [knowledge governance](knowledge-governance.md), the [analytics module](../src/knowledge-analytics.ts) joins versioned references to feedback and business outcomes. [Revision checks](../src/knowledge-governance.ts) enforce scope, independent approval and a current evidence snapshot. [Migration 023](../db/023-governance.sql) preserves the wording of each approved edition. The [governance tab](../web/governance.tsx) keeps model advice separate from operator edits.
 
 For [enterprise knowledge](enterprise-knowledge.md), [signals](../src/knowledge-signals.ts) derive suggestions from approved sources, accepted case pairs, published links and personal counters. [Knowledge governance](../src/knowledge.ts) validates each scope and decision. [Run references](../src/knowledge-runs.ts) pin reviewed guidance at case creation and recheck access at readback. The [migration](../db/022-knowledge.sql) keeps private patterns, shared articles and usage references separate.

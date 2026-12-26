@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { api } from './data.ts'
 import { ChevronDown, Wand2, History } from 'lucide-react'
 import { issueLabels, type Advice, type Metrics, type Report } from '../examples/governance.ts'
@@ -6,6 +6,7 @@ import { usePage } from './page-list.tsx'
 import { useUnsaved } from './edit-guard.ts'
 import type { Control } from './workspace.tsx'
 import './governance.css'
+import { Comparison, useReplay } from './knowledge-impact.tsx'
 
 const percent = (n: number, base: number) => (base ? Math.round((n / base) * 1000) / 10 + '%' : '暂无样本')
 const date = (iso: string) => new Date(iso).toLocaleDateString('zh-CN')
@@ -57,7 +58,8 @@ function Draft({ w, r, advice, close }: { w: Control; r: Report; advice?: Advice
   const [reason, explain] = useState([...new Set(r.findings.map((i) => issueLabels[i.kind]))].join('、'))
   const [added, mark] = useState(false)
   useUnsaved(!w.busy)
-  const base = { id: r.id, token: r.token }
+  const { panel, advice: optimization, impactStamp, settings } = useReplay(w, r, wording)
+  const base = { id: r.id, token: r.token, impactStamp, settings }
   const fits = advice && wording.length + 1 + advice.text.length <= 500
   return (
     <div className="kn-edit">
@@ -93,6 +95,17 @@ function Draft({ w, r, advice, close }: { w: Control; r: Report; advice?: Advice
           </small>
         </div>
       )}
+      {panel}
+      {optimization && !reason.includes(optimization) && (
+        <div className="ws-actions">
+          <button
+            disabled={w.busy || reason.length + optimization.length >= 240}
+            onClick={() => explain((reason + ' ' + optimization).trim())}
+          >
+            将优化建议写入修订原因
+          </button>
+        </div>
+      )}
       <label>
         修订原因
         <input
@@ -105,7 +118,7 @@ function Draft({ w, r, advice, close }: { w: Control; r: Report; advice?: Advice
       <div className="ws-actions">
         <button
           className="primary"
-          disabled={w.busy || wording.trim().length < 6 || reason.trim().length < 3}
+          disabled={w.busy || !impactStamp || wording.trim().length < 6 || reason.trim().length < 3}
           onClick={() => void w.run({ action: 'proposeRevision', ...base, request, wording, reason })}
         >
           提交修订审核
@@ -123,7 +136,15 @@ function Review({ w, r }: { w: Control; r: Report }) {
   const c = r.change!
   useUnsaved(!!note && !w.busy)
   const decide = (step: string) =>
-    void w.run({ action: 'reviewRevision', step, note, request: c.id, id: r.id, token: r.token })
+    void w.run({
+      action: 'reviewRevision',
+      step,
+      note,
+      impactStamp: c.impact?.stamp,
+      request: c.id,
+      id: r.id,
+      token: r.token,
+    })
   const disabled = w.busy || note.trim().length < 3
   return (
     <>
@@ -135,6 +156,7 @@ function Review({ w, r }: { w: Control; r: Report }) {
           <small>修订原因　{c.reason}</small>
         </div>
       )}
+      {c.impact && <Comparison i={c.impact} />}
       {(c.canReview || c.canCancel) && (
         <>
           <label>
@@ -197,6 +219,7 @@ function RecordView({ w, r, advice }: { w: Control; r: Report; advice?: Advice }
           {m.eligible ? '达标 ' + m.effective + ' / ' + m.eligible : '暂无可评结果'}
         </small>
         {r.findings.map((i, j) => {
+          if (i.kind === 'drift' && current.tracking && !editing && !r.change) return null
           const peer = w.board?.memory?.governance?.reports.find((p) => p.id === i.peer)
           return (
             <div key={j} className="kg-finding">
@@ -226,6 +249,9 @@ function RecordView({ w, r, advice }: { w: Control; r: Report; advice?: Advice }
               {r.evidence}　·　有效至 {date(r.until)}
             </small>
           </>
+        )}
+        {current.tracking && !editing && !r.change && (
+          <Comparison i={current.tracking.forecast} follow={current.tracking} />
         )}
         {r.lastReturn && <p>上次退回意见　{r.lastReturn}</p>}
         {(r.change || editing) && (
@@ -259,6 +285,12 @@ function RecordView({ w, r, advice }: { w: Control; r: Report; advice?: Advice }
                 引用 {v.metrics.uses} · 补证退回 {v.metrics.rework} · 采纳 {v.metrics.adopted} /{' '}
                 {v.metrics.adopted + v.metrics.declined} · 达标 {v.metrics.effective} / {v.metrics.eligible}
               </small>
+              {v.tracking && v.number !== current.number && (
+                <details>
+                  <summary>查看本版预测与实绩</summary>
+                  <Comparison i={v.tracking.forecast} follow={v.tracking} />
+                </details>
+              )}
               {v.wording && (
                 <>
                   <p>{v.wording}</p>
@@ -292,6 +324,27 @@ export function GovernancePanel({ w }: { w: Control }) {
   const [review, setReview] = useState<{ key: string; items: Advice[] }>()
   const key = space + ':' + cursor + ':' + batch
   const items = review?.key === key ? review.items : undefined
+  const view = useRef<HTMLElement>(null)
+  const observing = g.reports.some((r) => r.versions[0]?.tracking)
+  // Passive reads do not add conversation turns. Never replace a draft or a reviewer's notes.
+  useEffect(() => {
+    if (!observing || w.busy || w.error) return
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || !view.current?.getClientRects().length) return
+      if (
+        view.current.querySelector('.kn-edit, .kn-article input') ||
+        document.activeElement?.matches('textarea, input, select')
+      )
+        return
+      void w.run({ action: 'status' }, true)
+    }
+    const timer = setInterval(refresh, 60000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [observing, w.board, w.busy, w.error])
   useEffect(() => {
     if (!batch) return
     let live = true
@@ -311,13 +364,24 @@ export function GovernancePanel({ w }: { w: Control }) {
     }
   }, [batch, cursor, space, key])
   return (
-    <section className="kg" aria-label="知识治理">
+    <section ref={view} className="kg" aria-label="知识治理">
       <Summary m={g.metrics} />
       <header>
         <b>{g.alerts ? g.alerts + ' 条知识需核对' : '暂无风险提醒'}</b>
         {g.reviews > 0 && <span>待审核 {g.reviews}</span>}
-        <button className="kn-link" disabled={w.busy} onClick={() => void w.ask('知识治理')}>
-          重新分析
+        <button
+          className="kn-link"
+          disabled={w.busy}
+          onClick={() => {
+            if (
+              view.current?.querySelector('.kn-edit, .kn-article input') &&
+              !window.confirm('当前修改尚未提交，确定放弃并重新分析吗？')
+            )
+              return
+            void w.ask('知识治理')
+          }}
+        >
+          {observing ? '刷新效果' : '重新分析'}
         </button>
       </header>
       {batch && (

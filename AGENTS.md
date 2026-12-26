@@ -8,6 +8,7 @@ Run from the repository root with Node 24+, pnpm 9.15.4, Python 3.10+ and Postgr
 
 | Change | Start reading | Run |
 | --- | --- | --- |
+| [Knowledge change impact](docs/knowledge-impact.md) | `src/knowledge-impact.ts`, `src/knowledge-governance.ts`, `web/knowledge-impact.tsx`, `db/024-knowledge-impact.sql` | `pnpm test:enterprise` and `pnpm test:enterprise:ui`. The opt-in `test:impact:*` sequence includes synthetic case writes and approvals in two local workspaces. |
 | [Knowledge governance](docs/knowledge-governance.md) | `src/knowledge-analytics.ts`, `src/knowledge-governance.ts`, `web/governance.tsx`, `db/023-governance.sql` | `pnpm test:enterprise` and `pnpm test:enterprise:ui`. Use the optional two-round verification only in the isolated synthetic lab. |
 | [Enterprise knowledge](docs/enterprise-knowledge.md) | `src/knowledge*.ts`, `src/run-validity.ts`, `web/knowledge.tsx`, `db/022-knowledge.sql` | `pnpm test:enterprise`, `pnpm test:enterprise:ui`, `pnpm test:iam:ui` and `pnpm test:workspace:ui`. The optional knowledge pilot changes only dedicated synthetic targets. |
 | [Enterprise AI workspace](docs/enterprise-workspace.md) | `examples/workspace.ts`, `src/workspace*.ts`, `web/workspace.tsx`, `db/021-workspace.sql` | `pnpm test:enterprise`, `pnpm test:enterprise:ui`, `pnpm test:iam:ui`, `pnpm test:workspace:ui`. The optional pilot creates a persistent synthetic workspace. |

@@ -1,3 +1,4 @@
+import type { ImpactTrace } from './knowledge-impact.ts'
 import type { DB } from './db.ts'
 import { invalidRun } from './run-validity.ts'
 import type { Metrics, Issue } from '../examples/governance.ts'
@@ -25,6 +26,7 @@ export function total(list: Metrics[]) {
   return result
 }
 export type Observation = {
+  trace?: ImpactTrace
   lesson_id: string
   revision: number
   entry: 'native' | 'agent'
@@ -64,6 +66,17 @@ export function measure(rows: Observation[]) {
 export async function observations(tx: DB, who: Identity, ids: string[]) {
   if (!ids.length) return []
   return tx<Observation[]>`select u.lesson_id,u.revision,r.entry,r.state,
+    jsonb_build_object('key',r.id,'elapsedMs',extract(epoch from r.changed_at-r.created_at)*1000,
+      'synthetic',r.source_mode='synthetic','ruleMatches',r.rule_rev::text=k.origin->>'rule',
+      'contribution',r.summary->'contribution','checks',coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'at',extract(epoch from p.created_at-r.created_at)*1000,
+          'decisionAt',extract(epoch from p.reviewed_at-r.created_at)*1000,
+          'rejected',p.state='rejected','reason',case when p.state='rejected' then coalesce(p.review_note,'') else '' end
+        ) order by p.created_at,p.id)
+        from receipt_supplements p where p.space=r.space and p.run_id=r.id
+          and p.node=k.origin->>'node' and p.state in ('approved','rejected')
+      ),'[]'::jsonb)) as trace,
     u.applied_at>=now()-interval '30 days' as recent,f.adopted,f.reason ~ '跨期|分摊月|所属期|账期|月份' as period,${invalidRun(tx)} as invalid,
     exists(select 1 from receipt_supplements p where p.space=r.space and p.run_id=r.id and p.node=k.origin->>'node' and p.state='rejected') as rework,
     exists(select 1 from proof_issues p where p.space=r.space and p.run_id=r.id and p.node=k.origin->>'node') as issues,
@@ -78,7 +91,7 @@ export async function observations(tx: DB, who: Identity, ids: string[]) {
  join enterprise_lessons k on (k.space,k.issuer,k.id)=(u.space,u.issuer,u.lesson_id)
  left join lesson_feedback f on (f.space,f.issuer,f.run_id,f.lesson_id)=(u.space,u.issuer,u.run_id,u.lesson_id)
  where u.space=${who.space} and u.issuer=${who.issuer} and u.lesson_id in ${tx(ids)}
- and r.scenario=k.scenario and r.entry in ('native','agent')`
+ and r.scenario=k.scenario and r.entry in ('native','agent') order by u.lesson_id,u.revision,r.id`
 }
 
 export type Topic = {
@@ -189,13 +202,15 @@ export function deviations(m: Metrics): Issue[] {
     })
   return issues
 }
-export function recommend(text: string, issues: Issue[], m: Metrics) {
+export function recommend(text: string, issues: Issue[], m: Metrics, check = '') {
   const has = (kind: Issue['kind']) => issues.some((i) => i.kind === kind)
   const steps = [
+    has('drift') ? '补证退回时记录未通过的检查和改正用时，确认后再送审。' : '',
     has('conflict') ? '遇到不同口径时，先核对适用条件与生效日期，有分歧时交审核人确认。' : '',
     has('duplicate') ? '使用前核对适用范围，避免同一事项重复办理。' : '',
     has('expired') || has('expiring') ? '使用前请查验最新制度原文及生效日期。' : '',
-    has('deviation') ? '提交前逐项核对原案编号、凭证和适用期间，退回后按意见补齐并复核重算结果。' : '',
+    check ||
+      (has('deviation') ? '提交前逐项核对原案编号、凭证和适用期间，退回后按意见补齐并复核重算结果。' : ''),
     m.period
       ? '跨期时请核对业务发生日期与费用归属月份，并记录分摊依据。'
       : has('declined')

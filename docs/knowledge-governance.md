@@ -1,6 +1,6 @@
 # Enterprise knowledge governance
 
-[Project map](architecture.md) · [Shared knowledge](enterprise-knowledge.md) · [简体中文操作说明](#简体中文操作说明)
+[Project map](architecture.md) · [Revision forecasts and follow-up](knowledge-impact.md) · [Shared knowledge](enterprise-knowledge.md) · [简体中文操作说明](#简体中文操作说明)
 
 A logistics case can finish successfully after an operator replaces a rejected document. Looking only at the final decision would hide that extra work. Studio links each case to the guidance it started with, records an explicit response from the person handling it, and checks the eventual receipt and recalculations.
 
@@ -18,6 +18,7 @@ A logistics case can finish successfully after an operator replaces a rejected d
 | Possible conflict | Two active entries in the same category and scenario have overlapping audiences and similar topics. A threshold, comparison or directive differs. | Compare the two sources. Check applicable dates, units and exceptions before choosing the wording. |
 | Possible duplicate | Similar normalized Chinese character pairs in guidance. The similarity threshold is 82% with related titles, or 95% for close matches. | Confirm whether the two procedures cover distinct cases. The system retains both until a human acts. |
 | Expiry or stale evidence | The validity period has at most 14 days left, has ended, or a bound source, rule or relationship is no longer current. | Renew through review if the source still holds. Invalid sources block revisions and hide the wording. |
+| Post-release gap | A newer edition has completed cases and missed the estimate reviewed before publication. | Check the [case mix, assumptions and observed results](knowledge-impact.md) by entry before drafting another change. |
 | Execution deviation | A valid terminal case required a supplement to be replaced, had a proof issue, or missed a completion check. Negative feedback can independently trigger a review. | Inspect the node before changing guidance. Rework and final success can coexist. |
 
 Each authorized workspace read evaluates current records. A maintainer opening the governance tab also requests model review for up to four eligible flagged articles on the visible page. The provider receives only an ordinal, a fixed topic label, known signal names and aggregate counts for each article. Feedback about a month or accounting period is classified locally. The request excludes raw feedback, article text, evidence, identifiers and amounts. Studio rejects unknown priorities, duplicate ordinals and stale results. If the provider is unavailable, local findings and drafts remain usable.
@@ -63,6 +64,8 @@ Start with the [completed knowledge exercise](enterprise-knowledge.md#optional-l
 The two rounds produced 12 signed test cases, 136 rule calls, 52 Agent jobs and 24 recalculations. Including the six older citations gives 18 references, 12 scripted decisions, 11 adoptions and 11 successful adopted outcomes. All cases deliberately include rework. The exercise uses synthetic data, local identities and simulated reviews. It does not measure real adoption or production impact.
 
 ## 简体中文操作说明
+
+修订前可[回放历史案件，发布后跟踪效果](knowledge-impact.md#简体中文操作说明)。
 
 在「业务工作台」问「哪些知识需要修订」或「哪些知识有执行偏差」。有治理权限的维护人可以从「企业知识 → 知识治理」查看提醒。默认先显示本页的摘要，点开一条再看原文、依据与相关记录。
 
