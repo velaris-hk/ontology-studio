@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { z } from 'zod'
 import { audit, type Pool, type DB } from './db.ts'
 import { ensure, type Actor } from './shared.ts'
@@ -61,7 +62,7 @@ export async function operations(
   verb: string,
   input: unknown,
 ) {
-  ensure(s === 'haohu' && !a.post && ['owner', 'reviewer'].includes(a.role), '无权访问验真运维', 403)
+  ensure(s === pilotSpace && !a.post && ['owner', 'reviewer'].includes(a.role), '无权访问验真运维', 403)
   if (verb === 'badge') {
     const [row] =
       await db`select count(*)::int as active from proof_alerts where space=${s} and closed_at is null`

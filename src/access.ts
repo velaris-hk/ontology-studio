@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { delegated, type Owner } from './job-grants.ts'
 import { capabilities, toolNames, type Tool } from '../examples/workspace.ts'
 import { z } from 'zod'
@@ -202,14 +203,14 @@ async function workspaces(db: DB, i: Principal) {
   return rows.flatMap((row) => {
     // A host administrator cannot claim an unrelated or unprovisioned workspace.
     const bootstrap =
-      row.id === 'haohu' &&
+      row.id === pilotSpace &&
       ['admin', 'owner'].includes(i.user.level) &&
       (row.company
         ? row.company === i.issuer
         : i.user.local && (i.mode === 'demo' || i.mode === 'local_implicit'))
     if (row.issuer ? row.issuer !== i.issuer : !bootstrap) return []
     const policy: AccessPolicy =
-      row.policy ?? firstPolicy(i.directory, i.user, row.id === 'haohu' || i.issuer === 'demo')
+      row.policy ?? firstPolicy(i.directory, i.user, row.id === pilotSpace || i.issuer === 'demo')
     // Pre-center policies have a complete owner menu from an earlier schema.
     const owner = policy.profiles.find((p) => p.key === 'owner')
     if (owner && !owner.menus.includes('center')) {
@@ -367,8 +368,16 @@ export async function switchProfile(db: DB, s: string, a: Access, input: unknown
   a.session.selected.set(s, next.key)
   return { role: next.role }
 }
-export async function bootstrapSpace(tx: DB, id: string, a: Access) {
+export async function bootstrapSpace(tx: DB, id: string, a: Access, sandboxReview = false) {
   const p = firstPolicy(a.identity.directory, a.identity.user, false)
+  if (sandboxReview) {
+    ensure(
+      a.identity.user.local && ['demo', 'local_implicit'].includes(a.view.mode),
+      '模拟审核仅适用于本机演练',
+      403,
+    )
+    p.mappings[0].profiles.push('reviewer')
+  }
   await tx`insert into access_versions(space,version,issuer,policy,author,reason)values(${id},1,${a.identity.issuer},${tx.json(p)},${a.actor.id},'创建独立组织空间')`
 }
 export async function accessCommand(

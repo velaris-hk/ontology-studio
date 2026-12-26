@@ -1,3 +1,4 @@
+import { mapping, pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { originalPlan, requireDuty } from './org-access.ts'
 import { context, target, original } from './holds.ts'
 import { recheck } from './proof-store.ts'
@@ -5,7 +6,6 @@ export { target } from './holds.ts'
 import { capabilities, validValue, type Plan } from '../examples/recovery.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { mapping } from '../examples/haohu.ts'
 import { available, call, type Connection, type View } from '../integrations/zhimai/client.ts'
 import { audit, type Pool, type DB } from './db.ts'
 import { lock, uuid } from './catalog.ts'
@@ -79,7 +79,7 @@ export function checkMaterials(node: string, plan: Plan, prior: Facts, data: z.i
 export const decision = context.extend({ proposal: uuid, accept: z.boolean(), note })
 export type Decision = z.infer<typeof decision>
 export async function submitSupplement(db: Pool, s: string, c: Connection, a: Actor, input: unknown) {
-  ensure(a.role === 'owner' && s === 'haohu', '仅办理人可以补证', 403)
+  ensure(a.role === 'owner' && s === pilotSpace, '仅办理人可以补证', 403)
   const x = z.union([generic, intake]).parse(input)
   const voucher = 'materials' in x ? x.materials.documents[0] : x.voucher
   return db.begin(async (tx) => {
@@ -168,7 +168,7 @@ export async function decideSupplement(tx: DB, s: string, c: Connection, a: Acto
 // A persisted hold has sent no action. Only re-open it after a matching live readback.
 export async function recoverHolds(db: Pool, c: Connection) {
   const holds =
-    await db`select r.* from runs r where r.space='haohu' and r.company=${c.companyId} and r.version=${c.version} and r.resumable
+    await db`select r.* from runs r where r.space=${pilotSpace} and r.company=${c.companyId} and r.version=${c.version} and r.resumable
  and r.state in ('blocked','error') and r.error in ('案件状态待复核','服务重启，回执待人工核对')
  and r.current_step=r.recovery->>'node'
  and exists(select 1 from run_steps t where t.space=r.space and t.run_id=r.id and t.step=r.current_step and t.action='rule_need'

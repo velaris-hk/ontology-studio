@@ -47,6 +47,7 @@ import { Unsaved, confirmDiscard } from './edit-guard.ts'
 import { CanvasEditor } from './canvas-editor.tsx'
 import './canvas-editor.css'
 import './atelier.css'
+import './workspace-theme.css'
 const firstPage = known(location.hash.slice(1)) ? location.hash.slice(1) : 'center'
 function App() {
   const [focusPlan, focus] = useState('')
@@ -71,7 +72,7 @@ function App() {
   const pending = useRef(false),
     seq = useRef(0),
     runKey = useRef('')
-  const space = d?.space.id ?? 'haohu'
+  const space = d?.space.id ?? ''
   const page = d ? resolvePage(d, requested) : requested
   const lockSession = () => {
     seq.current++
@@ -91,7 +92,7 @@ function App() {
   }, [])
   const signin = async () => {
     try {
-      const { spaces } = await api('/api/access/signin', 'haohu', {})
+      const { spaces } = await api('/api/access/signin', '', {})
       await reload(spaces[0].id)
     } catch (e) {
       problem((e as Error).message)
@@ -129,6 +130,7 @@ function App() {
     try {
       const next: Data = await api('/api/state', s)
       if (seq.current === id) {
+        if (firstPage === 'bindings' && !d) sessionStorage.removeItem('ruleRev:' + next.space.id)
         set(next)
         let missing = false
         if (firstCase.current && next.actor.role !== 'viewer') {
@@ -140,7 +142,7 @@ function App() {
           firstCase.current = null
         }
         setPage((p) => resolvePage(next, p))
-        sessionStorage.setItem('workspace', s)
+        sessionStorage.setItem('workspace', next.space.id)
         problem(missing ? '未在当前工作区找到指定案件，请核对案号。' : '')
       }
     } catch (e) {
@@ -152,11 +154,10 @@ function App() {
     }
   }
   useEffect(() => {
-    if (firstPage === 'bindings') sessionStorage.removeItem('ruleRev:haohu')
     void reload(
       ['runs', 'bindings', 'ops', 'dispatch', 'feeds'].includes(firstPage)
-        ? 'haohu'
-        : sessionStorage.getItem('workspace') || 'haohu',
+        ? ''
+        : sessionStorage.getItem('workspace') || '',
     )
   }, [])
   useEffect(() => {
@@ -254,7 +255,8 @@ function App() {
         )}
       </div>
     )
-  const { integration, actor, scenarios } = d,
+  const { integration, actor } = d,
+    scenarios = d.pilot ? d.scenarios : [],
     owner = d.access.current.key === 'owner',
     visitor = actor.role === 'viewer'
   const sc = scenarios.find((s) => s.code === code) ?? scenarios[0]
@@ -728,12 +730,12 @@ function App() {
             />
           </Unsaved>
         )}
-        {page === 'dispatch' && !visitor && space === 'haohu' && (
+        {page === 'dispatch' && !visitor && d.pilot && (
           <Unsaved value={unsaved}>
             <DispatchCenter key={actor.id} d={d} operations={(alert) => openPage('ops', alert)} />
           </Unsaved>
         )}
-        {page === 'ops' && !visitor && !actor.post && space === 'haohu' && (
+        {page === 'ops' && !visitor && !actor.post && d.pilot && (
           <Unsaved value={unsaved}>
             <OpsCenter
               initialAlert={linkedAlert}
@@ -744,7 +746,7 @@ function App() {
             />
           </Unsaved>
         )}
-        {page === 'feeds' && !visitor && !actor.post && space === 'haohu' && (
+        {page === 'feeds' && !visitor && !actor.post && d.pilot && (
           <Unsaved value={unsaved}>
             <FeedCenter
               key={actor.role}

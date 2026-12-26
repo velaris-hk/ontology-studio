@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { readFile } from 'node:fs/promises'
 import { ensure, schema, validateModel, type Model } from './shared.ts'
@@ -73,7 +74,7 @@ export function mergeOntology(base: Model, intent: Intent) {
 }
 
 export function defaultProgram(space: string): Spec[] {
-  return space === 'haohu' ? returns.map(({ step, label, expression }) => ({ step, label, expression })) : []
+  return space === pilotSpace ? returns.map(({ step, label, expression }) => ({ step, label, expression })) : []
 }
 const profiles = {
   O04: {

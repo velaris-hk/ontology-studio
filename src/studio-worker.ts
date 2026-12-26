@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import type { ServerResponse } from 'node:http'
 import { hostRequest } from '../integrations/zhimai/session.ts'
 import type { Connection } from '../integrations/zhimai/client.ts'
@@ -11,7 +12,7 @@ import { ensure } from './shared.ts'
 export async function executeJob(db: Pool, c: Connection | null, j: Claim, send: typeof fetch = fetch) {
   await hostRequest.run({}, async () => {
     const a = await jobAccess(db, c, j.space, j)
-    const link = j.space === 'haohu' ? c : null
+    const link = j.space === pilotSpace ? c : null
     if (j.engines) ensure(enginesEnabled(j.space, a, !!link), '请先恢复原工作区的引擎绑定', 503)
     const action = j.phase === 'interpret' ? j.kind : 'orchestrate'
     const x = j.phase === 'interpret' ? j.input : { id: j.plan, revision: j.revision }

@@ -1,7 +1,7 @@
 import type { Recovery } from '../../examples/recovery.ts'
 import type { Outcome } from '../../src/rule-gateway.ts'
 import { randomUUID } from 'node:crypto'
-import { mapping } from '../../examples/haohu.ts'
+import { mapping } from './pilot.ts'
 import { ensure, type Facts } from '../../src/shared.ts'
 import { reconcile, type Connection, type View } from './client.ts'
 

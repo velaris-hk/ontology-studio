@@ -1,0 +1,673 @@
+/* Ink, chartreuse and glass. Shared surface tokens for all workspaces. */
+:root {
+  --bg: #f1f4f8;
+  --surface: #fff;
+  --surface-subtle: #f9fbfe;
+  --surface-muted: #eaf0f7;
+  --sidebar: #111c30;
+  --ink: #152039;
+  --ink-secondary: #344460;
+  --sub: #566681;
+  --line: #dce3ee;
+  --line-subtle: #edf1f7;
+  --line-strong: #b9c7de;
+  --accent: #2652be;
+  --accent-hover: #153d9a;
+  --primary: #2249b0;
+  --primary-hover: #183882;
+  --accent-border: #adbfef;
+  --accent-ring: #355de42b;
+  --accent-soft: #ebf0ff;
+  color: var(--ink);
+}
+.app .top {
+  background: #fff;
+  border-color: var(--line);
+}
+.app .brand strong {
+  font:
+    650 23px/1.2 'Avenir Next',
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.9px;
+}
+.app > nav {
+  --ink: #f1f6fe;
+  --ink-secondary: #d9e1f3;
+  --sub: #aebdd6;
+  --line: #2e405b;
+  --surface: #1b2a43;
+  --accent: #c4f477;
+  --accent-ring: #d4ff93;
+  background: var(--sidebar);
+}
+.app > nav button {
+  transition:
+    background 0.18s,
+    color 0.18s;
+}
+.app > nav button:hover:not(:disabled) {
+  background: #253656;
+  color: #fff;
+}
+.app > nav button[aria-current] {
+  background: #293c5b;
+  border-color: #405779;
+  color: #fff;
+}
+.app > nav button.nav-home[aria-current] {
+  background: #c2ef7c;
+  color: #182b26;
+  border-color: #c2ef7c;
+  font-weight: 650;
+}
+.app > nav button.nav-home[aria-current] svg {
+  color: #1b3228;
+}
+.app > nav .nav-parent svg,
+.app > nav .env,
+.app > nav .env svg {
+  color: #a6b8d7;
+}
+.app > nav .nav-parent[aria-expanded='true'] {
+  color: white;
+}
+.app > nav .nav-children {
+  border-color: #364966;
+}
+.app :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid #5588f4;
+  outline-offset: 3px;
+}
+.app > nav button:focus-visible {
+  outline-color: #c3fa70;
+}
+.app main {
+  animation: screen-enter 0.24s ease-out;
+}
+.app main :is(.cc, .ws-panel, .rules, .inbox, .fa, .goal-panel) {
+  --pine: #244ba8;
+  --tint: #edf2fe;
+}
+.app main :is(.cc-compose, .ws-panel, .fa-turn, section, .editor, .panel) {
+  border-color: var(--line);
+}
+.app main .cc-compose {
+  box-shadow: 0 9px 28px #253b680d;
+  border-color: #c5d0e4;
+  background: #fff;
+}
+.app .studio-home .cc-compose textarea {
+  font-size: 16px;
+}
+.app .cc .fa {
+  --ink: #152039;
+  --soft: #546785;
+  --rule: #dbe3f0;
+}
+.app .cc .fa-active header {
+  min-height: 48px;
+  margin-bottom: 12px;
+}
+.app .cc .fa h1,
+.app .cc .studio-heading h1 {
+  font-size: clamp(22px, 2.3vw, 28px);
+}
+.app .cc .goal-link {
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--line);
+  margin-bottom: 18px;
+  padding: 10px 16px;
+}
+.app .cc .goal-link :is(span, svg, strong) {
+  color: var(--ink-secondary);
+}
+.app .cc .goal-link :is(path, polyline) {
+  stroke: var(--accent);
+}
+.app .cc .goal-link:hover {
+  border-color: var(--accent-border);
+  background: #f9fbff;
+}
+.app .cc :is(.ws-user, .fa-user) {
+  background: #e3ebfa;
+  color: #1c3359;
+}
+.app .cc :is(.fa-active h2, .fa h1, .studio-heading h1, .ws-heading h2) {
+  color: var(--ink);
+  font-family: inherit;
+  letter-spacing: -0.02em;
+}
+.app .cc :is(.fa-proof, .fa-verdict, .cc-recent button, .cc-prompts button) {
+  color: var(--ink-secondary);
+  border-color: var(--line);
+  background: #fff;
+}
+.app .cc .fa-answer {
+  color: var(--ink-secondary);
+}
+.app .cc button.primary,
+.app button.primary {
+  color: white;
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.app button.primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+.app .cc:has(.launch) .cc-home {
+  width: 100%;
+  max-width: 960px;
+  margin: 16px auto;
+}
+.app .cc:has(.launch) .cc-top {
+  margin-bottom: 16px;
+}
+.app .cc:has(.launch:not(.compact)) .cc-top > div:first-child {
+  display: none;
+}
+.app .cc:has(.launch:not(.compact)) .cc-top {
+  justify-content: flex-end;
+}
+.app .cc .launch {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto 16px;
+  --chart: #c4f477;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 12px 30px #223b6408;
+}
+.launch-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  min-height: 232px;
+  background: #15233d;
+  color: white;
+  border-radius: 19px 19px 0 0;
+}
+.launch-hero:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(circle, #a3b9e045 0.8px, transparent 1px);
+  background-size: 19px 19px;
+  mask-image: linear-gradient(90deg, transparent, #000 72%);
+}
+.launch-copy {
+  padding: 32px 38px;
+  max-width: 61%;
+  min-width: 0;
+  z-index: 1;
+}
+.launch-tag,
+.launch-counts,
+.launch-nav,
+.launch-line,
+.launch-main label,
+.launch-results > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.launch-tag {
+  font-size: 13px;
+  color: #c3d0e5;
+}
+.launch-tag svg {
+  color: var(--chart);
+}
+.launch-tag i {
+  height: 11px;
+  width: 1px;
+  background: #6a7d9f;
+}
+.app .launch h2 {
+  font-size: clamp(26px, 2.3vw, 37px);
+  line-height: 1.28;
+  letter-spacing: -0.025em;
+  font-weight: 610;
+  margin: 18px 0 12px;
+  color: #fff;
+}
+.app .launch-hero p {
+  color: #c5d2e8;
+  font-size: 15px;
+  margin: 0;
+}
+.launch .prism {
+  width: min(51%, 480px);
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  overflow: visible;
+}
+.prism .plane {
+  --dy: calc(var(--layer) * 34px);
+  transform: translateY(var(--dy));
+  transition: transform 0.55s cubic-bezier(0.2, 0.72, 0.22, 1);
+  animation: prism-unfold 0.88s cubic-bezier(0.18, 0.82, 0.3, 1) both;
+}
+.prism .plane.selected {
+  --dy: calc(var(--layer) * 34px - 6px);
+}
+.prism .prism-edge {
+  stroke-dasharray: 1;
+  animation: route-edge 1.1s 0.18s both;
+}
+.prism.processing .prism-edge {
+  animation: route-edge 1.35s linear infinite;
+}
+.prism:hover .plane {
+  animation: none;
+  transform: translateY(calc(var(--dy) + (var(--layer) - 1) * 9px));
+}
+@keyframes prism-unfold {
+  0% {
+    transform: translateY(31px);
+    opacity: 0.06;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes route-edge {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes screen-enter {
+  from {
+    opacity: 0.45;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.launch.compact .launch-hero {
+  min-height: 152px;
+}
+.launch.compact .launch-copy {
+  padding: 20px 32px;
+  max-width: 69%;
+}
+.app .launch.compact h2 {
+  font-size: 25px;
+  margin: 9px 0;
+}
+.launch.compact .prism {
+  width: min(38%, 316px);
+  right: 4%;
+}
+.launch-counts {
+  flex-wrap: wrap;
+  gap: 15px;
+}
+.app .launch-counts button {
+  background: none;
+  color: #c3d2eb;
+  padding: 0;
+  border: 0;
+  min-height: 26px;
+  gap: 6px;
+  font-size: 12px;
+}
+.app .launch-counts button:hover:not(:disabled),
+.app .launch-counts button[aria-pressed='true'] {
+  color: var(--chart);
+  background: none;
+}
+.launch-counts b {
+  font-size: 18px;
+  color: inherit;
+}
+.launch-nav {
+  padding: 8px 18px;
+  gap: 6px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line-subtle);
+}
+.app .launch-nav button {
+  font-size: 14px;
+  background: none;
+  border: 0;
+  color: var(--sub);
+  padding: 7px 13px;
+  box-shadow: none;
+  border-radius: 8px;
+}
+.app .launch-nav button:hover:not(:disabled) {
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+.app .launch-nav button[aria-pressed='true'] {
+  color: #1e448f;
+  background: #eaf0ff;
+  font-weight: 640;
+}
+.launch-nav .launch-reload {
+  margin-left: auto;
+}
+.launch-main {
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  padding: 25px 34px 30px;
+  animation: screen-enter 0.24s ease-out;
+}
+.launch-main .launch-label {
+  font-weight: 600;
+  font-size: 17px;
+  margin-bottom: 14px;
+}
+.launch-line,
+.launch-main label {
+  flex-wrap: wrap;
+  color: var(--ink-secondary);
+}
+.launch-line {
+  margin: 16px 0 8px;
+}
+.launch-line button.primary,
+.launch-line small {
+  margin-left: auto;
+}
+.launch-main label {
+  gap: 7px;
+  flex-direction: row;
+}
+.app .launch-input textarea {
+  height: 98px;
+  margin: 0;
+}
+.app .launch-input textarea::placeholder {
+  color: #657795;
+}
+.launch .launch-packs button:not(:disabled):hover {
+  border-color: #87a4ed;
+}
+.app .cc:has(.launch:not(.compact)) .cc-top {
+  display: none;
+}
+.app .cc:has(.launch:not(.compact)) {
+  padding-top: clamp(8px, 6vh, 48px);
+}
+.app .launch .launch-main label.launch-label {
+  justify-content: flex-start;
+}
+@media (max-width: 740px) {
+  .app .cc:has(.launch:not(.compact)) {
+    padding-top: 0;
+  }
+}
+.app .launch input[type='checkbox'] {
+  accent-color: #254cac;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.launch-input {
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  padding: 16px 18px;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.launch-input:focus-within {
+  border-color: #628bdf;
+  box-shadow: 0 0 0 4px #e6edff;
+}
+.app .launch-input textarea {
+  width: 100%;
+  resize: vertical;
+  background: white;
+  box-shadow: none;
+  border: 0;
+  outline: none;
+  font-size: 16px;
+  line-height: 1.7;
+  min-height: 80px;
+  padding: 0;
+}
+.launch-input .launch-line {
+  margin: 12px 0 0;
+}
+.app .launch button {
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.app .launch button.primary {
+  padding: 9px 17px;
+}
+.app .launch-main > p {
+  margin: 12px 0;
+}
+.app .launch-main .launch-details {
+  background: transparent;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.launch-details summary {
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--accent);
+}
+.launch-details > div,
+.launch-results {
+  max-height: 258px;
+  overflow: auto;
+  padding: 8px 0;
+}
+.app .launch-packs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+}
+.app .launch-packs button {
+  padding: 18px;
+  gap: 14px;
+  text-align: left;
+  align-items: flex-start;
+  border-radius: 12px;
+  transition:
+    background 0.18s,
+    border-color 0.18s,
+    transform 0.18s;
+  background: white;
+}
+.app .launch-packs button:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+.app .launch-packs button[aria-pressed='true'] {
+  background: #f0f5ff;
+  box-shadow: inset 0 0 0 1px #3255af;
+  border-color: #3255af;
+}
+.launch-packs svg {
+  color: var(--accent);
+  flex: none;
+}
+.launch-packs span {
+  flex: 1;
+  min-width: 0;
+}
+.launch-packs strong {
+  font-size: 17px;
+}
+.app .launch-packs p {
+  margin: 8px 0;
+}
+.launch-results > div {
+  padding: 7px 0;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--line-subtle);
+}
+.launch-results svg {
+  color: #267456;
+}
+.launch-results span {
+  margin-left: auto;
+  font-size: 13px;
+}
+.launch-results p {
+  width: 100%;
+}
+.launch-flow label {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.launch-flow label span {
+  color: var(--accent);
+  min-width: 32px;
+}
+.launch-flow select {
+  width: min(100%, 260px);
+  margin-left: auto;
+}
+.app .launch-error,
+.app .launch-notice,
+.launch-progress {
+  margin: 12px 22px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #edf4ff;
+  color: #193f87;
+}
+.app .launch-error {
+  background: #fff0e9;
+  color: #982d14;
+}
+@media (max-width: 740px) {
+  .launch-copy,
+  .launch.compact .launch-copy {
+    padding: 20px;
+    max-width: 100%;
+    width: 100%;
+  }
+  .launch-hero {
+    min-height: 0;
+    display: block;
+  }
+  .launch .prism,
+  .launch.compact .prism {
+    width: 150px;
+    right: 0;
+    top: 0;
+    transform: none;
+    opacity: 0.88;
+  }
+  .launch-tag {
+    max-width: 62%;
+    font-size: 12px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .app .launch h2,
+  .app .launch.compact h2 {
+    font-size: 22px;
+    max-width: 60%;
+    margin: 14px 0 12px;
+  }
+  .app .launch-hero p {
+    font-size: 13px;
+    margin-top: 20px;
+  }
+  .launch-main {
+    padding: 18px;
+  }
+  .launch-nav {
+    padding: 9px 12px;
+    gap: 4px;
+  }
+  .app .launch-nav button {
+    padding: 7px 9px;
+    font-size: 13px;
+  }
+  .launch-nav button:not(.launch-reload) svg {
+    display: none;
+  }
+  .launch-counts {
+    gap: 12px;
+    margin-top: 18px;
+  }
+  .launch-main .launch-line {
+    gap: 8px;
+  }
+  .launch-flow select {
+    width: 100%;
+    margin: 0;
+  }
+  .launch-input {
+    padding: 12px;
+  }
+  .app .launch-input textarea {
+    font-size: 15px;
+    min-height: 120px;
+  }
+  .app .launch-input button {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  .launch-details > div {
+    max-height: 200px;
+  }
+}
+@media (max-width: 440px) {
+  .app .launch-nav button {
+    padding: 6px;
+  }
+  .app .launch-nav .launch-reload {
+    margin-left: 0;
+  }
+  .launch .prism,
+  .launch.compact .prism {
+    width: 120px;
+    top: 6px;
+  }
+  .app .launch.compact h2,
+  .app .launch[data-page='check'] h2 {
+    font-size: 18px;
+    max-width: 66%;
+    text-wrap: balance;
+  }
+  .launch-nav {
+    padding: 8px;
+  }
+  .launch-tag {
+    font-size: 11px;
+  }
+  .app .launch input:not([type='checkbox']) {
+    min-width: 0;
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app main,
+  .launch-main,
+  .prism .plane,
+  .prism .prism-edge {
+    animation: none !important;
+    transition: none !important;
+  }
+  .prism:hover .plane {
+    transform: translateY(var(--dy));
+  }
+}

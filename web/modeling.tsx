@@ -102,10 +102,12 @@ function Lineage({ active = false }) {
   )
 }
 function Intake({
+  pilot,
   engines,
   submit,
   busy,
 }: {
+  pilot: boolean
   engines: Payload['engines']
   submit: (files: File[] | null, mode: string) => void
   busy: boolean
@@ -208,11 +210,13 @@ function Intake({
             <FolderUp size={16} />
             开始提取
           </button>
-          <button disabled={disabled} onClick={() => submit(null, mode)}>
-            使用皓湖样例
-          </button>
+          {pilot && (
+            <button disabled={disabled} onClick={() => submit(null, mode)}>
+              使用皓湖样例
+            </button>
+          )}
         </div>
-        <small>样例含退款与经营贡献规范、六张工作表，均为合成资料。</small>
+        {pilot && <small>样例含退款与经营贡献规范、六张工作表，均为合成资料。</small>}
       </div>
     </div>
   )
@@ -626,7 +630,7 @@ function Candidates({
           </button>
         )}
         <small>
-          业务规则作为可追溯条款存入模型，不会自动执行退款、核算或脚本。
+          业务规则作为可追溯条款存入模型，实际执行需要单独配置并审核。
           {review ? ' 规则、推断和冲突项请逐项复核，离开前请提交。' : ''}
         </small>
       </div>
@@ -761,7 +765,7 @@ export function Modeling({ d, refresh, go }: { d: Data; refresh: () => Promise<v
       {data && (
         <div className="bm-shell">
           {intake ? (
-            <Intake engines={data.engines} submit={upload} busy={busy} />
+            <Intake pilot={d.pilot} engines={data.engines} submit={upload} busy={busy} />
           ) : job ? (
             <>
               <div className="bm-top">

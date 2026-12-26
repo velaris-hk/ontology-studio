@@ -296,6 +296,9 @@ def main(action):
     postgres()
     if action == "db":
         return
+    if action == "modules-test":
+        cmd([NODE, "--test", "tests/modules-access.test.ts"], {"DATABASE_URL": dsn("studio_test")})
+        return
     if action == "enterprise-test":
         cmd([NODE, "--test", "tests/workspace.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
@@ -348,7 +351,7 @@ def main(action):
             {"DATABASE_URL": dsn("studio_test")},
         )
         return
-    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "implementation-ui", "workspace-ui", "enterprise-ui"):
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "implementation-ui", "workspace-ui", "enterprise-ui", "modules-ui"):
         testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
         portfree(testport)
         cmd([NODE, "scripts/build.mjs"])
@@ -358,6 +361,7 @@ def main(action):
             ["tests/jobs-provider.mjs" if action == "jobs-ui" else "src/server.ts"],
             BASE,
             {
+                "STUDIO_STARTER": "empty" if action == "modules-ui" else "pilot",
                 "STUDIO_APP_DIR": str(HOME / "test_apps"),
                 "PORT": str(testport),
                 "DATABASE_URL": dsn("studio_test"),
@@ -379,6 +383,7 @@ def main(action):
                         "jobs-ui": "tests/jobs-ui.mjs",
                         "implementation-ui": "tests/implementation.mjs",
                         "workspace-ui": "tests/workspace.mjs",
+                        "modules-ui": "tests/modules-ui.mjs",
                         "enterprise-ui": "tests/workspace-enterprise.mjs",
                         "dispatch-ui": "tests/dispatch.mjs",
                         "modeling-test": "tests/modeling.mjs",
@@ -418,6 +423,11 @@ def main(action):
         return
     if os.environ.get("STUDIO_FOUNDRY_TARGETS"):
         extra["STUDIO_FOUNDRY_TARGETS"] = str(Path(os.environ["STUDIO_FOUNDRY_TARGETS"]).resolve())
+    for key in ("STUDIO_STARTER", "STUDIO_MODULES", "STUDIO_SOLUTIONS", "STUDIO_BUILTIN_SOLUTIONS"):
+        if os.environ.get(key):
+            extra[key] = os.environ[key]
+    if extra.get("STUDIO_MODULES"):
+        extra.update({k: v for k, v in os.environ.items() if k.startswith("STUDIO_MODULE_KEY_")})
     configure_ai(extra)
     stop("studio")
     cmd([NODE, "scripts/build.mjs"])
@@ -452,6 +462,8 @@ if __name__ == "__main__":
         "center-test",
         "implementation-ui",
         "workspace-ui",
+        "modules-test",
+        "modules-ui",
         "enterprise-test",
         "enterprise-ui",
         "implementation-test",

@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { existsSync } from 'node:fs'
 import { privateFile } from './foundry-targets.ts'
 export { privateFile }
@@ -46,7 +47,7 @@ export function enginesEnabled(space: string, user: Access, online: boolean) {
 export function proposalEnginesEnabled(space: string, user: Access, online: boolean) {
   const p = user.view.current
   return (
-    space === 'haohu' &&
+    space === pilotSpace &&
     online &&
     (user.view.mode === 'local_implicit' ||
       (['cloud_tenant', 'session'].includes(user.view.mode) &&
@@ -383,7 +384,7 @@ async function nvStatus() {
 }
 export async function openFoundry() {
   const config = z
-    .strictObject({ space: z.literal('haohu'), ontology: z.string().min(1), workspace: z.string().min(1) })
+    .strictObject({ space: z.literal(pilotSpace), ontology: z.string().min(1), workspace: z.string().min(1) })
     .parse(JSON.parse(await privateFile('engines.json')))
 
   const h = await foundry(await privateFile('foundry19.key'))()

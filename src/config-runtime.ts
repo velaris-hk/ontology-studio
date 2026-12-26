@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { prepareEdits } from './studio-edits.ts'
 import { settings } from './studio-catalog.ts'
 import { replayHistory } from './history-replay.ts'
@@ -160,7 +161,7 @@ export async function applyBundle(
   for (const spec of intent.routes) {
     const { node, entries, source, reviewer } = spec
     ensure(!routes.some((t) => t.node === node), '同一节点不能重复配置', 400)
-    ensure(c && s === 'haohu' && (!org || org.company === c.companyId), '此场景需要当前组织的智脉接入', 409)
+    ensure(c && s === pilotSpace && (!org || org.company === c.companyId), '此场景需要当前组织的智脉接入', 409)
     for (const entry of entries) {
       const assignment = routeFor(org?.config ?? undefined, node, entry)
       ensure(!assignment || assignment.reviewer === reviewer, node + ' 与组织分派的审核岗位冲突，请确认岗位')

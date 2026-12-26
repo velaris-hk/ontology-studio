@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { authority, locallyAllowed, requireDuty } from './org-access.ts'
 import { dispatchRoles } from '../examples/dispatch.ts'
 import { randomUUID } from 'node:crypto'
@@ -136,7 +137,7 @@ export async function dispatch(
   transaction?: DB,
 ) {
   ensure(!transaction || verb === 'policy', '事务仅支持更新通知策略')
-  ensure(s === 'haohu' && (a.role === 'owner' || a.role === 'reviewer'), '无工单权限', 403)
+  ensure(s === pilotSpace && (a.role === 'owner' || a.role === 'reviewer'), '无工单权限', 403)
   if (a.post) {
     ensure(c && a.role === 'reviewer', '须连接智脉岗位', 403)
     await allow(c, 'native', a.post)

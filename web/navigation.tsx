@@ -49,9 +49,9 @@ export function accessible(d: Data, key: string): boolean {
           (['model', 'rule', 'feed', 'access', 'publish'] as const).every((k) => can(p, k)))
     )
   if (['access', 'organization'].includes(key) && p.key !== 'owner') return false
-  if (['feeds', 'ops', 'dispatch'].includes(key) && d.space.id !== 'haohu') return false
+  if (['feeds', 'ops', 'dispatch'].includes(key) && !d.pilot) return false
   if (key === 'bindings' && !d.integration) return false
-  if (key === 'runs' && !d.scenarios.length) return false
+  if (key === 'runs' && (!d.pilot||!d.scenarios.length)) return false
   return true
 }
 
@@ -163,7 +163,7 @@ export function WorkspaceNav({ d, page, openPage, narrow, toggle, busy }: NavPro
               >
                 <Icon size={18} />
                 <span>{title}</span>
-                {pages.includes('ops') && <OpsBadge key={d.actor.id} />}
+                {pages.includes('ops') && <OpsBadge space={d.space.id} key={d.actor.id} />}
                 {pending > 0 && !visible && <b>{pending}</b>}
                 <ChevronRight size={14} />
               </button>

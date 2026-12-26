@@ -90,7 +90,7 @@ export function OrganizationCenter({
           </p>
         </div>
         <div className="og-row">
-          {d.space.id === 'haohu' && (
+          {d.pilot && (
             <button onClick={dispatch}>
               通知与工单 <ArrowRight size={15} />
             </button>

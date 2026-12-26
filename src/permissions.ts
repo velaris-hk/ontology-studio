@@ -81,6 +81,28 @@ export function checkRequest(p: Profile, path: string, input: Input = {}) {
     guard(!!p.post && can(p, 'claim') && can(p, 'close'))
     return
   }
+  if (route === 'modules') {
+    guard(
+      !restricted(p) &&
+        !p.post &&
+        p.menus.includes('center') &&
+        p.menus.includes('model') &&
+        p.menus.includes('sources'),
+    )
+    guard(
+      p.key === 'owner'
+        ? can(p, 'source') &&
+            can(p, 'model') &&
+            can(p, 'publish') &&
+            can(p, 'access') &&
+            input.action !== 'review'
+        : p.key === 'reviewer' &&
+            can(p, 'check') &&
+            can(p, 'review') &&
+            ['status', 'review'].includes(String(input.action)),
+    )
+    return
+  }
   if (route === 'workspace') {
     guard(hasWorkspace(p))
     return

@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { confirmTrials } from './proof-config.ts'
 import { z } from 'zod'
 import { isDeepStrictEqual } from 'node:util'
@@ -29,7 +30,7 @@ export function fields(m: Model) {
 }
 function profile(s: string, m: Model) {
   const available = fields(m)
-  return s === 'haohu' ||
+  return s === pilotSpace ||
     returns.every((slot) => tests(slot).every((k) => k === 'Result.gross' || available.has(k)))
     ? returns
     : []
@@ -66,7 +67,7 @@ export function evaluate(m: Model, rule: Spec, slot: Slot | undefined, values: F
 }
 export function simulate(s: string, m: Model, program: Spec[], flow?: Flow | null) {
   if (program.some((p) => p.binding)) {
-    ensure(s === 'haohu' && flow, '绑定仅适用于已接入智脉的皓湖流程', 400)
+    ensure(s === pilotSpace && flow, '绑定仅适用于已接入智脉的皓湖流程', 400)
     validateFlow(program, flow)
     for (const entry of ['native', 'agent'] as const) {
       const nodes = program

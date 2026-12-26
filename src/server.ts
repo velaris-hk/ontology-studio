@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { caseGuidance, recordFeedback } from './knowledge-runs.ts'
 import { assignments } from './objectives.ts'
 import { startPatrol } from './objective-worker.ts'
@@ -33,7 +34,7 @@ import { consumeTicket } from './ticket-gateway.ts'
 import { fileType, renderPDF } from './recognition.ts'
 import { operations } from './operations.ts'
 import { feedCommand, schedule } from './feeds.ts'
-import { seedReceipts } from './feed-lab.ts'
+import { modules } from './modules.ts'
 import { configCommand } from './proof-config.ts'
 import { inspectFile, exampleFile, downloadFile, resolveIssue } from './proof-store.ts'
 import { decision, decideSupplement, submitSupplement, recoverHolds } from './supplements.ts'
@@ -56,7 +57,7 @@ import { connection, available } from '../integrations/zhimai/client.ts'
 import { authorize, listRuns, processRun, service } from './runs.ts'
 import { application, disable as disableApp, list as listApps, register as registerApp } from './apps.ts'
 import { importCsv, previewCsv } from './csv.ts'
-import { seed } from '../examples/haohu.ts'
+import { startSpace } from './starter.ts'
 
 ensure(process.env.LOCAL_STUDIO === '1', '仅支持本机开发模式，请使用 scripts/local.py')
 const port = Number(process.env.PORT ?? 39850)
@@ -74,9 +75,8 @@ if (process.env.STUDIO_CLOUD_ORIGIN || process.env.STUDIO_CLOUD_STACK_ID) {
   )
 }
 await migrate(db)
-await seed(db, !!c)
+const home = await startSpace(db, !!c)
 await recoverJobs(db)
-await seedReceipts(db)
 const timer = schedule(db)
 const dispatchTimer = scheduleDispatch(db, c)
 const orgTimer = scheduleDirectory(db, c)
@@ -180,7 +180,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       '需要同源请求',
       403,
     )
-    const s = sid.parse(url.searchParams.get('space') ?? 'haohu')
+    const s = sid.parse(url.searchParams.get('space') ?? home)
     currentSpace = s
     if (!internal && !client) {
       if (!read && path === '/api/access/signout') {
@@ -222,7 +222,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     if (read && path === '/api/state' && active) {
       const user = active
       const access = await authority(db, s)
-      const live = s === 'haohu' && c && a.role !== 'viewer' ? await roster(c).catch(() => []) : []
+      const live = s === pilotSpace && c && a.role !== 'viewer' ? await roster(c).catch(() => []) : []
       const mayReview =
         !a.post ||
         !!(
@@ -267,7 +267,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
         return { ...scoped, runs: scoped.runs.map((r) => ({ ...r, guidance: guidance.get(r.id) })), bStats }
       })
       const integration =
-        s === 'haohu' && c && a.role !== 'viewer'
+        s === pilotSpace && c && a.role !== 'viewer'
           ? {
               ...c,
               online: await available(c),
@@ -290,6 +290,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       send({
         ...rest,
         workspaces,
+        pilot: s === pilotSpace,
         actor: a,
         access: user.view,
         integration:
@@ -313,7 +314,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (read && (path === '/api/vouchers/file' || path === '/api/vouchers/preview') && !internal && !client) {
-      ensure(c && s === 'haohu', '仅限皓湖联调空间', 403)
+      ensure(c && s === pilotSpace, '仅限皓湖联调空间', 403)
       if (a.post) {
         await allow(c, 'native', a.post)
         await requireDuty(db, s, a.post, 'review', 'native', c.companyId)
@@ -354,7 +355,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     if (read && path === '/api/rules/state' && !internal && !client) {
       send({
         ...(await ruleState(db, s, a, url.searchParams.get('rev') ?? undefined)),
-        catalog: c && s === 'haohu' ? routingCatalog(c) : null,
+        catalog: c && s === pilotSpace ? routingCatalog(c) : null,
       })
       return
     }
@@ -367,8 +368,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       ['/api/vouchers/inspect', '/api/vouchers/trial', '/api/vouchers/import-ledger'].includes(path) &&
       a?.role === 'owner'
         ? 7050000
-        : ['/api/modeling/extract', '/api/center/discover', '/api/center/foundry'].includes(path) &&
-            a?.role === 'owner'
+        : ['/api/modules', '/api/modeling/extract', '/api/center/discover', '/api/center/foundry'].includes(
+              path,
+            ) && a?.role === 'owner'
           ? 11200000
           : path === '/api/modeling/review' && a?.role === 'reviewer'
             ? 1500000
@@ -396,10 +398,14 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     ensure(!internal && !client, '服务无管理权限', 403)
     ensure(active, '请重新登录', 401)
     const user = active
+    if (path === '/api/modules') {
+      send(await modules(db, s, user, x))
+      return
+    }
     if (path === '/api/identity') {
       const post = user.view.choices.find((p) => p.key === (x.profile ?? x.post ?? x.role))?.post
       if (post) {
-        ensure(c && s === 'haohu', '该岗位需要智脉连接', 403)
+        ensure(c && s === pilotSpace, '该岗位需要智脉连接', 403)
         await allow(c, 'native', post)
         const access = await authority(db, s)
         ensure(
@@ -425,7 +431,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     }
     ensure(a.role !== 'viewer', '当前为只读身份', 403)
     if (path === '/api/center/founder') {
-      send(await founder(db, s, user, s === 'haohu' ? c : null, x))
+      send(await founder(db, s, user, s === pilotSpace ? c : null, x))
       return
     }
     if (path === '/api/center/foundry') {
@@ -441,7 +447,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (path.startsWith('/api/center/')) {
-      send(await center(db, s, user, s === 'haohu' ? c : null, path.slice('/api/center/'.length), x))
+      send(await center(db, s, user, s === pilotSpace ? c : null, path.slice('/api/center/'.length), x))
       return
     }
     if (path.startsWith('/api/access/')) {
@@ -449,7 +455,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (path.startsWith('/api/org/')) {
-      send(await organization(db, s, a, s === 'haohu' ? c : null, path.slice('/api/org/'.length), x))
+      send(await organization(db, s, a, s === pilotSpace ? c : null, path.slice('/api/org/'.length), x))
       return
     }
     if (path.startsWith('/api/dispatch/')) {
@@ -467,7 +473,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (path === '/api/vouchers/resolve') {
-      ensure(c && s === 'haohu' && a.role === 'reviewer' && a.post, '请切换到指定复核岗', 403)
+      ensure(c && s === pilotSpace && a.role === 'reviewer' && a.post, '请切换到指定复核岗', 403)
       await allow(c, 'native', a.post)
       await requireDuty(db, s, a.post, 'review', 'native', c.companyId)
       send(await resolveIssue(db, s, c, a, x))
@@ -511,12 +517,12 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (path === '/api/vouchers/inspect' || path === '/api/vouchers/example') {
-      ensure(c && s === 'haohu' && a.role === 'owner', '仅限皓湖案件办理人', 403)
+      ensure(c && s === pilotSpace && a.role === 'owner', '仅限皓湖案件办理人', 403)
       send(path.endsWith('/inspect') ? await inspectFile(db, s, c, a, x) : await exampleFile(db, s, c, a, x))
       return
     }
     if (path === '/api/supplements/submit' || path === '/api/supplements/review') {
-      ensure(c && s === 'haohu' && (await available(c)), '智脉演练实例不可用', 403)
+      ensure(c && s === pilotSpace && (await available(c)), '智脉演练实例不可用', 403)
       if (path.endsWith('/submit')) send(await submitSupplement(db, s, c, a, x))
       else {
         ensure(a.role === 'reviewer', '需要独立审核补证', 403)
@@ -553,9 +559,12 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
         }
         ensure(a.role === 'owner', '需要建模管理员权限', 403)
         if (path === '/api/workspaces') {
-          const { id, title } = z.strictObject({ id: sid, title: text }).parse(x)
+          const { id, title, sandboxReview } = z
+            .strictObject({ id: sid, title: text, sandboxReview: z.literal('on').optional() })
+            .parse(x)
+          ensure(id !== pilotSpace && id !== 'studio', '该标识由服务保留', 400)
           await tx`insert into spaces(id,title) values(${id},${title})`
-          await bootstrapSpace(tx, id, user)
+          await bootstrapSpace(tx, id, user, !!sandboxReview)
           await audit(tx, id, a.id, '创建工作区', title)
           return { id }
         }

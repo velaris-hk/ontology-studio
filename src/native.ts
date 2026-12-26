@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { validateFlow } from './routing.ts'
 import { activeRule } from './rulebook.ts'
 import { lock } from './catalog.ts'
@@ -8,7 +9,7 @@ import { available, call, request, type Connection } from '../integrations/zhima
 import { allow } from '../integrations/zhimai/runtime.ts'
 const marker = (token: string) => 'OT' + token.replaceAll('-', '')
 export async function prepare(db: Pool, c: Connection | null, s: string, a: Actor, scenario: unknown) {
-  ensure(c && a.role === 'owner' && s === 'haohu' && (await available(c)), '只允许在隔离组织准备联调', 403)
+  ensure(c && a.role === 'owner' && s === pilotSpace && (await available(c)), '只允许在隔离组织准备联调', 403)
   await allow(c, 'native', 'logistics')
   const code = text.parse(scenario)
   return await db.begin(async (tx) => {

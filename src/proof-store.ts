@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { configured } from './policy-engine.ts'
 import { resolveSource } from './proof-config.ts'
 import { readFile } from 'node:fs/promises'
@@ -163,7 +164,7 @@ export async function exampleFile(db: DB, s: string, c: Connection, a: Actor, pa
 }
 export async function downloadFile(db: DB, s: string, c: Connection, a: Actor, id: unknown, preview = false) {
   ensure(
-    s === 'haohu' && (a.role === 'owner' || (a.role === 'reviewer' && a.post)),
+    s === pilotSpace && (a.role === 'owner' || (a.role === 'reviewer' && a.post)),
     '仅经办人与对应复核岗可查阅原件',
     403,
   )

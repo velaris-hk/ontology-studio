@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { available, type Connection } from '../integrations/zhimai/client.ts'
@@ -194,7 +195,7 @@ export async function organization(
 ) {
   ensure(!transaction || verb === 'publish', '事务仅支持发布组织方案')
   ensure(a.role === 'owner' && !a.post, '仅建模管理员可管理组织与权限', 403)
-  ensure(!c || s === 'haohu', '组织与工作区不匹配', 403)
+  ensure(!c || s === pilotSpace, '组织与工作区不匹配', 403)
   const company = companyKey(c)
   if (verb === 'sync') {
     z.strictObject({}).parse(input)
@@ -273,7 +274,7 @@ export function scheduleDirectory(db: Pool, c: Connection | null) {
     busy = true
     try {
       const [due] =
-        await db`update org_directory set next_at=now()+interval '2 minutes' where space='haohu' and company=${c.companyId} and minutes>0 and next_at<=now() returning space`
+        await db`update org_directory set next_at=now()+interval '2 minutes' where space=${pilotSpace} and company=${c.companyId} and minutes>0 and next_at<=now() returning space`
       if (due) await syncDirectory(db, due.space, '定时同步', c, true)
     } catch {
       console.warn('组织目录自动同步未完成')

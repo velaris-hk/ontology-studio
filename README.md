@@ -4,7 +4,11 @@
 
 Ontology Studio connects an enterprise ontology, source evidence, AI-assisted modeling, controlled experiments and human approvals. Start with a quality goal for your own objects and relationships. Connect a workflow or an Agent when you also want to measure execution.
 
-**New in 0.31.0 · [Goals and continuous monitoring](docs/objectives.md)**
+**New in 0.32.0 · [Portable modules and industry packages](docs/platform.md)**
+
+Start from a blank workspace. Describe your data, import documents and tables, or install a versioned retail or manufacturing solution. Review the proposed structure, links, evidence and simulation before another person publishes. Run the six onboarding modules in process or deploy them separately using Node 24. [See the worker contract, examples and verification steps](docs/platform.md#compose-and-deploy-workers).
+
+**[Goals and continuous monitoring](docs/objectives.md)**
 
 In the Chinese workspace, try “30 天内将资料覆盖率提升至 95%，每天巡检，每周复盘”. Review the baseline and scope before authorizing background checks. Inspect deviations, compare proposed experiments, assign work through the current directory and verify published changes against the next reading. [Product boundaries and integration review](docs/objectives.md#product-review) covers what each connected system owns.
 
@@ -83,7 +87,9 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm start
 ```
 
-Open the [Velaris Studio](http://127.0.0.1:39850/) to describe a request. See [provider setup](docs/ai-center.md#choose-a-provider) for generation and [materials and replay](docs/implementation.md) for document readers. For a local exercise that needs no model, try the following steps.
+Open the [Velaris Studio](http://127.0.0.1:39850/) to describe a request. See [provider setup](docs/ai-center.md#choose-a-provider) for generation and [materials and replay](docs/implementation.md) for document readers. A fresh standalone installation opens an [empty workspace](docs/platform.md#start-a-workspace). Local intake works without an AI key. Choose **安装方案包** for a guided example, then use the separate simulated reviewer to publish.
+
+For the legacy verification exercise below, run `STUDIO_STARTER=pilot pnpm start` to seed the isolated demo.
 
 1. Open [Verification feeds](http://127.0.0.1:39850/#feeds) in the **皓湖电商** demo workspace. Select **O04** and **HTTP API**. Keep **演练数据** (demo data).
 2. Review the mapping, select **试查连接** (preview), then **保存并同步** (save and sync). No external account is required.

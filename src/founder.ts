@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { contributions, caseGuide } from '../integrations/engines/contribution.ts'
 import { z } from 'zod'
 import type { Access } from './access.ts'
@@ -122,7 +123,7 @@ export async function founder(
   const member = ['demo', 'local_implicit'].includes(u.view.mode) ? u.actor.id : u.identity.user.key
   const stamp =
     'founder:' + digest(JSON.stringify([s, issuer, member, u.view.version, b?.revision, b?.release_id]))
-  const exercise = c && s === 'haohu' && u.view.mode === 'local_implicit'
+  const exercise = c && s === pilotSpace && u.view.mode === 'local_implicit'
   const context = exercise ? commerce + caseGuide : scopeText
   const get = async (tx: DB): Promise<Journal> => {
     const [row] =

@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { changedDigests, incident, onFailure, record, watch, type Trace } from './feed-events.ts'
 export { onFailure } from './feed-events.ts'
 import { randomUUID } from 'node:crypto'
@@ -193,7 +194,7 @@ export async function feedCommand(
   input: unknown,
   transaction?: DB,
 ) {
-  ensure(s === 'haohu' && a.role === 'owner' && !a.post, '仅建模管理员可管理连接', 403)
+  ensure(s === pilotSpace && a.role === 'owner' && !a.post, '仅建模管理员可管理连接', 403)
   if (verb === 'preview' || verb === 'create') {
     const { node, config, access } = newFeed.parse(input)
     const out = await pull(db, node, config, access)

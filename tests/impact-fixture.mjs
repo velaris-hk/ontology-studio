@@ -1,6 +1,7 @@
 // Forecast rounds use identical returns. Later controlled trials script specific rework patterns.
 import { round, version, direct } from './trial-fixture.mjs'
-const followup = process.argv.includes('--goals-followup')
+const platform = process.argv.includes('--platform')
+const followup = platform || process.argv.includes('--goals-followup')
 const goals = followup || process.argv.includes('--goals')
 export const optimize = goals
   ? 'goals'
@@ -12,17 +13,19 @@ export const firstPass = (node, arm) =>
   allocated(node) && (round ? direct(node, arm) : (followup || node !== 'R12') && arm === 'variant')
 export const afterImpact = !!optimize || !!round || process.argv.includes('--impact-after')
 export const impact = afterImpact || process.argv.includes('--impact-before')
-export const impactPrefix = followup
-  ? 'goals31-followup-'
-  : goals
-    ? 'goals31-'
-    : optimize
-      ? 'opt30-' + optimize + '-'
-      : round
-        ? 'trial29-' + round + '-'
-        : afterImpact
-          ? 'impact28-after-'
-          : 'impact28-before-'
+export const impactPrefix = platform
+  ? 'platform32-'
+  : followup
+    ? 'goals31-followup-'
+    : goals
+      ? 'goals31-'
+      : optimize
+        ? 'opt30-' + optimize + '-'
+        : round
+          ? 'trial29-' + round + '-'
+          : afterImpact
+            ? 'impact28-after-'
+            : 'impact28-before-'
 export const fields = { O04: '退货运单号', O09: '支付流水号', R12: '分摊批次号' }
 export const returnNote = (node) => '演练，未核对' + fields[node] + '，请退回补交。'
 export const edition = (node, arm) =>

@@ -1,9 +1,9 @@
+import { mapping, pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { readFile } from 'node:fs/promises'
 import { feeds, resolveFeed } from './feeds.ts'
 import { parseRegister } from './register.ts'
 export { parseRegister } from './register.ts'
 import { z } from 'zod'
-import { mapping } from '../examples/haohu.ts'
 import { capabilities, type Plan } from '../examples/recovery.ts'
 import { writeIn, audit, type DB, type Pool } from './db.ts'
 import { model, lock } from './catalog.ts'
@@ -80,7 +80,7 @@ export async function configCommand(
 ) {
   const view = verb === 'catalog' || verb === 'trial-state' || verb === 'sample-ledger'
   ensure(
-    s === 'haohu' && !a.post && (a.role === 'owner' || (view && a.role === 'reviewer')),
+    s === pilotSpace && !a.post && (a.role === 'owner' || (view && a.role === 'reviewer')),
     '当前身份不能操作验真配置',
     403,
   )

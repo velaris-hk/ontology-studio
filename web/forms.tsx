@@ -110,7 +110,13 @@ export function Forms({ d, name, o, write, close, navigate, changeSpace }: Props
               pattern="[a-z0-9][a-z0-9_\-]{1,50}"
               placeholder="research"
             />
-            <p className="hint">新工作区从空模型开始，可独立定义类型、关系与事实。</p>
+            <p className="hint">新工作区从空白开始，可用资料建模或安装行业方案包。</p>
+            {['demo', 'local_implicit'].includes(d.access.mode) && (
+              <label className="check">
+                <input type="checkbox" name="sandboxReview" />
+                启用本机模拟审核员，仅用于演练
+              </label>
+            )}
           </>
         )}
         {name === 'object' &&

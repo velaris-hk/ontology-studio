@@ -1,3 +1,4 @@
+import { Launch } from './launch.tsx'
 import { goalQuestion } from '../examples/objectives.ts'
 import { GoalLink } from './objectives.tsx'
 import { DeskPanel, DeskTools, Prompt, useDesk } from './workspace.tsx'
@@ -642,11 +643,7 @@ export function ConfigurationCenter({
         />
         <div className="cc-line">
           {!inGoals && (
-            <Materials
-              sample={d.space.id === 'haohu'}
-              busy={!!busy}
-              run={(params) => void act('discover', params)}
-            />
+            <Materials sample={d.pilot} busy={!!busy} run={(params) => void act('discover', params)} />
           )}
           <button
             className="primary"
@@ -692,7 +689,7 @@ export function ConfigurationCenter({
                     ? '按需调用建模引擎，发送制度、规则和字段信息。历史明细留在本地。'
                     : '生成时发送需求、制度、规则和字段信息。历史明细留在本地。'
                   : board?.provider
-                    ? '模型读取对话和配置摘要，订单明细留在本地。'
+                    ? '模型读取对话和配置摘要，记录明细留在本地。'
                     : '未启用模型，可查询当前配置。'}
             {p && step > 1 ? '重新生成会撤回当前审核。' : ''}
           </small>
@@ -823,167 +820,173 @@ export function ConfigurationCenter({
           {graphCard}
         </div>
       ) : !p && jobId ? null : !p ? (
-        <div className="cc-home">
-          {owner ? (
-            <>
-              {work.enabled &&
-                !work.active &&
-                !loaded &&
-                !reading &&
-                !chat.running &&
-                !chat.last?.questions.length && <GoalLink w={work} />}
-              {work.active && !reading && !loaded ? (
-                <DeskPanel w={work} owner>
-                  {composer}
-                </DeskPanel>
-              ) : chatting ? (
-                <FounderChat
-                  chat={chat}
-                  prompt={prompt}
-                  linked={!!counts?.linked && d.space.id === 'haohu'}
-                  model={() => setModeling(true)}
-                  busy={!!busy}
-                  expanded={!!text}
-                >
-                  {composer}
-                </FounderChat>
-              ) : (
-                <>
-                  {reading ? (
-                    <ReadingPanel key={reading.question} value={reading} clear={() => showReading(undefined)} />
-                  ) : (
-                    <StudioHeader linked={!!counts?.linked} prompt={prompt} disabled={!!busy} />
-                  )}
-                  {composer}
-                </>
-              )}
-              {work.enabled &&
-                !work.active &&
-                !loaded &&
-                !reading &&
-                !chat.running &&
-                !chat.last?.questions.length && (
-                  <details
-                    className="ws-drawer"
-                    open={
-                      work.todo > 0 ||
-                      !!work.board?.memory?.governance?.reviews ||
-                      (!chatting && !d.integration && !text) ||
-                      undefined
-                    }
+        <Launch d={d} changed={changed} quiet={!!(work.active || reading || loaded || text)}>
+          <div className="cc-home">
+            {owner ? (
+              <>
+                {work.enabled &&
+                  !work.active &&
+                  !loaded &&
+                  !reading &&
+                  !chat.running &&
+                  !chat.last?.questions.length && <GoalLink w={work} />}
+                {work.active && !reading && !loaded ? (
+                  <DeskPanel w={work} owner>
+                    {composer}
+                  </DeskPanel>
+                ) : chatting ? (
+                  <FounderChat
+                    chat={chat}
+                    prompt={prompt}
+                    linked={!!counts?.linked && d.pilot}
+                    model={() => setModeling(true)}
+                    busy={!!busy}
+                    expanded={!!text}
                   >
-                    <summary>
-                      <Network size={15} />
-                      维护记录与关联{work.tools.includes('recall') ? ' · 企业知识' : ''}
-                      {work.todo ? ' · ' + work.todo + ' 项待处理' : ''}
-                      <ChevronRight size={14} />
-                    </summary>
-                    <DeskTools w={work} compact />
-                    {work.error && <p role="alert">{work.error}</p>}
-                  </details>
+                    {composer}
+                  </FounderChat>
+                ) : (
+                  <>
+                    {reading ? (
+                      <ReadingPanel
+                        key={reading.question}
+                        value={reading}
+                        clear={() => showReading(undefined)}
+                      />
+                    ) : (
+                      <StudioHeader linked={!!counts?.linked} prompt={prompt} disabled={!!busy} />
+                    )}
+                    {composer}
+                  </>
                 )}
-              {status}
-              {loaded ? (
-                <div className="cc-selected">
-                  <details key={loaded.id}>
-                    <summary>
-                      <span>实施依据</span>
-                      <small>
-                        {loaded.files.length ? loaded.files.map((f) => f.name).join('、') : '已授权目录'}
-                      </small>
-                    </summary>
-                    <Evidence data={loaded} compact />
-                  </details>
-                  <button
-                    aria-label="移除本次资料"
-                    type="button"
-                    disabled={!!busy}
-                    onClick={() => {
-                      setLoaded(undefined)
-                      if (text === autoPrompt) edit('')
-                    }}
-                  >
-                    <X size={15} />
-                  </button>
-                </div>
-              ) : (
-                !work.active &&
-                !chatting &&
-                !reading &&
-                !text && (
-                  <div className="cc-prompts">
-                    <button
-                      disabled={!!busy}
-                      onClick={() =>
-                        prompt(
-                          counts?.linked
-                            ? '查询退货物流、退款到账和成本分摊的双入口审核岗位、同步频率和未分摊上限。'
-                            : '查询已发布的对象类型与属性。',
-                        )
+                {work.enabled &&
+                  !work.active &&
+                  !loaded &&
+                  !reading &&
+                  !chat.running &&
+                  !chat.last?.questions.length && (
+                    <details
+                      className="ws-drawer"
+                      open={
+                        work.todo > 0 ||
+                        !!work.board?.memory?.governance?.reviews ||
+                        (!chatting && !d.integration && !text) ||
+                        undefined
                       }
                     >
-                      查询现有配置
-                      <ArrowUpRight size={14} />
+                      <summary>
+                        <Network size={15} />
+                        维护记录与关联{work.tools.includes('recall') ? ' · 企业知识' : ''}
+                        {work.todo ? ' · ' + work.todo + ' 项待处理' : ''}
+                        <ChevronRight size={14} />
+                      </summary>
+                      <DeskTools w={work} compact />
+                      {work.error && <p role="alert">{work.error}</p>}
+                    </details>
+                  )}
+                {status}
+                {loaded ? (
+                  <div className="cc-selected">
+                    <details key={loaded.id}>
+                      <summary>
+                        <span>实施依据</span>
+                        <small>
+                          {loaded.files.length ? loaded.files.map((f) => f.name).join('、') : '已授权目录'}
+                        </small>
+                      </summary>
+                      <Evidence data={loaded} compact />
+                    </details>
+                    <button
+                      aria-label="移除本次资料"
+                      type="button"
+                      disabled={!!busy}
+                      onClick={() => {
+                        setLoaded(undefined)
+                        if (text === autoPrompt) edit('')
+                      }}
+                    >
+                      <X size={15} />
                     </button>
-                    {prompts
-                      .filter((_, i) => counts?.linked || i === 1)
-                      .map(([label, t]) => (
-                        <button key={label} disabled={!!busy} onClick={() => prompt(t)}>
-                          {label}
-                          <ArrowUpRight size={14} />
-                        </button>
-                      ))}
                   </div>
-                )
-              )}
-            </>
-          ) : (
-            <>
-              {work.enabled && (
-                <DeskPanel w={work}>
-                  <Prompt w={work} />
-                </DeskPanel>
-              )}
-              <div className="home-heading">
-                <h2>{!board ? '正在读取方案…' : recent?.length ? '选择待审核的方案' : '暂无待审核的方案'}</h2>
-                <p>管理员送审后，你可以在「日常工作 → 待办审核」查看需要复核的方案。</p>
-              </div>
-            </>
-          )}
-          {owner &&
-            !work.active &&
-            !chat.last &&
-            !!counts?.linked &&
-            d.space.id === 'haohu' &&
-            (['runs', 'rules', 'bindings', 'feeds'] as const).every((menu) =>
-              d.access.current.menus.includes(menu),
-            ) &&
-            !reading &&
-            !loaded &&
-            !text && (
-              <Insights
-                space={d.space.id}
-                busy={!!busy}
-                onRecord={(next) => void act('record', { selected: next })}
-                confirm={(selection) => void act('adopt', selection)}
-              />
+                ) : (
+                  !work.active &&
+                  !chatting &&
+                  !reading &&
+                  !text && (
+                    <div className="cc-prompts">
+                      <button
+                        disabled={!!busy}
+                        onClick={() =>
+                          prompt(
+                            counts?.linked
+                              ? '查询退货物流、退款到账和成本分摊的双入口审核岗位、同步频率和未分摊上限。'
+                              : '查询已发布的对象类型与属性。',
+                          )
+                        }
+                      >
+                        查询现有配置
+                        <ArrowUpRight size={14} />
+                      </button>
+                      {prompts
+                        .filter((_, i) => counts?.linked || i === 1)
+                        .map(([label, t]) => (
+                          <button key={label} disabled={!!busy} onClick={() => prompt(t)}>
+                            {label}
+                            <ArrowUpRight size={14} />
+                          </button>
+                        ))}
+                    </div>
+                  )
+                )}
+              </>
+            ) : (
+              <>
+                {work.enabled && (
+                  <DeskPanel w={work}>
+                    <Prompt w={work} />
+                  </DeskPanel>
+                )}
+                <div className="home-heading">
+                  <h2>{!board ? '正在读取方案…' : recent?.length ? '选择待审核的方案' : '暂无待审核的方案'}</h2>
+                  <p>管理员送审后，你可以在「日常工作 → 待办审核」查看需要复核的方案。</p>
+                </div>
+              </>
             )}
-          {(!owner || !work.active) && !chat.last && !reading && !loaded && !text && !!recent?.length && (
-            <div className="cc-recent">
-              {owner && <h3>最近方案</h3>}
-              {recent.slice(0, 3).map((q) => (
-                <button disabled={!!busy} key={q.id} onClick={() => move(q.id)}>
-                  <span>{name(q)}</span>
-                  <time>
-                    {new Date(q.changed_at).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
-                  </time>
-                  <strong data-stage={q.stage}>{stages[q.stage]}</strong>
-                  <ChevronRight size={16} />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+            {owner &&
+              !work.active &&
+              !chat.last &&
+              !!counts?.linked &&
+              d.pilot &&
+              (['runs', 'rules', 'bindings', 'feeds'] as const).every((menu) =>
+                d.access.current.menus.includes(menu),
+              ) &&
+              !reading &&
+              !loaded &&
+              !text && (
+                <Insights
+                  space={d.space.id}
+                  busy={!!busy}
+                  onRecord={(next) => void act('record', { selected: next })}
+                  confirm={(selection) => void act('adopt', selection)}
+                />
+              )}
+            {(!owner || !work.active) && !chat.last && !reading && !loaded && !text && !!recent?.length && (
+              <div className="cc-recent">
+                {owner && <h3>最近方案</h3>}
+                {recent.slice(0, 3).map((q) => (
+                  <button disabled={!!busy} key={q.id} onClick={() => move(q.id)}>
+                    <span>{name(q)}</span>
+                    <time>
+                      {new Date(q.changed_at).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
+                    </time>
+                    <strong data-stage={q.stage}>{stages[q.stage]}</strong>
+                    <ChevronRight size={16} />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </Launch>
       ) : (
         <div
           className={

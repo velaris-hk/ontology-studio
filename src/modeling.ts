@@ -41,7 +41,7 @@ type Input = { name: string; bytes: Buffer }
 export async function parseFiles(
   files: Input[],
   deep: boolean,
-  worker: 'extract' | 'implementation',
+  worker: 'extract' | 'implementation' | 'bootstrap',
   orchestrate = false,
 ) {
   const root = resolve('.local/intake')

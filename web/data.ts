@@ -158,6 +158,7 @@ export type AppSummary = {
   enabled: boolean
 }
 export type Data = {
+  pilot: boolean
   access: import('../examples/access.ts').AccessView
   actor: Actor
   space: { title: string; id: string; draft: Model; edit_seq: number; model_rev: number }
@@ -281,7 +282,7 @@ if (typeof window !== 'undefined') {
     )
 }
 export async function api(path: string, s: string, body?: object, keepalive = false) {
-  const params = new URLSearchParams({ space: s })
+  const params = new URLSearchParams(s ? { space: s } : {})
   if (path === '/api/state' && location.hash === '#runs') {
     const current = new URLSearchParams(location.search).get('case')
     if (current) params.set('case', current)

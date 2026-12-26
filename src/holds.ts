@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { z } from 'zod'
 import type { Connection } from '../integrations/zhimai/client.ts'
 import type { DB } from './db.ts'
@@ -17,7 +18,7 @@ export async function target(db: DB, s: string, c: Connection, x: Context) {
     await db`select * from runs where space=${s} and id=${x.id} and case_id=${x.caseId} and company=${c.companyId}
     and version=${c.version} and state='need' and current_step=coalesce(recovery->>'node','O09') and resumable and external_rev=${x.rev} and attempt=${x.attempt}`
   ensure(
-    r && s === 'haohu' && r.source_mode === 'synthetic' && ['agent', 'native'].includes(r.entry),
+    r && s === pilotSpace && r.source_mode === 'synthetic' && ['agent', 'native'].includes(r.entry),
     '案件已处理或不在可补证节点',
   )
   return r

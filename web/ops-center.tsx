@@ -41,13 +41,13 @@ import './ops-center.css'
 
 const stable = (error: unknown) => (error instanceof Error ? error.message : '请求失败，请刷新')
 const checkBadge = 'studio-alerts'
-export function OpsBadge() {
+export function OpsBadge({space}:{space:string}) {
   const [count, set] = useState(0)
   useEffect(() => {
     let unmounted = false
     const read = () => {
       if (!document.hidden)
-        void request('badge')
+        void request(space,'badge')
           .then((v) => {
             if (!unmounted) set(v.active)
           })
@@ -61,7 +61,7 @@ export function OpsBadge() {
       clearInterval(timer)
       window.removeEventListener(checkBadge, read)
     }
-  }, [])
+  }, [space])
   return count ? <b aria-label={'未闭环 ' + count + ' 条'}>{count}</b> : null
 }
 const icons = { api: Globe, postgres: Database, feishu: Table2 }
@@ -192,7 +192,7 @@ export function OpsCenter({
     const version = ++seq.current
     if (visible) load(true)
     try {
-      const data: Board = await request('overview', {
+      const data: Board = await request(d.space.id,'overview', {
         window: range,
         filter,
         feed: feed || undefined,
@@ -201,7 +201,7 @@ export function OpsCenter({
       })
       const target = data.alerts.find((t) => t.id === preferred) ?? data.alerts[0]
       const items: Details | undefined =
-        target && tab === 'alerts' ? await request('detail', { alert: target.id }) : undefined
+        target && tab === 'alerts' ? await request(d.space.id,'detail', { alert: target.id }) : undefined
       if (version === seq.current) {
         set(data)
         show(items)
@@ -234,7 +234,7 @@ export function OpsCenter({
     warn('')
     say('')
     try {
-      const res = await request(mode, payload)
+      const res = await request(d.space.id,mode, payload)
       if (mode === 'replay') {
         const good = res.results.filter((x: Outcome) => x.state === 'verified').length
         say(

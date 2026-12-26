@@ -1,3 +1,4 @@
+import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { z } from 'zod'
 import type { DB } from './db.ts'
 import type { Connection } from '../integrations/zhimai/client.ts'
@@ -26,7 +27,7 @@ export async function snapshot(
   index: Settings,
   viewer?: string,
 ) {
-  ensure(s === 'haohu' && c && (!ctx.org || ctx.org.company === c.companyId), '请先接入当前组织的智脉流程', 409)
+  ensure(s === pilotSpace && c && (!ctx.org || ctx.org.company === c.companyId), '请先接入当前组织的智脉流程', 409)
   const archive = await historyCases(tx, s, c, 48)
   const ids = archive.filter((t) => !t.trace.issue).map((t) => t.id)
   const amounts =

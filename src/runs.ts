@@ -1,3 +1,4 @@
+import { mapping, pilotSpace } from '../integrations/zhimai/pilot.ts'
 import type { Access } from './access.ts'
 import { pinKnowledge } from './knowledge-runs.ts'
 import { invalidRun } from './run-validity.ts'
@@ -15,12 +16,11 @@ import { uuid, model, lock } from './catalog.ts'
 import { check, boundValues, type resolve } from './bindings.ts'
 import { findNative } from './native.ts'
 import { roster, sessions, allow, type Entry } from '../integrations/zhimai/runtime.ts'
-import { mapping } from '../examples/haohu.ts'
 import { available, call, type Connection } from '../integrations/zhimai/client.ts'
 import { resumeRun, resumeSchema, type Prior } from './review.ts'
 import { execute } from '../integrations/zhimai/flow.ts'
 
-export const service: Actor = { id: 'zhimai-local', role: 'service', space: 'haohu' }
+export const service: Actor = { id: 'zhimai-local', role: 'service', space: pilotSpace }
 function subject(c: Connection, entry: Entry, role: string): Actor {
   const key = entry === 'agent' ? c.team[role].id : 'local-board'
   return { ...service, id: 'zhimai/' + entry + '/' + role + '/' + key }
@@ -115,7 +115,7 @@ export async function processRun(
   user?: Access,
 ) {
   ensure(
-    c && s === 'haohu' && (vote ? a.role === 'reviewer' && vote.accept && !approval : a.role === 'owner'),
+    c && s === pilotSpace && (vote ? a.role === 'reviewer' && vote.accept && !approval : a.role === 'owner'),
     '仅允许在专用工作区联调',
     403,
   )

@@ -94,7 +94,8 @@ export type Board = {
   logs: Log[]
   more: boolean
 }
-export const request = (verb: string, input: object = {}) => api('/api/ops/' + verb, 'haohu', input)
+export const request = (space: string, verb: string, input: object = {}) =>
+  api('/api/ops/' + verb, space, input)
 export const time = (v: string | null, day = false) =>
   v
     ? new Date(v).toLocaleString('zh-CN', {
