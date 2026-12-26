@@ -94,9 +94,12 @@ export class Registry {
     if (metrics) {
       const b = blueprint.parse(valid)
       verify(b)
-      const result = this.admission
-        ? await (await import('./metric-runner.ts')).isolated(metrics, b, budget.timeout)
-        : evaluate(metrics, b)
+      const result =
+        this.admission ||
+        process.env.STUDIO_SANDBOX_IMAGE !== undefined ||
+        process.env.STUDIO_REQUIRE_CONTAINER === '1'
+          ? await (await import('./metric-runner.ts')).isolated(metrics, b, budget.timeout)
+          : evaluate(metrics, b)
       return c.output.parse(result) as z.infer<(typeof contracts)[S]['output']>
     }
     if (!e.remote)

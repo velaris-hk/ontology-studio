@@ -28,7 +28,7 @@ Open **智能编排** on the [workspace home](http://127.0.0.1:39850/#center) or
 
 ## Publish a partner release
 
-Use Node 24. Download `market-publish-v0.36.0.mjs` and verify it with `SHA256SUMS` from the [release](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.36.0), or run `pnpm market:bundle` in a checkout to build `dist/market-publish.mjs`. The bundled CLI runs without a Studio checkout or a dependency installation. The source equivalent is `pnpm market:publish`.
+Use Node 24. Download `market-publish-v0.37.0.mjs` and verify it with `SHA256SUMS` from the [release](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.37.0), or run `pnpm market:bundle` in a checkout to build `dist/market-publish.mjs`. The bundled CLI runs without a Studio checkout or a dependency installation. The source equivalent is `pnpm market:publish`.
 
 ```sh
 tool="$PWD/dist/market-publish.mjs"

@@ -1,3 +1,4 @@
+import { queueRoom } from './runtime-metrics.ts'
 import { stamp, routeRun, observeRun, expireClaims } from './rollout.ts'
 import { recordHealth } from './flow-health.ts'
 import { z } from 'zod'
@@ -311,7 +312,8 @@ export async function compositions(
       where space=${s} and issuer=${issuer} and id=${x.id} and version=${x.version}`
       if (r.optimization && next !== 'pending') {
         const start = next === 'published'
-        await tx`update flow_tasks set state=${start ? 'queued' : 'cancelled'},revision=revision+1,changed_at=now(),
+        if (start) await queueRoom(tx, s, issuer)
+        await tx`update flow_tasks set queued_at=clock_timestamp(),state=${start ? 'queued' : 'cancelled'},revision=revision+1,changed_at=now(),
           note=${start ? '优化已批准，等待执行' : '本次修订未发布'} where space=${s} and issuer=${issuer}
           and flow=${r.id} and edition=${r.version} and trial=${r.trial} and state='approval'`
         if (next === 'draft')

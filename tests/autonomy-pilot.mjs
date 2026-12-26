@@ -5,8 +5,9 @@ import { existsSync } from 'node:fs'
 import { randomUUID, createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { exercise } from './rollout-pilot.mjs'
-const rollout = process.argv.includes('--rollout')
-const prefix = rollout ? 'governance36-' : 'autonomy35-'
+const runtime = process.argv.includes('--runtime')
+const rollout = runtime || process.argv.includes('--rollout')
+const prefix = runtime ? 'runtime37-' : rollout ? 'governance36-' : 'autonomy35-'
 const { checks } = JSON.parse(await readFile('.local/' + prefix + 'recovery-verified.json', 'utf8'))
 const a = 'haohu',
   b = 'plant25',
@@ -70,6 +71,23 @@ try {
   assert.match(n.space.title, /长青制造/)
   for (const d of [m, n]) assert.equal(d.access.mode, 'local_implicit')
   assert.equal(checks.length, 6)
+  if (runtime) {
+    await role(a, 'owner')
+    await role(b, 'owner')
+    let calls = 0,
+      recomputes = 0
+    for (const check of checks) {
+      const q = { action: 'status', trace: check.id }
+      const { detail } = await api(a, 'runtime', q)
+      assert.ok(detail.some((d) => d.kind === 'request' && d.label === check.entry))
+      assert.ok(detail.every((d) => d.trace_id === check.id && d.state === 'ok'))
+      calls += detail.filter((d) => d.label === 'rule').length
+      recomputes += detail.filter((d) => d.label === 'recompute').length
+      await api(b, 'runtime', q, 404)
+    }
+    assert.deepEqual([calls, recomputes], [68, 6])
+    console.log('PASS 6 scoped traces, 68 rule calls, 6 recompute batches, 6 cross-tenant denials')
+  }
   const cases = [
     [
       a,
@@ -101,6 +119,40 @@ try {
     console.log('background', ticket.state, ticket.completed, ticket.total, ticket.note)
     assert.equal(ticket.state, 'ready')
     assert.equal(ticket.completed, ticket.total)
+    if (runtime) {
+      const q = { action: 'status', trace: ticket.trace_id }
+      const { detail, workers, sandbox } = await api(s, 'runtime', q)
+      assert.ok(workers > 0)
+      assert.ok(detail.some((d) => d.kind === 'task' && d.state === 'ok' && d.worker))
+      assert.ok(detail.some((d) => d.kind === 'step'))
+      if (useModel) assert.ok(detail.some((d) => d.kind === 'model' && d.state === 'ok'))
+      if (s === a)
+        for (const entry of ['native', 'agent'])
+          assert.ok(
+            detail.some(
+              (d) =>
+                d.label === entry &&
+                d.evidence ===
+                  digest(
+                    checks
+                      .filter((c) => c.entry === entry)
+                      .map((c) => c.id)
+                      .sort(),
+                  ),
+            ),
+          )
+      else assert.ok(!detail.some((d) => ['native', 'agent'].includes(d.label)))
+      await api(t, 'runtime', q, 404)
+      console.log(
+        'PASS',
+        s,
+        sandbox,
+        detail.length,
+        'spans',
+        detail.filter((d) => d.kind === 'model').map((d) => d.tokens),
+        'reported tokens',
+      )
+    }
     const list = async () =>
       (await current(s)).editions.filter((e) => e.id === ticket.flow).sort((a, b) => b.version - a.version)
     let e = (await list())[0]

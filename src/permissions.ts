@@ -92,6 +92,7 @@ export function checkRequest(p: Profile, path: string, input: Input = {}) {
       'developer',
       'governance',
       'limits',
+      'runtime',
     ].includes(route)
   ) {
     guard(

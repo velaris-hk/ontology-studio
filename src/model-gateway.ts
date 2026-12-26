@@ -1,3 +1,4 @@
+import { span } from './runtime-metrics.ts'
 import { ensure, Problem } from './shared.ts'
 import { z } from 'zod'
 
@@ -78,80 +79,108 @@ export async function askModel<T>(
           generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192, temperature: 0.2 },
         }
       : { model, max_tokens: 6000, system, messages: [{ role: 'user', content: text }] }
-  const start = Date.now()
-  inFlight++
-  try {
-    const response = await send(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload),
-      redirect: 'error',
-      signal: AbortSignal.timeout(90000),
-    })
-    // A provider rejection must never invalidate a Studio session or forward credentials elsewhere.
-    if ([401, 403].includes(response.status))
-      throw new Problem(
-        502,
-        '模型服务拒绝认证（HTTP ' + response.status + '），请核对所选服务的服务端凭据及模型权限。',
-      )
-    ensure(response.status !== 429, '模型额度或频率受限，请稍后重试。', 429)
-    ensure(response.ok, '模型请求未完成（HTTP ' + response.status + '）', 502)
-    const data = await response.json()
-    const choice = chat ? data.choices?.[0] : undefined
-    const output = google ? data.candidates?.[0] : data
-    const parts = chat
-      ? [{ text: choice?.message?.content }]
-      : google
-        ? output?.content?.parts
-        : output?.content
-    const raw = Array.isArray(parts)
-      ? parts
-          .filter((p) => !p.thought && typeof p.text === 'string')
-          .map((p) => p.text)
-          .join('')
-          .trim()
-      : ''
-    ensure(
-      raw.length > 0 &&
-        raw.length < 48000 &&
-        (chat
-          ? choice?.finish_reason === 'stop'
-          : google
-            ? output.finishReason === 'STOP'
-            : data.stop_reason !== 'max_tokens'),
-      '模型未返回完整指令，请缩小需求后重试',
-      422,
-    )
-    const value = shape.parse(JSON.parse(raw.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')))
-    const tokens = chat
-      ? data.usage?.total_tokens
-      : google
-        ? data.usageMetadata?.totalTokenCount
-        : (data.usage?.input_tokens ?? 0) + (data.usage?.output_tokens ?? 0)
-    const version = chat ? model : google ? data.modelVersion : data.model
-    return {
-      value,
-      receipt: {
-        kind,
-        model: typeof version === 'string' ? version.slice(0, 100) : model,
-        tokens: Number.isSafeInteger(tokens) ? tokens : 0,
-        elapsed: Date.now() - start,
-      },
-    }
-  } catch (err) {
-    if (err instanceof Problem) throw err
-    if (err instanceof z.ZodError)
-      throw new Problem(
+  return span('model', kind + ':' + model, async (usage) => {
+    ensure(inFlight < 3, '有其他生成任务，请稍后重试', 429)
+    const start = Date.now()
+    inFlight++
+    try {
+      const response = await send(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+        redirect: 'error',
+        signal: AbortSignal.timeout(90000),
+      })
+      if (!response.ok) usage.evidence = 'HTTP ' + response.status
+      // A provider rejection must never invalidate a Studio session or forward credentials elsewhere.
+      if ([401, 403].includes(response.status))
+        throw new Problem(
+          502,
+          '模型服务拒绝认证（HTTP ' + response.status + '），请核对所选服务的服务端凭据及模型权限。',
+        )
+      ensure(response.status !== 429, '模型额度或频率受限，请稍后重试。', 429)
+      ensure(response.ok, '模型请求未完成（HTTP ' + response.status + '）', 502)
+      const data = await response.json()
+      usage.tokens = chat
+        ? data.usage?.total_tokens
+        : google
+          ? data.usageMetadata?.totalTokenCount
+          : (data.usage?.input_tokens ?? 0) + (data.usage?.output_tokens ?? 0)
+      const choice = chat ? data.choices?.[0] : undefined
+      const output = google ? data.candidates?.[0] : data
+      const parts = chat
+        ? [{ text: choice?.message?.content }]
+        : google
+          ? output?.content?.parts
+          : output?.content
+      const raw = Array.isArray(parts)
+        ? parts
+            .filter((p) => !p.thought && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join('')
+            .trim()
+        : ''
+      ensure(
+        raw.length > 0 &&
+          raw.length < 48000 &&
+          (chat
+            ? choice?.finish_reason === 'stop'
+            : google
+              ? output.finishReason === 'STOP'
+              : data.stop_reason !== 'max_tokens'),
+        '模型未返回完整指令，请缩小需求后重试',
         422,
-        '模型返回的配置不完整，请补充或重新描述。请核对 ' +
-          err.issues
-            .slice(0, 3)
-            .map((v) => v.path.join('.'))
-            .join('、'),
       )
-    if (err instanceof SyntaxError) throw new Problem(422, '模型未返回有效的结构化配置，请重新描述。')
-    throw new Problem(502, '模型连接失败或超时，未应用任何变更。')
-  } finally {
-    inFlight--
-  }
+      const value = shape.parse(JSON.parse(raw.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')))
+      const tokens = chat
+        ? data.usage?.total_tokens
+        : google
+          ? data.usageMetadata?.totalTokenCount
+          : (data.usage?.input_tokens ?? 0) + (data.usage?.output_tokens ?? 0)
+      const version = chat ? model : google ? data.modelVersion : data.model
+      return {
+        value,
+        receipt: {
+          kind,
+          model: typeof version === 'string' ? version.slice(0, 100) : model,
+          tokens: Number.isSafeInteger(tokens) ? tokens : 0,
+          elapsed: Date.now() - start,
+        },
+      }
+    } catch (err) {
+      const code = (err as { cause?: { code?: unknown } })?.cause?.code
+      usage.evidence ??=
+        err instanceof z.ZodError || err instanceof SyntaxError
+          ? 'format'
+          : err instanceof Problem
+            ? 'response'
+            : err instanceof Error && err.name === 'TimeoutError'
+              ? 'timeout'
+              : typeof code === 'string' &&
+                  [
+                    'ECONNRESET',
+                    'EAI_AGAIN',
+                    'ENOTFOUND',
+                    'ECONNREFUSED',
+                    'UND_ERR_CONNECT_TIMEOUT',
+                    'UND_ERR_SOCKET',
+                  ].includes(code)
+                ? code
+                : 'connection'
+      if (err instanceof Problem) throw err
+      if (err instanceof z.ZodError)
+        throw new Problem(
+          422,
+          '模型返回的配置不完整，请补充或重新描述。请核对 ' +
+            err.issues
+              .slice(0, 3)
+              .map((v) => v.path.join('.'))
+              .join('、'),
+        )
+      if (err instanceof SyntaxError) throw new Problem(422, '模型未返回有效的结构化配置，请重新描述。')
+      throw new Problem(502, '模型连接失败或超时，未应用任何变更。')
+    } finally {
+      inFlight--
+    }
+  })
 }

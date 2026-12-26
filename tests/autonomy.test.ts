@@ -108,10 +108,12 @@ test('exclusive leases fence stale workers and continuation does not redo a comp
   }
   const id = await enqueue(input)
   const claim = await claimTask(db, alpha)
+  assert.ok(claim)
   assert.equal(claim.id, id)
   assert.ok(!(await claimTask(db, alpha)))
   await db`update flow_tasks set expires_at=now()-interval '1 second' where id=${id}`
   const replacement = await claimTask(db, alpha)
+  assert.ok(replacement)
   assert.notEqual(replacement.lease, claim.lease)
   await assert.rejects(performTask(db, claim, owner, null))
   // Lose the lease just after the last worker result is persisted, before draft commit.
@@ -132,6 +134,7 @@ test('exclusive leases fence stale workers and continuation does not redo a comp
   await assert.rejects(act({ action: 'take', ...key(row) }, user(beta), beta))
   await assert.rejects(act({ action: 'handoff', ...key(row) }))
   const other = await claimTask(db, alpha)
+  assert.ok(other)
   await assert.rejects(
     performTask(db, other, owner, null, fetch, async (n) => {
       if (n === 1) await act({ action: 'take', ...key(await find(next)) })

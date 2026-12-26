@@ -1,3 +1,5 @@
+import { reserve, scheduleTasks, closeAttempt } from './scheduler.ts'
+import { inAttempt, queueRoom } from './runtime-metrics.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { pilotSpace } from '../integrations/zhimai/pilot.ts'
@@ -44,12 +46,14 @@ export type TaskView = {
   attempts: number
   changed_at: string
   can_edit: boolean
+  trace_id: string
   release?: string
 }
 type Task = TaskView &
   Owner & {
     space: string
     policy: number
+    attempt_id: string
     lease: string
     execution: string | null
     input: string | null
@@ -77,7 +81,7 @@ export async function flowTasks(db: Pool, s: string, u: Access, body: unknown) {
     if (x.action === 'status') {
       const tasks = await tx<
         TaskView[]
-      >`select id,kind,state,flow,edition,revision,summary,note,total,completed,attempts,changed_at,
+      >`select id,trace_id,kind,state,flow,edition,revision,summary,note,total,completed,attempts,changed_at,
    (checkpoint is not null and policy=${policy}) can_edit,(select v.state from composition_versions v where (v.space,v.issuer,v.id,v.version)=(j.space,j.issuer,j.flow,j.edition)) as release from flow_tasks j where ${scope(tx, s, u)}
    order by (state='question') desc,(state not in ('ready','cancelled')) desc,changed_at desc limit 40`
       return { tasks }
@@ -95,6 +99,7 @@ export async function flowTasks(db: Pool, s: string, u: Access, body: unknown) {
       const [count] =
         await tx`select count(*)::int as n from flow_tasks where ${scope(tx, s, u)} and state not in ('ready','cancelled')`
       ensure(count.n < 20, '请先处理已有的实施任务')
+      await queueRoom(tx, s, issuer)
       const grant = await currentGrant(tx, s, u)
       const encrypted = await seal(aad({ space: s, issuer, id }, 'input'), input)
       const flow = randomUUID()
@@ -145,10 +150,12 @@ export async function flowTasks(db: Pool, s: string, u: Access, body: unknown) {
         input = await seal(aad(row, 'input'), { ...old, question: x.question })
         checkpoint = null
       }
+      await queueRoom(tx, s, issuer)
       state = 'queued'
       note = checkpoint ? '将从上次断点继续' : '等待执行'
     }
-    await tx`update flow_tasks set state=${state},note=${note},input=${state === 'cancelled' ? null : input},checkpoint=${state === 'cancelled' ? null : checkpoint},
+    await closeAttempt(tx, s, issuer, row.attempt_id, 'cancelled')
+    await tx`update flow_tasks set state=${state},queued_at=case when ${state}='queued' then clock_timestamp() else queued_at end,note=${note},input=${state === 'cancelled' ? null : input},checkpoint=${state === 'cancelled' ? null : checkpoint},
      completed=case when ${!checkpoint && state === 'queued'} then 0 else completed end,total=case when ${!checkpoint && state === 'queued'} then 0 else total end,
      execution=case when kind='run' and state='failed' and ${state === 'queued'} then ${randomUUID()}::uuid else execution end,
      lease=null,expires_at=null,grant_id=${grant},revision=revision+1,changed_at=now() where ${scope(tx, s, u)} and id=${x.id}`
@@ -158,19 +165,8 @@ export async function flowTasks(db: Pool, s: string, u: Access, body: unknown) {
 }
 
 // Reclaim abandoned work. A stale worker cannot commit another step or finalize a draft.
-export async function claimTask(db: Pool, space?: string) {
-  return db.begin(async (tx) => {
-    await tx`update flow_tasks set state='cancelled',input=null,checkpoint=null,lease=null,expires_at=null,note='暂存资料已过期',revision=revision+1,changed_at=now()
-     where (${space ?? null}::text is null or space=${space ?? null}) and kind='plan' and input is not null and created_at<=now()-interval '7 days'`
-    const [j] = await tx<
-      Task[]
-    >`with candidate as (select space,issuer,id from flow_tasks where (${space ?? null}::text is null or space=${space ?? null}) and (state='queued' or (state='running' and expires_at<=clock_timestamp()))
-   order by changed_at for update skip locked limit 1)
-   update flow_tasks t set state='running',lease=${randomUUID()},expires_at=clock_timestamp()+interval '45 seconds',
-    note='正在核对身份和版本',attempts=attempts+1,revision=revision+1,changed_at=now()
-    from candidate c where (t.space,t.issuer,t.id)=(c.space,c.issuer,c.id) returning t.*`
-    return j
-  })
+export function claimTask(db: Pool, space?: string, worker: string = randomUUID()) {
+  return reserve<Task>(db, worker, space)
 }
 export async function performTask(
   db: Pool,
@@ -202,6 +198,7 @@ export async function performTask(
     const [ok] =
       await tx`update flow_tasks set state='ready',completed=total,trial=${trial},input=null,checkpoint=null,note=${j.kind === 'run' ? '已按审核版本执行' : '试跑完成，等待确认'},revision=revision+1,changed_at=now(),lease=null,expires_at=null where ${key(tx, j)} returning id`
     ensure(ok, '任务已转交')
+    await closeAttempt(tx, s, j.issuer, j.attempt_id, 'ok')
     await audit(tx, s, j.author, '后台实施完成', j.id, { kind: j.kind })
   }
   await db.begin((tx) => guard(tx))
@@ -247,8 +244,8 @@ export async function performTask(
     },
   })
 }
-export async function runTask(db: Pool, invoke: (j: Task) => Promise<void>, space?: string) {
-  const j = await claimTask(db, space)
+export async function runTask(db: Pool, invoke: (j: Task) => Promise<void>, space?: string, worker?: string) {
+  const j = await claimTask(db, space, worker)
   if (!j) return false
   const timer = setInterval(
     () =>
@@ -258,7 +255,7 @@ export async function runTask(db: Pool, invoke: (j: Task) => Promise<void>, spac
     10000,
   )
   try {
-    await invoke(j)
+    await inAttempt(db, j, () => invoke(j))
   } catch (err) {
     const known = err instanceof Problem
     const question = j.kind === 'plan' && known && err.status === 400
@@ -268,24 +265,26 @@ export async function runTask(db: Pool, invoke: (j: Task) => Promise<void>, spac
         : known && err.status === 403
           ? '请核实当前用户权限与后台委托'
           : '执行中断，请检查服务后从断点继续'
-    await db`update flow_tasks set state=${question ? 'question' : 'failed'},note=${note},revision=revision+1,lease=null,expires_at=null,changed_at=now() where ${key(db, j)}`
+    await db.begin(async (tx) => {
+      const [ok] =
+        await tx`update flow_tasks set state=${question ? 'question' : 'failed'},note=${note},revision=revision+1,lease=null,expires_at=null,changed_at=now() where ${key(tx, j)} returning id`
+      if (ok) await closeAttempt(tx, j.space, j.issuer, j.attempt_id, question ? 'question' : 'failed')
+    })
   } finally {
     clearInterval(timer)
   }
   return true
 }
-export function startFlowTasks(db: Pool, c: Connection | null) {
-  let done = false,
-    timer: NodeJS.Timeout | undefined
-  async function pump() {
-    const more = await runTask(db, (j) =>
-      hostRequest.run({}, async () => performTask(db, j, await jobAccess(db, c, j.space, j), c)),
-    ).catch(() => false)
-    if (!done) timer = setTimeout(() => void pump(), more ? 50 : 1100)
-  }
-  void pump()
-  return () => {
-    done = true
-    clearTimeout(timer)
-  }
+export function startFlowTasks(db: Pool, c: Connection | null, scope?: string) {
+  return scheduleTasks(
+    db,
+    (id) =>
+      runTask(
+        db,
+        (j) => hostRequest.run({}, async () => performTask(db, j, await jobAccess(db, c, j.space, j), c)),
+        scope,
+        id,
+      ),
+    scope,
+  )
 }

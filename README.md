@@ -4,7 +4,11 @@
 
 Ontology Studio connects an enterprise ontology, source evidence, AI-assisted modeling, controlled experiments and human approvals. Start with a quality goal for your own objects and relationships. Connect a workflow or an Agent when you also want to measure execution.
 
-**New in 0.36.0 · [Continuous operations and governed rollout](docs/rollouts.md)**
+**New in 0.37.0 · [Enterprise runtime](docs/runtime.md)**
+
+Open **实施运营 → 企业运行** to see queue pressure, task reliability, model usage and estimated costs. Follow one trace through the worker, workflow steps and module calls. A second person reviews each change to service targets, capacity and prices. Run a [worker pool](docs/runtime.md#run-workers) against shared PostgreSQL and [isolate partner counters in containers](docs/runtime.md#container-execution).
+
+**[Continuous operations and governed rollout](docs/rollouts.md)**
 
 Compare two reviewed workflow versions with scheduled checks and a controlled share of normal requests. Set failure, warning and duration safeguards before the first request. Inspect the evidence before expanding, promoting or rolling back. Manage partner input permissions, concurrency, throughput and release retirement independently in each workspace.
 

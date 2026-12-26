@@ -1,3 +1,4 @@
+import { startTrace } from './runtime-metrics.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { audit, type DB, type Pool } from './db.ts'
@@ -348,7 +349,9 @@ export async function inspectNext(
     }
     for (const v of rows) {
       await recheck()
-      const out = await execute(db, s, u, member, d, v.graph, undefined, recheck)
+      const out = await startTrace(db, s, r.issuer, 'inspection', 'probe', () =>
+        execute(db, s, u, member, d, v.graph, undefined, recheck),
+      )
       samples.push(measurement(r, v, out.trace, !!out.error))
     }
     await db.begin(async (tx) => {

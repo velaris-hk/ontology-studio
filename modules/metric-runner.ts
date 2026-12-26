@@ -1,9 +1,11 @@
+import { inContainer, sandboxMode } from './sandbox.ts'
 import { Worker } from 'node:worker_threads'
 import type { Metric } from './market.ts'
 import type { Blueprint } from './contract.ts'
 
 // Only the bundled counter implementation runs here. Partner declarations are data.
 export async function isolated(metrics: Metric[], graph: Blueprint, timeout: number) {
+  if (sandboxMode() !== 'thread') return inContainer({ metrics, graph }, timeout)
   const worker = new Worker(new URL('./metric-worker.ts', import.meta.url), {
     workerData: { metrics, graph },
     env: {},

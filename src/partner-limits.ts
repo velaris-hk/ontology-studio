@@ -1,3 +1,5 @@
+import { span } from './runtime-metrics.ts'
+import { sandboxMode } from '../modules/sandbox.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { Registry } from '../modules/registry.ts'
@@ -186,7 +188,8 @@ export function governCalls(db: Pool, s: string, u: Access, hub: Registry, origi
   const issuer = u.identity.issuer,
     { current } = workspaceAccess(s, u)
   hub.admission = async (e, input, work) => {
-    if (!aliases.includes(e.alias)) return work({ timeout: 12000, bytes: 3000000 })
+    if (!aliases.includes(e.alias))
+      return span('module', e.remote ? 'remote' : e.pin.stage, () => work({ timeout: 12000, bytes: 3000000 }))
     const id = randomUUID(),
       bytes = Buffer.byteLength(JSON.stringify(input))
     const read = async (tx: DB) => {
@@ -228,7 +231,10 @@ export function governCalls(db: Pool, s: string, u: Access, hub: Registry, origi
     })
     if (call.denied) throw new LimitError(403, call.denied)
     try {
-      const out = await work(call.rules)
+      const out = await span('module', e.remote ? 'remote' : sandboxMode(), async (details) => {
+        details.evidence = call.digest
+        return work(call.rules)
+      })
       if (Buffer.byteLength(JSON.stringify(out)) > call.rules.bytes)
         throw new LimitError(413, '模块输出超过字节上限')
       await db.begin(async (tx) => {

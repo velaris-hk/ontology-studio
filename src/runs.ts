@@ -5,6 +5,7 @@ import { invalidRun } from './run-validity.ts'
 import { runtimeGraph } from './foundry-runtime.ts'
 import { applyReviewer, authority, versionAt } from './org-access.ts'
 import { recompute } from './recompute.ts'
+import { startTrace, span } from './runtime-metrics.ts'
 import { z } from 'zod'
 import { audit, type Pool, type DB } from './db.ts'
 import { ensure, Problem, text, type Actor } from './shared.ts'
@@ -264,157 +265,180 @@ export async function processRun(
     })
   }
   try {
-    const old = resume ? await resumeRun(db, c, s, a, resume, proofs, recheck) : renewal.claim
-    const program = (await activeRule(db, s, m.rev, row.rule_rev)).program as Spec[]
-    validateFlow(program, c)
-    if (old?.stopping) return { id, state: 'stopped' }
-    ordinal = old?.ordinal ?? 0
-    const organization = await versionAt(db, s, row.org_version, c.companyId)
-    const result = await execute(c, requestKey, {
-      native: old?.next ?? native,
-      resumed: !!old,
-      previous: old?.previous,
-      rules(node) {
-        const selected = program.filter((t) => matches(t.binding, entry, node))
-        const policy = selected.find((t) => t.binding?.recovery)
-        const keys = program.some((t) => t.step === node) ? [node] : []
-        return {
-          keys: [...keys, ...selected.map((t) => t.step)],
-          recovery: policy
-            ? {
-                key: policy.step,
-                label: policy.label,
-                node,
-                plan: applyReviewer(policy.binding!.recovery!, organization, node, entry),
-              }
-            : undefined,
-          resumable: selected.some((t) => t.binding?.pass === 'resume'),
-        }
-      },
-      async evaluate(view, step, ruleKey) {
-        ensure(step.bindingId && row.rule_rev, '缺少规则版本或取证绑定')
-        const role = step.role
-        if (entry === 'agent') await team.begin(role)
-        const session = team.ids(role)
-        return applyRules(db, {
-          space: s,
-          runId: id,
-          caseId: view.case.id,
-          step: step.code,
-          ruleKey,
-          attempt,
-          role,
-          agentId: session?.agentId ?? 'local-board',
-          heartbeat: session?.runId ?? null,
-          bindingId: step.bindingId,
-          proofs,
-          model: m.definition,
-          modelRev: m.rev,
-          ruleRev: row.rule_rev,
-          verifyRoles,
-          agent: entry === 'agent' ? (g) => team.invokeStudio(role, g) : undefined,
-        })
-      },
-      async amounts() {
-        await verifyRoles()
-        return db.begin((tx) =>
-          recompute(tx, { space: s, id, rev: row.rule_rev, model: m.definition, attempt, proofs, program }),
-        )
-      },
-      async pause(v, step) {
-        ensure(step.bindingId && step.decision, '缺少人工裁定依据')
-        const pending = {
-          role: step.role,
-          code: step.code,
-          decision: step.decision,
-          issue: v.case.linkedIssueId ?? null,
-        }
-        await db.begin(async (tx) => {
-          await tx`insert into run_steps(space,run_id,ordinal,step,role,action,decision,binding_id,state,remote_rev,next_step,grant_checked_at,attempt)
+    return await startTrace(
+      db,
+      s,
+      c.companyId,
+      'request',
+      entry,
+      async () => {
+        const old = resume ? await resumeRun(db, c, s, a, resume, proofs, recheck) : renewal.claim
+        const program = (await activeRule(db, s, m.rev, row.rule_rev)).program as Spec[]
+        validateFlow(program, c)
+        if (old?.stopping) return { id, state: 'stopped' }
+        ordinal = old?.ordinal ?? 0
+        const organization = await versionAt(db, s, row.org_version, c.companyId)
+        const result = await execute(c, requestKey, {
+          native: old?.next ?? native,
+          resumed: !!old,
+          previous: old?.previous,
+          rules(node) {
+            const selected = program.filter((t) => matches(t.binding, entry, node))
+            const policy = selected.find((t) => t.binding?.recovery)
+            const keys = program.some((t) => t.step === node) ? [node] : []
+            return {
+              keys: [...keys, ...selected.map((t) => t.step)],
+              recovery: policy
+                ? {
+                    key: policy.step,
+                    label: policy.label,
+                    node,
+                    plan: applyReviewer(policy.binding!.recovery!, organization, node, entry),
+                  }
+                : undefined,
+              resumable: selected.some((t) => t.binding?.pass === 'resume'),
+            }
+          },
+          async evaluate(view, step, ruleKey) {
+            ensure(step.bindingId && row.rule_rev, '缺少规则版本或取证绑定')
+            const role = step.role
+            if (entry === 'agent') await team.begin(role)
+            const session = team.ids(role)
+            return span('step', 'rule', () =>
+              applyRules(db, {
+                space: s,
+                runId: id,
+                caseId: view.case.id,
+                step: step.code,
+                ruleKey,
+                attempt,
+                role,
+                agentId: session?.agentId ?? 'local-board',
+                heartbeat: session?.runId ?? null,
+                bindingId: step.bindingId!,
+                proofs,
+                model: m.definition,
+                modelRev: m.rev,
+                ruleRev: row.rule_rev,
+                verifyRoles,
+                agent: entry === 'agent' ? (g) => team.invokeStudio(role, g) : undefined,
+              }),
+            )
+          },
+          async amounts() {
+            await verifyRoles()
+            return span('step', 'recompute', () =>
+              db.begin((tx) =>
+                recompute(tx, {
+                  space: s,
+                  id,
+                  rev: row.rule_rev,
+                  model: m.definition,
+                  attempt,
+                  proofs,
+                  program,
+                }),
+              ),
+            )
+          },
+          async pause(v, step) {
+            ensure(step.bindingId && step.decision, '缺少人工裁定依据')
+            const pending = {
+              role: step.role,
+              code: step.code,
+              decision: step.decision,
+              issue: v.case.linkedIssueId ?? null,
+            }
+            await db.begin(async (tx) => {
+              await tx`insert into run_steps(space,run_id,ordinal,step,role,action,decision,binding_id,state,remote_rev,next_step,grant_checked_at,attempt)
             values(${s},${id},${++ordinal},${step.code},${step.role},'awaiting',${step.decision!},${step.bindingId!},'review',${v.case.rev},${step.code},now(),${attempt})`
-          await tx`update runs set pending=${tx.json(pending)},state='waiting',changed_at=now() where space=${s} and id=${id}`
-          await audit(tx, s, a.id, '等待人工裁定', scenario, { step: step.code, id })
-        })
-      },
-      async begin(role, gate) {
-        currentRole = role
-        await allow(c, entry, role)
-        if (entry === 'agent' && !gate) await team.begin(role)
-      },
-      async dispatch(role, method, params) {
-        if (method === 'detail' && entry !== 'agent') return call(c, method, params)
-        await allow(c, entry, role)
-        checked = new Date()
-        if (entry === 'agent') {
-          if (method === 'start') Object.assign(params, { createTrackingIssue: true, autoOrchestrate: false })
-          return team.invoke(role, method, params)
-        }
-        return call(c, method, params)
-      },
-      async record(view, step) {
-        const next = view.currentStep?.code ?? null
-        await db.begin(async (tx) => {
-          await tx`update runs set resumable=${!!step?.resumable},recovery=case when ${step?.action === 'rule_need'} and (recovery->>'node') is distinct from ${step?.code ?? null} then ${step?.recovery ? tx.json(step.recovery) : null}::jsonb else recovery end,case_id=${view.case.id},external_rev=${view.case.rev},current_step=${next},changed_at=now()
+              await tx`update runs set pending=${tx.json(pending)},state='waiting',changed_at=now() where space=${s} and id=${id}`
+              await audit(tx, s, a.id, '等待人工裁定', scenario, { step: step.code, id })
+            })
+          },
+          async begin(role, gate) {
+            currentRole = role
+            await allow(c, entry, role)
+            if (entry === 'agent' && !gate) await team.begin(role)
+          },
+          async dispatch(role, method, params) {
+            if (method === 'detail' && entry !== 'agent') return call(c, method, params)
+            await allow(c, entry, role)
+            checked = new Date()
+            if (entry === 'agent') {
+              if (method === 'start')
+                Object.assign(params, { createTrackingIssue: true, autoOrchestrate: false })
+              return team.invoke(role, method, params)
+            }
+            return call(c, method, params)
+          },
+          async record(view, step) {
+            const next = view.currentStep?.code ?? null
+            await db.begin(async (tx) => {
+              await tx`update runs set resumable=${!!step?.resumable},recovery=case when ${step?.action === 'rule_need'} and (recovery->>'node') is distinct from ${step?.code ?? null} then ${step?.recovery ? tx.json(step.recovery) : null}::jsonb else recovery end,case_id=${view.case.id},external_rev=${view.case.rev},current_step=${next},changed_at=now()
             where space=${s} and id=${id}`
-          if (step)
-            await tx`insert into run_steps(space,run_id,ordinal,step,role,action,decision,binding_id,state,remote_rev,next_step,actor_ref,heartbeat_id,grant_checked_at,attempt)
+              if (step)
+                await tx`insert into run_steps(space,run_id,ordinal,step,role,action,decision,binding_id,state,remote_rev,next_step,actor_ref,heartbeat_id,grant_checked_at,attempt)
             values(${s},${id},${++ordinal},${step.code},${step.role},${step.action},${step.decision ?? null},${step.bindingId ?? null},
             ${view.case.state},${view.case.rev},${next},${team.ids(step.role)?.agentId ?? 'local-board'},${team.ids(step.role)?.runId ?? null},${checked},${attempt})`
-          else await audit(tx, s, a.id, '发起智脉案件', scenario, { id, case: view.case.id })
-        })
-      },
-      async read(view, kind, paths) {
-        const target = example.object_ids[kind]
-        ensure(target, '缺少关联对象 ' + kind)
-        const [o] = await db`select * from objects where space=${s} and id=${target} and kind=${kind}`
-        ensure(o, '案件对象不可用')
-        const context = { consumerRef: view.case.id, purpose }
-        const result = await api({
-          ...context,
-          object: { type: kind, namespace: o.namespace, key: o.code },
-          paths,
-          modelRelease: 'v' + m.rev,
-        })
-        if (kind === 'OrderLine')
-          ensure(result.facts.find((f) => f.path === 'line')?.value === scenario, '订单资料与案件不一致')
-        proofs.push({
-          proof: { ...context, bindingId: result.bindingId, snapshotId: result.snapshotId },
-          actor: subject(c, entry, currentRole),
-          role: currentRole,
-        })
-        const values = Object.fromEntries(result.facts.map((f) => [f.path, f.value]))
-        if (vote && view.currentStep?.code === renewal.claim?.node) {
-          const latest = proofs.at(-1)!
-          const overlay = await db.begin(async (tx) => {
-            await lock(tx, s)
-            const [updated] =
-              await tx`update bindings b set supplement_id=${vote.proposal} from receipt_supplements p
+              else await audit(tx, s, a.id, '发起智脉案件', scenario, { id, case: view.case.id })
+            })
+          },
+          async read(view, kind, paths) {
+            const target = example.object_ids[kind]
+            ensure(target, '缺少关联对象 ' + kind)
+            const [o] = await db`select * from objects where space=${s} and id=${target} and kind=${kind}`
+            ensure(o, '案件对象不可用')
+            const context = { consumerRef: view.case.id, purpose }
+            const result = await api({
+              ...context,
+              object: { type: kind, namespace: o.namespace, key: o.code },
+              paths,
+              modelRelease: 'v' + m.rev,
+            })
+            if (kind === 'OrderLine')
+              ensure(result.facts.find((f) => f.path === 'line')?.value === scenario, '订单资料与案件不一致')
+            proofs.push({
+              proof: { ...context, bindingId: result.bindingId, snapshotId: result.snapshotId },
+              actor: subject(c, entry, currentRole),
+              role: currentRole,
+            })
+            const values = Object.fromEntries(result.facts.map((f) => [f.path, f.value]))
+            if (vote && view.currentStep?.code === renewal.claim?.node) {
+              const latest = proofs.at(-1)!
+              const overlay = await db.begin(async (tx) => {
+                await lock(tx, s)
+                const [updated] =
+                  await tx`update bindings b set supplement_id=${vote.proposal} from receipt_supplements p
               where b.space=${s} and b.id=${result.bindingId} and b.consumer=${view.case.id} and b.supplement_id is null
               and p.space=b.space and p.id=${vote.proposal} and p.run_id=${id} and p.node=${view.currentStep!.code} and p.attempt=${attempt} and p.state='approved' returning p.original_binding`
-            ensure(updated, '缺少该案件本轮已审核的补证')
-            const evidence = async (k: string) =>
-              tx`select evidence_id,policy_rev from bound_evidence where space=${s} and binding_id=${k} order by evidence_id`
-            ensure(
-              JSON.stringify(await evidence(updated.original_binding)) ===
-                JSON.stringify(await evidence(result.bindingId)),
-              '原始材料依据已变化',
-            )
-            return boundValues(tx, s, latest.actor, latest.proof)
-          })
-          for (const k of paths) values[k] = overlay[kind + '.' + k]
-        }
-        return { bindingId: result.bindingId, values }
-      },
-      recheck,
-    })
-    if (result.status === 'waiting') return { id, state: 'waiting' }
-    const { status, summary, ...handoff } = result
-    await db.begin(async (tx) => {
-      await tx`update runs set state=${status},summary=${summary ? tx.json(summary) : null},handoff=${tx.json(handoff)},changed_at=now()
+                ensure(updated, '缺少该案件本轮已审核的补证')
+                const evidence = async (k: string) =>
+                  tx`select evidence_id,policy_rev from bound_evidence where space=${s} and binding_id=${k} order by evidence_id`
+                ensure(
+                  JSON.stringify(await evidence(updated.original_binding)) ===
+                    JSON.stringify(await evidence(result.bindingId)),
+                  '原始材料依据已变化',
+                )
+                return boundValues(tx, s, latest.actor, latest.proof)
+              })
+              for (const k of paths) values[k] = overlay[kind + '.' + k]
+            }
+            return { bindingId: result.bindingId, values }
+          },
+          recheck,
+        })
+        if (result.status === 'waiting') return { id, state: 'waiting' }
+        const { status, summary, ...handoff } = result
+        await db.begin(async (tx) => {
+          await tx`update runs set state=${status},summary=${summary ? tx.json(summary) : null},handoff=${tx.json(handoff)},changed_at=now()
         where space=${s} and id=${id}`
-      await audit(tx, s, a.id, '智脉回读', scenario, { id, status })
-    })
-    return { id, state: status }
+          await audit(tx, s, a.id, '智脉回读', scenario, { id, status })
+        })
+        return { id, state: status }
+      },
+      id,
+    )
   } catch (e) {
     const canRetry =
       resume &&

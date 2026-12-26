@@ -2,6 +2,8 @@
 
 [English introduction](../README.md) · [简体中文](项目导读.md) · [Checks for contributors and AI assistants](../AGENTS.md)
 
+For [enterprise execution](runtime.md), the [scheduler](../src/scheduler.ts) reserves capacity per workspace and issuer. The [worker](../src/runtime-worker.ts) and optional [process supervisor](../src/runtime-fleet.ts) share the existing queue. [Spans and rates](../src/runtime-metrics.ts), [service policy](../src/runtime.ts) and the [runtime view](../web/runtime-desk.tsx) use [migration 035](../db/035-runtime.sql). The [container launcher](../modules/sandbox.ts) takes its image from operator configuration.
+
 Start a new tenant through [the blank workspace](../web/launch.tsx). [Intake](../src/module-intake.ts) and [portable industry packages](../solutions/catalog.ts) feed the [module registry](../modules/registry.ts). The [review transaction](../src/modules.ts) checks the issuer, permission version and immutable proposal before writing through the catalog. [Migration 028](../db/028-modules.sql) tracks workspace selections and installations. [Deployment and tests](platform.md) explain the boundary between workers and the host adapter.
 
 For a connected example, consider a question a refund reviewer might ask. **Which return record justified this refund, which rule used it and what happens if the record changes?** The graph describes the order and return. A published source supplies the facts. A versioned rule decides what to check. A case records which facts and approvals were used. If a verification feed fails, the operator can find and recheck the affected cases.

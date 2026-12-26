@@ -1,3 +1,4 @@
+import { RuntimeDesk } from './runtime-desk.tsx'
 import { useEffect, useState, useRef } from 'react'
 import {
   Activity,
@@ -173,12 +174,18 @@ function useView<T>(p: Common, path: string) {
       await load()
       p.say('操作已记录，已刷新当前状态')
     })
-  const header = (title: string, caption: string) => (
+  const header = (title: string, caption: string, runtime?: () => void) => (
     <div className="oh-title">
       <div>
         <h2>{title}</h2>
         <p>{caption}</p>
       </div>
+      {runtime && (
+        <button onClick={runtime}>
+          <Activity size={15} />
+          企业运行
+        </button>
+      )}
       {p.back && (
         <button onClick={p.back}>
           <ArrowLeft size={15} />
@@ -238,25 +245,29 @@ function Decision({
   )
 }
 export function ReleaseDesk(p: Common & { initial?: string }) {
+  const [runtime, showRuntime] = useState(false)
   const v = useView<RolloutView>(p, '/api/governance')
   const rows = v.rows.filter((r) =>
     (r.title + ' V' + r.baseline + ' V' + r.candidate + states[r.state] + r.note).includes(v.search),
   )
   const r = rows.find((r) => r.id === (v.selected || p.initial)) ?? rows[0]
   useEffect(() => {
-    if (!r?.due || r.intent) return
+    if (runtime || !r?.due || r.intent) return
     const timer = setInterval(() => {
       if (!document.hidden) void v.load().catch(() => p.say('巡检信息更新失败，请刷新'))
     }, 4000)
     return () => clearInterval(timer)
-  }, [r?.id, r?.intent, r?.due])
+  }, [r?.id, r?.intent, r?.due, runtime])
+  if (runtime) return <RuntimeDesk key={p.space} {...p} back={() => showRuntime(false)} />
   const delta = (n: number) => (n > 0 ? '+' + n : String(n))
   const send = (action: string, extra: object = {}) =>
     v.send({ action, id: r.id, revision: r.revision, ...extra })
   const active = r && ['canary', 'watch', 'full', 'blocked'].includes(r.state)
   return (
     <div className="oh gv">
-      {v.header('持续运营', '按编排版本跟踪实际运行。灰度期间按比例试用，保留原版以便回滚。')}
+      {v.header('持续运营', '按编排版本跟踪实际运行。灰度期间按比例试用，保留原版以便回滚。', () =>
+        showRuntime(true),
+      )}
       <div className="oh-grid">
         <div>
           {v.find}

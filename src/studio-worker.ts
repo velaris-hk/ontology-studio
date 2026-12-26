@@ -1,3 +1,4 @@
+import { startTrace } from './runtime-metrics.ts'
 import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import type { ServerResponse } from 'node:http'
 import { hostRequest } from '../integrations/zhimai/session.ts'
@@ -16,7 +17,15 @@ export async function executeJob(db: Pool, c: Connection | null, j: Claim, send:
     if (j.engines) ensure(enginesEnabled(j.space, a, !!link), '请先恢复原工作区的引擎绑定', 503)
     const action = j.phase === 'interpret' ? j.kind : 'orchestrate'
     const x = j.phase === 'interpret' ? j.input : { id: j.plan, revision: j.revision }
-    await center(db, j.space, a, link, action, x, send, j)
+    await startTrace(
+      db,
+      j.space,
+      j.issuer,
+      'request',
+      'center',
+      () => center(db, j.space, a, link, action, x, send, j),
+      j.id,
+    )
   })
 }
 export async function runOne(db: Pool, run: (j: Claim) => Promise<void>) {

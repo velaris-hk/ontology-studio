@@ -1,3 +1,4 @@
+import { startTrace } from './runtime-metrics.ts'
 import { randomUUID } from 'node:crypto'
 import { hostRequest } from '../integrations/zhimai/session.ts'
 import type { Connection } from '../integrations/zhimai/client.ts'
@@ -164,7 +165,9 @@ export async function patrol(db: Pool, resolve: Resolver, send: typeof fetch = f
   try {
     const first = await observe()
     if (first) {
-      const plans = await planObjectives(spec, first.result, first.selected, send)
+      const plans = await startTrace(db, space, issuer, 'inspection', 'objective', () =>
+        planObjectives(spec, first.result, first.selected, send),
+      )
       await observe({ stamp: first.stamp, plans })
     }
   } catch (e) {

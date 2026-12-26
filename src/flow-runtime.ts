@@ -1,3 +1,4 @@
+import { span } from './runtime-metrics.ts'
 import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
 import type { Block, Diagram, Step } from '../modules/flow.ts'
@@ -354,7 +355,15 @@ export async function execute(
   for (const n of ordered.slice(trace.length)) {
     const start = Date.now()
     try {
-      const r = await run(n)
+      const r = await span(
+        'step',
+        d.addons.some((a) => a.alias === n.use) ? 'partner' : n.use,
+        async (details) => {
+          const out = await run(n)
+          if (out.samples) details.evidence = hash(out.samples.map((v) => v.id).sort())
+          return out
+        },
+      )
       results.set(n.id, r)
       // Trace summaries never contain files, document names, record values or raw remote errors.
       const safe = d.hub.entries.get(n.use)?.remote

@@ -1,3 +1,4 @@
+import { RuntimeDesk } from './runtime-desk.tsx'
 import { ReleaseDesk, LimitsDesk, Launch } from './release-desk.tsx'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -63,6 +64,7 @@ export function Operations({
   edit: (g: Diagram) => void
   start: () => void
 }) {
+  const [runtime, showRuntime] = useState<string | null>(null)
   const [desk, setDesk] = useState<string | null>(initial.startsWith('rollout:') ? initial.slice(8) : null)
   const [tasks, set] = useState<TaskView[]>([]),
     [selected, pick] = useState(initial.replace(/^metrics:/, '')),
@@ -134,6 +136,18 @@ export function Operations({
       await open(r.flow + '-' + r.version)
       say('优化方案已试跑并提交独立审核，原版本仍然生效')
     })
+  if (runtime !== null)
+    return (
+      <RuntimeDesk
+        key={space}
+        space={space}
+        initialTrace={runtime}
+        owner
+        wait={wait}
+        say={say}
+        back={() => showRuntime(null)}
+      />
+    )
   if (desk !== null)
     return (
       <ReleaseDesk
@@ -169,6 +183,15 @@ export function Operations({
         >
           <ShieldCheck size={15} />
           持续运营
+        </button>
+        <button
+          onClick={() => {
+            say('')
+            showRuntime('')
+          }}
+        >
+          <Activity size={15} />
+          企业运行
         </button>
         <button className="fc-main" onClick={start}>
           新建编排
@@ -423,6 +446,9 @@ export function Operations({
                   >
                     取消任务
                   </button>
+                )}
+                {task.attempts > 0 && task.trace_id && (
+                  <button onClick={() => showRuntime(task.trace_id)}>查看调用链</button>
                 )}
                 {task.release && task.release !== 'archived' && (
                   <button

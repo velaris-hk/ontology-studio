@@ -50,6 +50,10 @@ ENV = {
     "TMPDIR": os.environ.get("TMPDIR", "/tmp"),
     "NO_PROXY": HOST + ",localhost",
 }
+# Pass only operator-selected execution controls to the local service.
+for setting in ("STUDIO_TASK_SLOTS", "STUDIO_WORKER_SPACE", "STUDIO_REQUIRE_CONTAINER", "STUDIO_SANDBOX_IMAGE", "DOCKER_CONTEXT", "DOCKER_CONFIG"):
+    if setting in os.environ:
+        ENV[setting] = os.environ[setting]
 DATA = str(HOME / "pg")
 
 
@@ -296,6 +300,9 @@ def main(action):
     postgres()
     if action == "db":
         return
+    if action == "runtime-test":
+        cmd([NODE, "--test", "tests/runtime.test.ts"], {"DATABASE_URL": dsn("studio_test")})
+        return
     if action == "governance-test":
         cmd([NODE, "--test", "tests/governance.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
@@ -488,6 +495,7 @@ if __name__ == "__main__":
         "workspace-ui",
         "autonomy-ui",
         "autonomy-test",
+        "runtime-test",
         "governance-test",
         "market-test",
         "market-ui",

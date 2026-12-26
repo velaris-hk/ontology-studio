@@ -35,6 +35,8 @@ import { fileType, renderPDF } from './recognition.ts'
 import { operations } from './operations.ts'
 import { feedCommand, schedule } from './feeds.ts'
 import { governance, startInspections } from './governance.ts'
+import { runtime } from './runtime.ts'
+import { startTrace } from './runtime-metrics.ts'
 import { partnerLimits } from './partner-limits.ts'
 import { developer } from './developer.ts'
 import { tuning } from './tuning.ts'
@@ -93,7 +95,7 @@ await db`update runs set state='error',error='服务重启，回执待人工核�
 if (c) await recoverHolds(db, c)
 const streams = await jobStreams(db)
 const stopInspections = startInspections(db, c)
-const stopFlowTasks = startFlowTasks(db, c)
+const stopFlowTasks = startFlowTasks(db, c, process.env.STUDIO_WORKER_SPACE)
 const stopJobs = startWorker(db, c)
 const stopPatrol = startPatrol(db, c)
 const taskBot = await startBot(db, c)
@@ -425,8 +427,31 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     ensure(!internal && !client, '服务无管理权限', 403)
     ensure(active, '请重新登录', 401)
     const user = active
+    if (path === '/api/runtime') {
+      send(await runtime(db, s, user, x))
+      return
+    }
+    const traced = <T>(work: () => Promise<T>) => {
+      if (x.action === 'status') return work()
+      const trace = randomUUID()
+      res.setHeader('X-Studio-Trace-Id', trace)
+      const label = path.startsWith('/api/center/')
+        ? 'center'
+        : path.startsWith('/api/access/')
+          ? 'access'
+          : path.slice(5)
+      const operation =
+        label === 'compositions' &&
+        typeof x.action === 'string' &&
+        ['validate', 'save', 'submit', 'withdraw', 'review', 'prepare', 'simulate', 'run', 'stage'].includes(
+          x.action,
+        )
+          ? 'flow-' + x.action
+          : label
+      return startTrace(db, s, user.identity.issuer, 'request', operation, work, trace)
+    }
     if (path === '/api/governance') {
-      send(await governance(db, s, user, x, s === pilotSpace ? c : null))
+      send(await traced(() => governance(db, s, user, x, s === pilotSpace ? c : null)))
       return
     }
     if (path === '/api/limits') {
@@ -434,11 +459,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (path === '/api/developer') {
-      send(await developer(db, s, user, x))
+      send(await traced(() => developer(db, s, user, x)))
       return
     }
     if (path === '/api/tuning') {
-      send(await tuning(db, s, user, x, s === pilotSpace ? c : null))
+      send(await traced(() => tuning(db, s, user, x, s === pilotSpace ? c : null)))
       return
     }
     if (path === '/api/flow-tasks') {
@@ -446,19 +471,19 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (path === '/api/compose-ai') {
-      send(await autonomous(db, s, user, x, s === pilotSpace ? c : null))
+      send(await traced(() => autonomous(db, s, user, x, s === pilotSpace ? c : null)))
       return
     }
     if (path === '/api/market') {
-      send(await market(db, s, user, x))
+      send(await traced(() => market(db, s, user, x)))
       return
     }
     if (path === '/api/compositions') {
-      send(await compositions(db, s, user, x, s === pilotSpace ? c : null))
+      send(await traced(() => compositions(db, s, user, x, s === pilotSpace ? c : null)))
       return
     }
     if (path === '/api/modules') {
-      send(await modules(db, s, user, x))
+      send(await traced(() => modules(db, s, user, x)))
       return
     }
     if (path === '/api/identity') {
@@ -485,16 +510,16 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     }
     if (path === '/api/workspace') {
       ensure(active, '请登录工作室', 403)
-      send(await desk(db, s, active, x))
+      send(await traced(() => desk(db, s, user, x)))
       return
     }
     ensure(a.role !== 'viewer', '当前为只读身份', 403)
     if (path === '/api/center/founder') {
-      send(await founder(db, s, user, s === pilotSpace ? c : null, x))
+      send(await traced(() => founder(db, s, user, s === pilotSpace ? c : null, x)))
       return
     }
     if (path === '/api/center/foundry') {
-      send(await workbench(db, s, user, x))
+      send(await traced(() => workbench(db, s, user, x)))
       return
     }
     if (path === '/api/center/communication') {
@@ -506,11 +531,15 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (path.startsWith('/api/center/')) {
-      send(await center(db, s, user, s === pilotSpace ? c : null, path.slice('/api/center/'.length), x))
+      send(
+        await traced(() =>
+          center(db, s, user, s === pilotSpace ? c : null, path.slice('/api/center/'.length), x),
+        ),
+      )
       return
     }
     if (path.startsWith('/api/access/')) {
-      send(await accessCommand(db, s, user, path.slice('/api/access/'.length), x))
+      send(await traced(() => accessCommand(db, s, user, path.slice('/api/access/'.length), x)))
       return
     }
     if (path.startsWith('/api/org/')) {
@@ -556,7 +585,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (path === '/api/modeling/extract') {
-      send(await createJob(db, s, a, x))
+      send(await traced(() => createJob(db, s, a, x)))
       return
     }
     if (path === '/api/modeling/review' || path === '/api/modeling/publish') {
@@ -693,9 +722,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
 }
 const app = createServer((req, res) => hostRequest.run({}, () => handleRequest(req, res)))
 app.listen(port, '127.0.0.1', () => console.log('Ontology Studio', base))
+let draining: Promise<void> | undefined
 process.once('SIGTERM', () => {
   stopInspections()
-  stopFlowTasks()
+  draining = stopFlowTasks()
   stopJobs()
   stopPatrol()
   stopDelivery()
@@ -707,6 +737,7 @@ process.once('SIGTERM', () => {
 })
 process.on('SIGTERM', () =>
   app.close(async () => {
+    await draining
     await db.end({ timeout: 3 })
     process.exit(0)
   }),
