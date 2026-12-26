@@ -16,6 +16,7 @@ import {
   TextCursorInput,
   X,
 } from 'lucide-react'
+import { Composition } from './composition.tsx'
 import { api, published, stamp, type Data } from './data.ts'
 import type { Proposal, Vote } from '../src/proposals.ts'
 
@@ -708,6 +709,16 @@ export function Modeling({ d, refresh, go }: { d: Data; refresh: () => Promise<v
           <Shapes size={17} />
           从资料提取本体候选
         </span>
+        <Composition
+          key={space + d.access.current.key}
+          profile={d.access.current}
+          space={d.space}
+          owner={owner}
+          disabled={busy}
+          staged={() => {
+            location.hash = 'center'
+          }}
+        />
         {!!data?.jobs.length && (
           <select
             value={job?.id}

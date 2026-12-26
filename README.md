@@ -4,7 +4,11 @@
 
 Ontology Studio connects an enterprise ontology, source evidence, AI-assisted modeling, controlled experiments and human approvals. Start with a quality goal for your own objects and relationships. Connect a workflow or an Agent when you also want to measure execution.
 
-**New in 0.32.0 · [Portable modules and industry packages](docs/platform.md)**
+**New in 0.33.0 · [Capability catalog and visual editor](docs/compositions.md)**
+
+Open **能力编排** to connect modeling, validation and governance steps. Compare signed workflow and Agent outcomes, inspect each branch and ask another person to review before publishing. Export the diagram for another workspace to bind and test. [Build a template](docs/compositions.md#distribute-a-template) or generate the five examples with `pnpm flow:export`.
+
+**[Portable modules and industry packages](docs/platform.md)**
 
 Start from a blank workspace. Describe your data, import documents and tables, or install a versioned retail or manufacturing solution. Review the proposed structure, links, evidence and simulation before another person publishes. Run the six onboarding modules in process or deploy them separately using Node 24. [See the worker contract, examples and verification steps](docs/platform.md#compose-and-deploy-workers).
 

@@ -6,6 +6,8 @@ Start a new tenant through [the blank workspace](../web/launch.tsx). [Intake](..
 
 For a connected example, consider a question a refund reviewer might ask. **Which return record justified this refund, which rule used it and what happens if the record changes?** The graph describes the order and return. A published source supplies the facts. A versioned rule decides what to check. A case records which facts and approvals were used. If a verification feed fails, the operator can find and recheck the affected cases.
 
+The [capability editor](compositions.md) loads authorized [adapters and worker registrations](../src/capabilities.ts). Its [portable graph](../modules/flow.ts) connects the [visual canvas](../web/flow-board.tsx) to the [runtime](../src/flow-runtime.ts). The [review service](../src/compositions.ts) owns release and run history in [migration 029](../db/029-compositions.sql). Only a reviewed installation can alter the workspace catalog.
+
 ## Locate a task
 
 [Goals and continuous monitoring](objectives.md) use [typed metrics](../examples/objectives.ts), [authorized observations](../src/objective-sources.ts), [target evaluation](../src/objective-measures.ts) and a [leased worker](../src/objective-worker.ts). [Goal decisions and handoffs](../src/objectives.ts) reuse the workspace identity and published organization routes. [Migration 027](../db/027-objectives.sql) stores mandates, observations, reports and proposals. A [single view](../web/objectives.tsx) links to the existing trial and evidence reviews.

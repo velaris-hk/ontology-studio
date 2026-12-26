@@ -296,6 +296,9 @@ def main(action):
     postgres()
     if action == "db":
         return
+    if action == "flows-test":
+        cmd([NODE, "--test", "tests/flows.test.ts"], {"DATABASE_URL": dsn("studio_test")})
+        return
     if action == "modules-test":
         cmd([NODE, "--test", "tests/modules-access.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
@@ -351,7 +354,7 @@ def main(action):
             {"DATABASE_URL": dsn("studio_test")},
         )
         return
-    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "implementation-ui", "workspace-ui", "enterprise-ui", "modules-ui"):
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "implementation-ui", "workspace-ui", "enterprise-ui", "modules-ui", "flows-ui"):
         testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
         portfree(testport)
         cmd([NODE, "scripts/build.mjs"])
@@ -361,7 +364,7 @@ def main(action):
             ["tests/jobs-provider.mjs" if action == "jobs-ui" else "src/server.ts"],
             BASE,
             {
-                "STUDIO_STARTER": "empty" if action == "modules-ui" else "pilot",
+                "STUDIO_STARTER": "empty" if action in ("modules-ui", "flows-ui") else "pilot",
                 "STUDIO_APP_DIR": str(HOME / "test_apps"),
                 "PORT": str(testport),
                 "DATABASE_URL": dsn("studio_test"),
@@ -384,6 +387,7 @@ def main(action):
                         "implementation-ui": "tests/implementation.mjs",
                         "workspace-ui": "tests/workspace.mjs",
                         "modules-ui": "tests/modules-ui.mjs",
+                        "flows-ui": "tests/flows-ui.mjs",
                         "enterprise-ui": "tests/workspace-enterprise.mjs",
                         "dispatch-ui": "tests/dispatch.mjs",
                         "modeling-test": "tests/modeling.mjs",
@@ -462,6 +466,8 @@ if __name__ == "__main__":
         "center-test",
         "implementation-ui",
         "workspace-ui",
+        "flows-test",
+        "flows-ui",
         "modules-test",
         "modules-ui",
         "enterprise-test",

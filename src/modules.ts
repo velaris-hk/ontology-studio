@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto'
+import { currentPreview } from './compositions.ts'
+import { hash, workspaceAccess } from './module-access.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { catalog } from '../solutions/catalog.ts'
@@ -8,7 +9,6 @@ import { intake, intakeMaterial } from './module-intake.ts'
 import { lock, saveModel, submit, decide, addObject, addLink, model } from './catalog.ts'
 import { audit, type Pool, type DB } from './db.ts'
 import { ensure, text, type Actor } from './shared.ts'
-import { verifyAccess } from './foundry-workbench.ts'
 import { provider } from './model-gateway.ts'
 import type { Access } from './access.ts'
 import { checkRequest } from './permissions.ts'
@@ -28,17 +28,6 @@ const command = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('withdraw'), ...ticket }),
   z.strictObject({ action: z.literal('review'), ...ticket, approve: z.boolean(), reason: text }),
 ])
-const hash = (v: unknown) =>
-  createHash('sha256')
-    .update(
-      JSON.stringify(v, (_, a) =>
-        a && typeof a === 'object' && !Array.isArray(a)
-          ? Object.fromEntries(Object.entries(a).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)))
-          : a,
-      ),
-    )
-    .digest('hex')
-
 async function apply(
   tx: DB,
   s: string,
@@ -90,20 +79,8 @@ export async function modules(db: Pool, s: string, u: Access, body: unknown) {
   const issuer = u.identity.issuer,
     policy = u.view.version
   const actor = u.actor
-  const member =
-    u.identity.user.local && ['demo', 'local_implicit'].includes(u.view.mode) ? actor.id : u.identity.user.key
   const owner = u.view.current.key === 'owner'
-  const current = async (tx: DB) => {
-    ensure(
-      u.spaces.some((w) => w.id === s) &&
-        u.identity.user.status === 'active' &&
-        u.identity.user.key === u.view.subject &&
-        u.session.selected.get(s) === u.view.current.key,
-      '工作区或身份已切换',
-      403,
-    )
-    await verifyAccess(tx, s, u)
-  }
+  const { member, current } = workspaceAccess(s, u)
   await current(db)
   const hub = await registry(s),
     packs = await catalog()
@@ -181,6 +158,7 @@ export async function modules(db: Pool, s: string, u: Access, body: unknown) {
               r.policy !== policy ||
               r.revision !== p.revision ||
               !p.valid ||
+              !!(open && r.body.composition && !(await currentPreview(tx, s, u, r.body.composition))) ||
               !!(open && space.edit_seq) ||
               !!(open && r.body.package && !packs.some((pack) => hash(pack) === r.body.package.digest)),
             ...((open && r.policy === policy) || r.state === 'installed'
@@ -280,6 +258,8 @@ export async function modules(db: Pool, s: string, u: Access, body: unknown) {
         hash({ s, issuer, policy, member: r.author, pins: p.pins, result: r.body }) === r.fingerprint,
         '预览内容已变化',
       )
+      if (r.body.composition)
+        ensure(await currentPreview(tx, s, u, r.body.composition), '编排或服务已变化，请重新生成预览')
       if (r.body.package)
         ensure(
           packs.some((pack) => hash(pack) === r.body.package.digest),

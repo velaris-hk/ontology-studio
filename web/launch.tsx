@@ -1,3 +1,5 @@
+import { Composition } from './composition.tsx'
+import { asFile } from './material-file.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowUpRight,
@@ -56,13 +58,6 @@ type Snapshot = {
   }
 }
 type Page = 'desk' | 'new' | 'library' | 'modules' | 'check'
-const asFile = async (f: File) =>
-  new Promise<{ name: string; data: string }>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve({ name: f.name, data: String(reader.result).split(',')[1] })
-    reader.onerror = () => reject(Error('请重新选择文件'))
-    reader.readAsDataURL(f)
-  })
 function ReportList({ steps }: { steps: Step[] }) {
   return (
     <div className="launch-results">
@@ -381,6 +376,16 @@ function Workspace({
               tab('library', '安装方案包', <PackageOpen size={16} />)}
             {open && tab('check', r?.state === 'pending' ? '审核初始化' : '预览初始化', <ScanLine size={16} />)}
             {tab('desk', empty ? '工作台' : '工作对话', <GitBranch size={16} />)}
+            <Composition
+              profile={d.access.current}
+              key={d.space.id + d.access.current.key}
+              space={d.space}
+              owner={owner}
+              disabled={busy || dirty}
+              staged={() => {
+                void refresh(true).catch((e) => say(e.message))
+              }}
+            />
             {owner && tab('modules', '技术模块', <SlidersHorizontal size={16} />)}
             <button
               type="button"

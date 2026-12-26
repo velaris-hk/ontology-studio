@@ -34,6 +34,7 @@ import { consumeTicket } from './ticket-gateway.ts'
 import { fileType, renderPDF } from './recognition.ts'
 import { operations } from './operations.ts'
 import { feedCommand, schedule } from './feeds.ts'
+import { compositions } from './compositions.ts'
 import { modules } from './modules.ts'
 import { configCommand } from './proof-config.ts'
 import { inspectFile, exampleFile, downloadFile, resolveIssue } from './proof-store.ts'
@@ -368,9 +369,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       ['/api/vouchers/inspect', '/api/vouchers/trial', '/api/vouchers/import-ledger'].includes(path) &&
       a?.role === 'owner'
         ? 7050000
-        : ['/api/modules', '/api/modeling/extract', '/api/center/discover', '/api/center/foundry'].includes(
-              path,
-            ) && a?.role === 'owner'
+        : [
+              '/api/compositions',
+              '/api/modules',
+              '/api/modeling/extract',
+              '/api/center/discover',
+              '/api/center/foundry',
+            ].includes(path) && a?.role === 'owner'
           ? 11200000
           : path === '/api/modeling/review' && a?.role === 'reviewer'
             ? 1500000
@@ -398,6 +403,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     ensure(!internal && !client, '服务无管理权限', 403)
     ensure(active, '请重新登录', 401)
     const user = active
+    if (path === '/api/compositions') {
+      send(await compositions(db, s, user, x, s === pilotSpace ? c : null))
+      return
+    }
     if (path === '/api/modules') {
       send(await modules(db, s, user, x))
       return

@@ -27,7 +27,7 @@ const options = z.strictObject({
 const sample = ['皓湖演练台账.xlsx', '皓湖退款与经营贡献规范.docx']
 const python = resolve('.local/engine/bin/python')
 const sha = (v: string | Buffer) => createHash('sha256').update(v).digest('hex')
-function installed() {
+export function installed() {
   const oa = ['oa-convert', 'ontology-anything'].every((x) => existsSync('.local/bin/' + x))
   const nv = existsSync(python) && existsSync('integrations/modeling/nvidia_semantic.py')
   const deep =
