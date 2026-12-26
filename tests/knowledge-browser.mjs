@@ -60,11 +60,13 @@ const shot = async (tag, width = 1400) => {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (process.argv[1]?.endsWith('optimization-pilot.mjs')
-        ? 'opt-'
-        : process.argv[1]?.endsWith('trial-pilot.mjs')
-          ? 'trial-'
-          : 'impact-') +
+      (process.argv[1]?.endsWith('goals-pilot.mjs')
+        ? 'goal-'
+        : process.argv[1]?.endsWith('optimization-pilot.mjs')
+          ? 'opt-'
+          : process.argv[1]?.endsWith('trial-pilot.mjs')
+            ? 'trial-'
+            : 'impact-') +
       tag +
       '-' +
       width +

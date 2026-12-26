@@ -6,6 +6,8 @@ Start with a question a refund reviewer might ask. **Which return record justifi
 
 ## Locate a task
 
+[Goals and continuous monitoring](objectives.md) use [typed metrics](../examples/objectives.ts), [authorized observations](../src/objective-sources.ts), [target evaluation](../src/objective-measures.ts) and a [leased worker](../src/objective-worker.ts). [Goal decisions and handoffs](../src/objectives.ts) reuse the workspace identity and published organization routes. [Migration 027](../db/027-objectives.sql) stores mandates, observations, reports and proposals. A [single view](../web/objectives.tsx) links to the existing trial and evidence reviews.
+
 For the [optimization center](optimization.md), [signed outcomes](../src/knowledge-analytics.ts) feed [case totals and statistical comparisons](../src/optimization.ts). The [planner](../src/experiment-planner.ts) identifies repeated rework and declining contribution. The [workspace](../src/workspace.ts) rechecks access before saving a scoped tactic in [migration 026](../db/026-optimization.sql). The [dashboard](../web/optimization.tsx) reuses the review and trial controls below.
 
 For [controlled knowledge trials](knowledge-trials.md), [revision review](../src/knowledge-governance.ts) confirms the forecast and rollout scope. The [case pin](../src/knowledge-runs.ts) uses [trial allocation and decisions](../src/knowledge-trials.ts) under the workspace lock. [Evaluation](../src/trial-evaluation.ts) checks both entries and the current phase. [Migration 025](../db/025-knowledge-trials.sql) stores approved launches, assignments and decisions. The [trial panel](../web/knowledge-trial.tsx) lives inside knowledge governance.

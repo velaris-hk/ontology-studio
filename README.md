@@ -2,11 +2,15 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Project map](docs/architecture.md) · [Operator guide](docs/dispatch.md) · [Contributor and AI guide](AGENTS.md) · [Release notes](https://github.com/velaris-hk/ontology-studio/releases)
 
-Ontology Studio connects a business decision to its data, rules, evidence and reviewers. Describe a change and attach source materials. Review its expected impact before publishing it to a workflow.
+Ontology Studio connects an enterprise ontology, source evidence, AI-assisted modeling, controlled experiments and human approvals. Start with a quality goal for your own objects and relationships. Connect a workflow or an Agent when you also want to measure execution.
+
+**New in 0.31.0 · [Goals and continuous monitoring](docs/objectives.md)**
+
+In the Chinese workspace, try “30 天内将资料覆盖率提升至 95%，每天巡检，每周复盘”. Review the baseline and scope before authorizing background checks. Inspect deviations, compare proposed experiments, assign work through the current directory and verify published changes against the next reading. [Product boundaries and integration review](docs/objectives.md#product-review) covers what each connected system owns.
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-**New in 0.30.0 · [Enterprise optimization center](docs/optimization.md)**
+**[Enterprise optimization center](docs/optimization.md)**
 
 Follow signed business contribution across workflows and Agents. Compare trial results with concurrent controls, inspect uncertainty and check which scenarios depend on the same recalculations. Studio drafts a scoped experiment when rework repeats or contribution drops in both entries. A second person reviews it before any cases are assigned.
 

@@ -1,3 +1,4 @@
+import { knownFields } from '../examples/domain-language.ts'
 import { z } from 'zod'
 import { askModel } from './model-gateway.ts'
 import { assertSafe, fingerprint } from './implementation.ts'
@@ -21,23 +22,6 @@ export type ImpactTrace = {
   checks: ReviewEvent[]
 }
 type Sample = { entry: Observation['entry']; trace: ImpactTrace }
-const knownFields = [
-  '退货运单号',
-  '承运商',
-  '签收时间',
-  '支付流水号',
-  '退款单号',
-  '到账金额',
-  '到账时间',
-  '交易日期',
-  '分摊批次号',
-  '分摊月份',
-  '分摊依据',
-  '归属月份',
-  '设备编号',
-  '所属车间',
-  '凭证编号',
-]
 const clauses = (text: string) =>
   text
     .normalize('NFKC')

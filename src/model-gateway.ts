@@ -33,6 +33,7 @@ export async function askModel<T>(
   text: string,
   shape: z.ZodType<T>,
   send: typeof fetch = fetch,
+  mode: 'default' | 'planning' = 'default',
 ) {
   const settings = provider()
   ensure(settings, '尚未配置模型服务，请先为工作台启用服务端连接。', 409)
@@ -40,27 +41,43 @@ export async function askModel<T>(
   const { kind, model } = settings
   const e = process.env
   const google = kind === 'gemini' || kind === '97api'
-  const url = google
-    ? (settings.kind === '97api' ? settings.base : 'https://generativelanguage.googleapis.com') +
-      '/v1beta/models/' +
-      model +
-      ':generateContent'
-    : e.ANTHROPIC_BASE_URL!.replace(/\/$/, '') + '/v1/messages'
+  // Small bounded classification calls use the same 97API chat transport as the engine bridge.
+  const chat =
+    mode === 'planning' && settings.kind === '97api' && ['gemini-4-neon', 'gemini-4-hydrogen'].includes(model)
+  const url = chat
+    ? settings.base + '/v1/chat/completions'
+    : google
+      ? (settings.kind === '97api' ? settings.base : 'https://generativelanguage.googleapis.com') +
+        '/v1beta/models/' +
+        model +
+        ':generateContent'
+      : e.ANTHROPIC_BASE_URL!.replace(/\/$/, '') + '/v1/messages'
   const headers: Record<string, string> = { 'content-type': 'application/json' }
-  if (kind === '97api') headers['x-goog-api-key'] = e.API97_GEMINI_KEY!
+  if (chat) headers.authorization = 'Bearer ' + e.API97_GEMINI_KEY!
+  else if (kind === '97api') headers['x-goog-api-key'] = e.API97_GEMINI_KEY!
   else if (google) headers['x-goog-api-key'] = e.ZHIMAI_GEMINI_KEY || e.GEMINI_API_KEY!
   else {
     headers['anthropic-version'] = '2023-06-01'
     if (e.ANTHROPIC_AUTH_TOKEN) headers.authorization = 'Bearer ' + e.ANTHROPIC_AUTH_TOKEN
     else headers['x-api-key'] = e.ANTHROPIC_API_KEY!
   }
-  const payload = google
+  const payload = chat
     ? {
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text }] }],
-        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192, temperature: 0.2 },
+        model,
+        max_tokens: 4096,
+        reasoning_effort: 'none',
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: text },
+        ],
       }
-    : { model, max_tokens: 6000, system, messages: [{ role: 'user', content: text }] }
+    : google
+      ? {
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: 'user', parts: [{ text }] }],
+          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192, temperature: 0.2 },
+        }
+      : { model, max_tokens: 6000, system, messages: [{ role: 'user', content: text }] }
   const start = Date.now()
   inFlight++
   try {
@@ -80,8 +97,13 @@ export async function askModel<T>(
     ensure(response.status !== 429, '模型额度或频率受限，请稍后重试。', 429)
     ensure(response.ok, '模型请求未完成（HTTP ' + response.status + '）', 502)
     const data = await response.json()
+    const choice = chat ? data.choices?.[0] : undefined
     const output = google ? data.candidates?.[0] : data
-    const parts = google ? output?.content?.parts : output?.content
+    const parts = chat
+      ? [{ text: choice?.message?.content }]
+      : google
+        ? output?.content?.parts
+        : output?.content
     const raw = Array.isArray(parts)
       ? parts
           .filter((p) => !p.thought && typeof p.text === 'string')
@@ -92,15 +114,21 @@ export async function askModel<T>(
     ensure(
       raw.length > 0 &&
         raw.length < 48000 &&
-        (google ? output.finishReason === 'STOP' : data.stop_reason !== 'max_tokens'),
+        (chat
+          ? choice?.finish_reason === 'stop'
+          : google
+            ? output.finishReason === 'STOP'
+            : data.stop_reason !== 'max_tokens'),
       '模型未返回完整指令，请缩小需求后重试',
       422,
     )
     const value = shape.parse(JSON.parse(raw.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')))
-    const tokens = google
-      ? data.usageMetadata?.totalTokenCount
-      : (data.usage?.input_tokens ?? 0) + (data.usage?.output_tokens ?? 0)
-    const version = google ? data.modelVersion : data.model
+    const tokens = chat
+      ? data.usage?.total_tokens
+      : google
+        ? data.usageMetadata?.totalTokenCount
+        : (data.usage?.input_tokens ?? 0) + (data.usage?.output_tokens ?? 0)
+    const version = chat ? model : google ? data.modelVersion : data.model
     return {
       value,
       receipt: {

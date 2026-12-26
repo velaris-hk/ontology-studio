@@ -173,13 +173,7 @@ export async function planExperiments(
     sharedSteps: b.shared,
     signal: b.trigger,
     last: r.pastTrials?.[0]?.state ?? 'none',
-    topic: /退款|到账/.test(r.title)
-      ? '退款到账'
-      : /物流|运单/.test(r.title)
-        ? '退货物流'
-        : /费用|成本|分摊/.test(r.title)
-          ? '成本分摊'
-          : '业务办理',
+    entries: [r.metrics.native, r.metrics.agent],
   }))
   try {
     const { value } = await askModel(

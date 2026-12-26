@@ -1233,3 +1233,208 @@ test('declining contribution requires two comparable periods in each entry and h
   assert.equal(contributionDrop(cases(-200, -240), date30), true)
   assert.equal(contributionDrop(cases(0, -40), date30), false)
 })
+
+import { request as readObjective, evaluate as checkGoal } from '../src/objective-measures.ts'
+import { patrol } from '../src/objective-worker.ts'
+import { planObjectives } from '../src/objective-planner.ts'
+import { goalQuestion, type Reading } from '../examples/objectives.ts'
+
+test('target values, relative changes, percentage points, guardrails and missing data are distinct', () => {
+  const q = '未来14天把返工率降低20%，每案贡献不下降，每6小时巡检，每3天复盘'
+  assert.equal(goalQuestion(q), true)
+  const s = readObjective(q).resolve(50, 'all')
+  assert.deepEqual(s, {
+    metric: 'rework',
+    days: 14,
+    hours: 6,
+    reportDays: 3,
+    target: 40,
+    scope: 'all',
+    protect: true,
+  })
+  assert.equal(readObjective('返工率降低20个百分点').resolve(50, 'all').target, 30)
+  assert.equal(readObjective('返工率降至20%').resolve(50, 'all').target, 20)
+  assert.equal(readObjective('平均处理时长缩短至90秒').resolve(3, 'all').target, 1.5)
+  assert.equal(readObjective('每案经营贡献至少100元').resolve(20, 'all').target, 100)
+  for (const text of [
+    '返工率提升至80%',
+    '返工率降至110%',
+    '字段完整率降到80%',
+    '返工率降低',
+    '返工率降至10元',
+    '资料覆盖率提升至90%，每2分钟巡检',
+    '返工率降低50%，处理时长缩短10分钟',
+  ]) {
+    assert.throws(() => readObjective(text).resolve(60, 'all'))
+  }
+  const r: Reading = { source: 'synthetic', n: 10, rev: 1, value: 50, average: 2, segments: [] }
+  assert.equal(checkGoal(s, r, { ...r, value: 39, average: 1 }).signal, 'risk')
+  assert.equal(checkGoal(s, r, { ...r, value: null, n: 0 }).signal, 'waiting')
+  assert.equal(checkGoal(s, r, { ...r, value: 40 }).signal, 'met')
+  assert.equal(checkGoal(s, r, r).gap, 10)
+})
+test('patrol model sees flags only and cannot author actions, names, routing, numerical targets or approvals', async () => {
+  const spec = readObjective('每案经营贡献至少918273元').resolve(250, 'all')
+  const row = {
+    name: 'unpublished customer',
+    steps: [{ name: 'private desk', title: 'client name', post: 'member' }],
+    stamp: 'customer ids',
+    id: 'unsafe id',
+    n: 7,
+    value: 42351,
+  }
+  const r: Reading = { source: 'live', n: 7, value: row.value, rev: 1, segments: [row] }
+  const old = { ...process.env }
+  try {
+    process.env.STUDIO_AI_PROVIDER = '97api'
+    process.env.API97_GEMINI_KEY = 'test'
+    process.env.STUDIO_AI_MODEL = 'gemini-4-neon'
+    for (const valid of [true, false]) {
+      let safe = false
+      const proposals = await planObjectives(spec, checkGoal(spec, r, r), [row], async (_, init) => {
+        safe = !/918273|42351|unpublished|private desk|customer ids|unsafe id|client name/.test(
+          String(init?.body),
+        )
+        const text = JSON.stringify(valid ? { tactics: ['handoff'] } : { tactics: ['handoff'], approved: true })
+        return Response.json({ choices: [{ finish_reason: 'stop', message: { content: text } }] })
+      })
+      assert.ok(safe)
+      assert.equal(proposals[0].proposal.source, valid ? 'model' : 'local')
+      assert.deepEqual(proposals[0].proposal.steps, row.steps)
+    }
+  } finally {
+    process.env = old
+  }
+})
+test('objectives require a fresh baseline, distinct reviewer, grant and scoped cursor. A failed or stolen lease cannot commit twice', async () => {
+  const account = who('owner', 'goal-user')
+  const question = '30天内将资料覆盖率提升至100%，每小时巡检，每天复盘'
+  const denied = await ask(account, question)
+  const id = randomUUID()
+  const create = { action: 'submitGoal', cursor: denied.cursor, id, token: denied.goals!.preview!.token }
+  await assert.rejects(run(account, create), /委托/)
+  account.view.mode = 'demo'
+  const fresh = await ask(account, question)
+  create.cursor = fresh.cursor
+  await assert.rejects(run(account, { ...create, token: '9'.repeat(64) }), /基线/)
+  const draft = await run(account, create)
+  const g = draft.goals!.items.find((x) => x.id === id)!
+  assert.equal(g.stage, 'pending')
+  assert.equal(g.spec.target, 100)
+  assert.equal(await patrol(db, async () => account, fetch, space), false)
+  const decision = { action: 'decideGoal', step: 'approve', id, revision: g.revision, note: '独立核对采集范围' }
+  const act = async (a: Access, x: object) => run(a, { ...x, cursor: (await run(a)).cursor })
+  for (const bad of [account, manager, op, who('reviewer', account.view.subject)]) {
+    await assert.rejects(act(bad, decision))
+  }
+  const outsider = who('reviewer', 'independent', {}, other)
+  const away = await run(outsider, state, other)
+  assert.deepEqual(away.goals!.items, [])
+  await assert.rejects(run(outsider, { ...decision, cursor: away.cursor }, other), /范围/)
+  assert.equal((await run(op)).goals, undefined)
+  await act(reviewer, decision)
+  await assert.rejects(act(reviewer, decision))
+  const get = async () => (await run(account)).goals!.items.find((x) => x.id === id)!
+  await db`update objectives set lease=${randomUUID()}, lease_until=now()+interval '1 hour' where space=${space} and id=${id}`
+  assert.equal(await patrol(db, async () => account, fetch, space), false)
+  const due = () =>
+    db`update objectives set next_at=now()-interval '1 second',report_at=now()-interval '1 second',lease_until=now()-interval '1 second' where space=${space} and id=${id}`
+  await due()
+  const runOnce = () => patrol(db, async () => account, fetch, space)
+  assert.deepEqual((await Promise.all([runOnce(), runOnce()])).sort(), [false, true])
+  let view = await get()
+  assert.equal(view.checks.length, 1)
+  assert.ok(view.checks[0].recap)
+  assert.equal(view.checks[0].signal, 'behind')
+  assert.ok(view.plans.length)
+  const first = view.plans[0]
+  const plan = {
+    action: 'goalPlan',
+    step: 'approve',
+    goal: id,
+    id: first.id,
+    revision: first.revision,
+    note: '核实资料覆盖率',
+  }
+  await assert.rejects(act(account, plan))
+  await act(reviewer, plan)
+  await assert.rejects(act(reviewer, plan))
+  const finish = { ...plan, step: 'complete', revision: first.revision + 1, note: '交接反馈不代表已发布' }
+  await assert.rejects(act(manager, finish))
+  await act(account, finish)
+  await assert.rejects(act(account, finish))
+  await runOnce()
+  view = await get()
+  assert.equal(view.checks.length, 2)
+  assert.equal(view.plans.length, new Set(view.plans.map((p) => p.segment)).size)
+  assert.equal(view.checks[0].reading.value, view.baseline.value)
+  assert.equal(view.plans.find((t) => t.id === first.id)?.stage, 'measuring')
+  const lifecycle = async (step: string) =>
+    act(account, { ...decision, step, revision: (await get()).revision })
+  await lifecycle('pause')
+  assert.equal(await runOnce(), false)
+  await lifecycle('resume')
+  let calls = 0
+  await patrol(db, async () => (++calls === 1 ? account : manager), fetch, space)
+  view = await get()
+  assert.equal(view.stage, 'blocked')
+  assert.equal(view.checks.length, 2)
+  await lifecycle('resume')
+  await due()
+  await db`update objectives set deadline=now()-interval '1 millisecond' where space=${space} and id=${id}`
+  await runOnce()
+  view = await get()
+  assert.equal(view.stage, 'finished')
+  assert.equal(view.checks.length, 3)
+  assert.ok(view.checks[0].recap)
+  assert.equal(await runOnce(), false)
+})
+
+import { aggregateCases } from '../src/objective-sources.ts'
+import { impactRows as signedRows } from '../src/knowledge-impact.ts'
+test('shared receipts do not multiply contribution or lose a rejection, independent of join order', () => {
+  const a = outcome('joint', 10555, { lesson_id: 'one', rework: false })
+  const b = outcome('joint', 10555, { lesson_id: 'two', rework: true })
+  const c = outcome('second', -1555, { entry: 'agent', rework: false })
+  for (const list of [
+    [a, b, c],
+    [b, c, a],
+  ]) {
+    const results = aggregateCases(signedRows(list), 'rework')
+    assert.deepEqual(results, { n: 2, native: 1, agent: 1, average: 45, value: 50 })
+  }
+})
+test('ontology-only scopes work without a case connector, unknown restrictions never widen to the enterprise', async () => {
+  const scoped = await ask(owner, '仅针对车间将字段完整率提升至100%')
+  assert.deepEqual(
+    scoped.goals?.preview?.baseline.segments.map((x) => x.name),
+    ['车间'],
+  )
+  const otherScope = await ask(owner, '仅针对未登记类型将资料覆盖率提升至100%')
+  assert.ok(otherScope.goals?.hint)
+  assert.equal(otherScope.goals?.preview, undefined)
+  const query = await ask(owner, '仅针对设备将关联覆盖率提升至100%')
+  assert.equal(query.goals?.preview?.baseline.source, 'graph')
+  const limited = who('manager', 'limited', { orders: ['allowed'], scope: 'orders', entries: ['native'] })
+  assert.equal((await run(limited)).goals, undefined)
+  const a = who('owner', 'draft')
+  a.view.mode = 'demo'
+  const d = await ask(a, '30天内将资料覆盖率提升至100%')
+  const token = d.goals!.preview!.token
+  const id = randomUUID()
+  await run(a, { action: 'submitGoal', token, id, cursor: d.cursor })
+  await db.begin((tx) =>
+    addObject(tx, space, owner.actor, { kind: 'Room', code: 'ROOM4', namespace: 'demo', title: '四号车间' }),
+  )
+  const approve = {
+    action: 'decideGoal',
+    step: 'approve',
+    id,
+    revision: 1,
+    note: '审核前依据变化',
+    cursor: (await run(reviewer)).cursor,
+  }
+  await assert.rejects(run(reviewer, approve), /基线/)
+  const d2 = await run(reviewer, { ...approve, step: 'return' })
+  assert.equal(d2.goals!.items.find((x) => x.id === id)?.stage, 'returned')
+})

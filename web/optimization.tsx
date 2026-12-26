@@ -191,7 +191,7 @@ function status(r: Report, b?: Brief) {
         ? '已全面发布'
         : '已结束'
 }
-function Item({ w, r, b, o }: { w: Control; r: Report; b?: Brief; o: Operations }) {
+export function Experiment({ w, r, b, o }: { w: Control; r: Report; b?: Brief; o: Operations }) {
   const [editing, edit] = useState(false)
   const t = r.trial
   const draft = b?.draft
@@ -377,7 +377,7 @@ export function OptimizationCenter({ w }: { w: Control }) {
       </small>
       {page.controls}
       {page.rows.map(({ r, b }) => (
-        <Item
+        <Experiment
           key={[r.id, r.revision, r.change?.id, r.trial?.stamp, r.trial?.pending?.id, b?.key].join(':')}
           r={r}
           b={b}

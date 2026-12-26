@@ -1,4 +1,5 @@
 import { optimizationQuestion } from '../examples/optimization.ts'
+import { goalQuestion } from '../examples/objectives.ts'
 import { knowledgeQuestion } from '../examples/knowledge.ts'
 import { z } from 'zod'
 import { toolNames, type Finding, type Tool, type Line } from '../examples/workspace.ts'
@@ -94,6 +95,13 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
   const type = intent.type
   if (type === 'memory') {
     ensure(tools.includes('recall'), '当前身份未开通企业知识', 403)
+    if (goalQuestion(q))
+      return lines(
+        type,
+        '目标与巡检',
+        [],
+        tools.includes('govern') ? '按授权范围追踪目标。' : '当前岗位无权查看企业运营目标。',
+      )
     if (tools.includes('govern') && optimizationQuestion(q))
       return lines(
         type,

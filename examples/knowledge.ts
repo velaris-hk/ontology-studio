@@ -1,3 +1,4 @@
+import { goalQuestion } from './objectives.ts'
 import { governanceQuestion, type Governance } from './governance.ts'
 export const categories = {
   definition: '业务口径',
@@ -46,7 +47,7 @@ export type Knowledge = {
   draft?: { key: string; title: string; guidance: string }
 }
 export function knowledgeQuestion(q: string) {
-  if (governanceQuestion(q)) return true
+  if (goalQuestion(q) || governanceQuestion(q)) return true
   return /企业知识|共享知识|经验库|企业记忆|经验建议|历史决策|常见异常|维护习惯|业务口径|记住|沉淀|处理经验|处理口径|处理惯例|以往怎么|过去怎么|之前怎么|同类问题|复用经验|团队经验|以往的做法|按惯例|遇到.+怎么办|以前.{0,12}怎么|通常怎么|如何处理.+异常|怎么处理.{0,12}(退款|退货|分摊|差异)|(?:退款|退货|分摊|差异).{0,14}怎么处理/.test(
     q,
   )

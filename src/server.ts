@@ -1,4 +1,6 @@
 import { caseGuidance, recordFeedback } from './knowledge-runs.ts'
+import { assignments } from './objectives.ts'
+import { startPatrol } from './objective-worker.ts'
 import { desk } from './workspace.ts'
 import { founder } from './founder.ts'
 import { workbench } from './foundry-workbench.ts'
@@ -83,6 +85,7 @@ await db`update runs set state='error',error='服务重启，回执待人工核�
 if (c) await recoverHolds(db, c)
 const streams = await jobStreams(db)
 const stopJobs = startWorker(db, c)
+const stopPatrol = startPatrol(db, c)
 const taskBot = await startBot(db, c)
 const stopDelivery = startDelivery(db, c, taskBot)
 const token = randomUUID()
@@ -410,6 +413,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       send(await switchProfile(db, s, user, x))
       return
     }
+    if (path === '/api/objective-tasks') {
+      ensure(active, '请登录工作室', 403)
+      send(await assignments(db, s, active, x))
+      return
+    }
     if (path === '/api/workspace') {
       ensure(active, '请登录工作室', 403)
       send(await desk(db, s, active, x))
@@ -619,6 +627,7 @@ const app = createServer((req, res) => hostRequest.run({}, () => handleRequest(r
 app.listen(port, '127.0.0.1', () => console.log('Ontology Studio', base))
 process.once('SIGTERM', () => {
   stopJobs()
+  stopPatrol()
   stopDelivery()
   taskBot?.close()
   streams.close()

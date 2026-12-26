@@ -139,6 +139,7 @@ export type RequestItem = {
   stale: boolean
 }
 export type Desk = {
+  goals?: import('./objectives.ts').GoalDesk
   memory?: import('./knowledge.ts').Knowledge
   tools: Tool[]
   history: { question: string; when: string }[]

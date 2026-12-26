@@ -1,3 +1,4 @@
+import { PostTasks } from './objective-tasks.tsx'
 import { JobBell } from './jobs.tsx'
 import { workspaceOnly } from '../examples/workspace.ts'
 import { BusinessHome } from './workspace.tsx'
@@ -671,6 +672,9 @@ function App() {
               />
             )}
           </>
+        )}
+        {d.access.current.post && (page === 'runs' || page === 'dispatch') && (
+          <PostTasks d={d} key={[space, d.access.current.key, d.access.version, d.access.subject].join('/')} />
         )}
         {page === 'inbox' && (
           <Inbox

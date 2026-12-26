@@ -1,3 +1,4 @@
+import { goalActions, isGoal, objectives } from './objectives.ts'
 import { planningActions, planExperiments, recordPlans, dismiss } from './experiment-planner.ts'
 import { recommendImpact } from './knowledge-impact.ts'
 import { refine, isRevision, selectReports } from './knowledge-governance.ts'
@@ -25,6 +26,7 @@ const draft = z.strictObject({
 const input = z.discriminatedUnion('action', [
   ...knowledgeActions,
   ...planningActions,
+  ...goalActions,
   z.strictObject({ action: z.literal('status') }),
   z.strictObject({ action: z.literal('ask'), cursor, question: z.string().trim().min(1).max(2000) }),
   z.strictObject({ action: z.literal('forget'), cursor }),
@@ -259,6 +261,7 @@ export async function desk(
           : undefined
       if (
         (x.action === 'status' ||
+          isGoal(x) ||
           x.action === 'planExperiments' ||
           x.action === 'dismissExperiment' ||
           command) &&
@@ -304,6 +307,11 @@ export async function desk(
           '修订或案件已变化，请重新回放',
         )
       }
+      result.goals = await objectives(
+        { tx, who, u, v, g: result.memory?.governance },
+        turns.at(-1)?.question ?? '',
+        isGoal(x) ? x : undefined,
+      )
       return result
     })
   const data = await execute()

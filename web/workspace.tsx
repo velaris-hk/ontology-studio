@@ -1,8 +1,11 @@
+import { GoalBoard } from './objectives.tsx'
+import { goalQuestion } from '../examples/objectives.ts'
 import { MemoryPane, Related } from './knowledge.tsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
   ChartNoAxesCombined,
+  Target,
   BookOpen,
   Check,
   ChevronDown,
@@ -446,6 +449,8 @@ function Results({ w }: { w: Control }) {
   const data = w.board?.result
   const page = usePage(data?.lines ?? [], '查询结果', (x) => x.title + ' ' + x.detail, 5, w.board?.cursor)
   if (!data) return null
+  if (data.type === 'memory' && goalQuestion(w.board?.history.at(-1)?.question ?? ''))
+    return w.board?.goals ? <GoalBoard w={w} key={w.board.cursor} /> : <p>{data.summary}</p>
   return (
     <div className="ws-result">
       <h3>{data.title}</h3>
@@ -507,6 +512,7 @@ export function DeskTools({ w, compact = false }: { w: Control; compact?: boolea
           最近提问
         </button>
       )}
+      {!compact && board?.goals && button('目标与巡检', '目标与巡检', <Target size={15} />)}
       {tools.includes('recall') &&
         button(
           board?.memory?.pending ? '待审核企业知识' : '企业知识',
@@ -554,7 +560,9 @@ export function DeskPanel({
     <section className="ws-panel" aria-label="业务关系助手" aria-busy={w.busy}>
       <div className="ws-heading">
         <div>
-          <h2>业务关系助手</h2>
+          <h2>
+            {board?.goals && goalQuestion(board.history.at(-1)?.question ?? '') ? '目标与巡检' : '业务关系助手'}
+          </h2>
           <p>
             {roleName(d.access.current)}　·　
             {d.access.current.scope === 'orders' ? '仅查看指定订单的记录' : '当前企业的授权记录'}
@@ -601,12 +609,21 @@ export function DeskPanel({
           </button>
         </details>
       )}
-      {board?.result && <p className="ws-user">{board.history.at(-1)?.question}</p>}
+      {board?.result && board.history.at(-1)?.question !== '目标与巡检' && (
+        <p className="ws-user">{board.history.at(-1)?.question}</p>
+      )}
       {board?.result && <Results w={w} />}
       {board?.result && ['records', 'knowledge', 'suggest'].includes(board.result.type) && <Related w={w} />}
       {showingQueue && <Queue w={w} />}
       {children}
-      <DeskTools w={w} />
+      {board?.goals && goalQuestion(board.history.at(-1)?.question ?? '') ? (
+        <details>
+          <summary>其他工作台工具</summary>
+          <DeskTools w={w} />
+        </details>
+      ) : (
+        <DeskTools w={w} />
+      )}
     </section>
   )
 }

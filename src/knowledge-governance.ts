@@ -1,3 +1,4 @@
+import { topicFor } from '../examples/domain-language.ts'
 import {
   trialOptions,
   rolloutSchema,
@@ -391,17 +392,7 @@ export function selectReports(view: Governance | undefined, tokens: string[]) {
 function features(r: Report, index: number) {
   const context = r.title + ' ' + r.guidance
   const m = r.versions[0].metrics
-  const topic = m.period
-    ? '跨期分摊月份'
-    : /分摊|费用|成本/.test(context)
-      ? '成本分摊'
-      : /退货|物流|运单/.test(context)
-        ? '退货物流'
-        : /到账|退款/.test(context)
-          ? '退款到账'
-          : /设备|交接/.test(context)
-            ? '设备交接'
-            : '业务记录'
+  const topic = topicFor(context, m.period)
   const follow = r.versions[0].tracking
   return {
     index,

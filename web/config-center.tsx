@@ -1,3 +1,5 @@
+import { goalQuestion } from '../examples/objectives.ts'
+import { GoalLink } from './objectives.tsx'
 import { DeskPanel, DeskTools, Prompt, useDesk } from './workspace.tsx'
 import { maintenanceQuestion } from '../examples/workspace.ts'
 import { FounderChat, useFounder } from './founder.tsx'
@@ -575,6 +577,7 @@ export function ConfigurationCenter({
             : '正在核对版本…'}
     </div>
   )
+  const inGoals = work.active && work.board?.goals && goalQuestion(work.board.history.at(-1)?.question ?? '')
   const composer = (
     <>
       <form
@@ -614,19 +617,23 @@ export function ConfigurationCenter({
             }
           }}
           placeholder={
-            work.active && !p && !loaded
-              ? '输入记录名称、编号，或继续询问这条记录的依据…'
-              : chatting
-                ? chat.last
-                  ? '继续提问，或描述需要调整的配置…'
-                  : chat.view?.published
-                    ? '输入编号查记录，或描述要分析的数据、要修改的规则…'
-                    : '例如，按仓库编号关联商品清单和仓库资料…'
-                : reading
-                  ? '继续追问，或说明想修改哪一项…'
-                  : p
-                    ? '补充条件，或说明要调整的内容…'
-                    : '例如，退款到账由谁审核？如果把未分摊上限调到 12 元，哪些订单会受影响？'
+            inGoals
+              ? '描述指标、目标值和复盘周期，例如 30 天内将字段完整率提升至 95%…'
+              : work.active && !p && !loaded
+                ? '输入记录名称、编号，或继续询问这条记录的依据…'
+                : chatting
+                  ? chat.last
+                    ? '继续提问，或描述需要调整的配置…'
+                    : chat.view?.published
+                      ? '输入编号查记录，或描述要分析的数据、要修改的规则…'
+                      : '例如，按仓库编号关联商品清单和仓库资料…'
+                  : reading
+                    ? '继续追问，或说明想修改哪一项…'
+                    : p
+                      ? '补充条件，或说明要调整的内容…'
+                      : counts?.linked
+                        ? '例如，退款到账由谁审核？如果把未分摊上限调到 12 元，哪些订单会受影响？'
+                        : '描述要维护的对象、关系与资料，或设定一项目标…'
           }
           maxLength={chatting ? 2000 : 2500}
           value={text}
@@ -634,11 +641,13 @@ export function ConfigurationCenter({
           onChange={(e) => edit(e.target.value)}
         />
         <div className="cc-line">
-          <Materials
-            sample={d.space.id === 'haohu'}
-            busy={!!busy}
-            run={(params) => void act('discover', params)}
-          />
+          {!inGoals && (
+            <Materials
+              sample={d.space.id === 'haohu'}
+              busy={!!busy}
+              run={(params) => void act('discover', params)}
+            />
+          )}
           <button
             className="primary"
             disabled={
@@ -663,26 +672,32 @@ export function ConfigurationCenter({
           </button>
         </div>
       </form>
-      <div className="cc-policy">
-        <small>
-          {work.active ? '记录与关联' : chatting ? '业务图谱问答' : board?.provider ? '智能配置' : '本地查询'}
-          {board?.engines && board.provider ? ' · 自动调度' : ''}
-        </small>
-        <small>
-          {work.active
-            ? '当前企业内查询。新增关联需要经过核对和审核。'
-            : chatting
-              ? '只查询当前企业已发布的图谱。变更须由他人审核。'
-              : loaded
-                ? board?.engines
-                  ? '按需调用建模引擎，发送制度、规则和字段信息。历史明细留在本地。'
-                  : '生成时发送需求、制度、规则和字段信息。历史明细留在本地。'
-                : board?.provider
-                  ? '模型读取对话和配置摘要，订单明细留在本地。'
-                  : '未启用模型，可查询当前配置。'}
-          {p && step > 1 ? '重新生成会撤回当前审核。' : ''}
-        </small>
-      </div>
+      {inGoals ? (
+        <div className="cc-policy">
+          <small>仅使用已授权数据。目标和实验分开送审。</small>
+        </div>
+      ) : (
+        <div className="cc-policy">
+          <small>
+            {work.active ? '记录与关联' : chatting ? '业务图谱问答' : board?.provider ? '智能配置' : '本地查询'}
+            {board?.engines && board.provider ? ' · 自动调度' : ''}
+          </small>
+          <small>
+            {work.active
+              ? '当前企业内查询。新增关联需要经过核对和审核。'
+              : chatting
+                ? '只查询当前企业已发布的图谱。变更须由他人审核。'
+                : loaded
+                  ? board?.engines
+                    ? '按需调用建模引擎，发送制度、规则和字段信息。历史明细留在本地。'
+                    : '生成时发送需求、制度、规则和字段信息。历史明细留在本地。'
+                  : board?.provider
+                    ? '模型读取对话和配置摘要，订单明细留在本地。'
+                    : '未启用模型，可查询当前配置。'}
+            {p && step > 1 ? '重新生成会撤回当前审核。' : ''}
+          </small>
+        </div>
+      )}
       {!board?.provider && board && loaded && <p>生成方案前请在服务端启用模型并重启工作台。</p>}
     </>
   )
@@ -836,6 +851,9 @@ export function ConfigurationCenter({
                   {composer}
                 </>
               )}
+              {work.enabled && !work.active && !loaded && !reading && !text && !chat.running && !chat.last && (
+                <GoalLink w={work} />
+              )}
               {work.enabled &&
                 !work.active &&
                 !loaded &&
@@ -847,7 +865,6 @@ export function ConfigurationCenter({
                     open={
                       work.todo > 0 ||
                       !!work.board?.memory?.governance?.reviews ||
-                      !!work.board?.memory?.governance?.alerts ||
                       (!chatting && !d.integration && !text) ||
                       undefined
                     }

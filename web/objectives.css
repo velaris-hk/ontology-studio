@@ -1,0 +1,443 @@
+.cc .goal-link {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 13px 17px;
+  margin: 16px 0 0;
+  color: #fbf6e6;
+  background: #143d32;
+  border: 1px solid #143d32;
+  border-radius: 12px;
+  box-shadow: none;
+  height: auto;
+  white-space: normal;
+  text-align: left;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+.cc .goal-link:hover {
+  background: #214e3d;
+  border-color: #214e3d;
+}
+.cc .goal-link strong {
+  white-space: nowrap;
+}
+.cc .goal-link span {
+  flex: 1;
+  font-size: 13px;
+  color: #e1eddd;
+}
+.cc .goal-link svg:last-child {
+  transition: transform 0.25s ease;
+}
+.cc .goal-link:hover svg:last-child {
+  transform: translate(2px, -2px);
+}
+.cc .goals {
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  --pine: #133d32;
+  --rule: #d6e0d7;
+}
+.goal-stack {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.goal-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr minmax(230px, 43%);
+  padding: 10px 20px 10px 32px;
+  border-radius: 18px;
+  background: #103a30;
+  color: #fffefa;
+}
+.goal-hero::before {
+  content: '';
+  z-index: -1;
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 85% 15%, #325946 0%, transparent 62%),
+    radial-gradient(#a9c9a525 0.8px, transparent 0.8px) 0 0/14px 14px;
+}
+.goal-info {
+  padding-block: 14px;
+  min-width: 0;
+}
+.cc .goals .goal-info h3 {
+  font:
+    500 22px/1.4 'Songti SC',
+    'STSong',
+    serif;
+  margin: 14px 0 0;
+  color: #e2ecd9;
+  letter-spacing: 0.045em;
+}
+.goal-state,
+.goal-value,
+.goal-schedule,
+.goal-work h3,
+.goal-preview > strong {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.goal-state {
+  color: #f3cf87;
+  font-size: 13px;
+  letter-spacing: 0.07em;
+}
+.goal-value {
+  font:
+    normal clamp(32px, 5.8cqi, 51px)/1.18 Georgia,
+    'Songti SC',
+    serif;
+  margin: 5px 0 16px;
+  gap: 14px;
+}
+.goal-value span {
+  color: #dfebd8;
+  font: 500 14px/1.45 system-ui;
+}
+.goal-caption {
+  font-size: 13px;
+  line-height: 1.8;
+  color: #c0d6c6;
+}
+.goal-orbit {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  justify-self: center;
+  height: auto;
+}
+.goal-arc {
+  animation: trace-goal 0.94s cubic-bezier(0.2, 0.75, 0.21, 1) both;
+}
+@keyframes trace-goal {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+.goal-reveal,
+.goal-preview,
+.goal-plan[open] > .goal-stack,
+.goal-hero .goal-info {
+  animation: goal-arrive 0.29s cubic-bezier(0.18, 0.8, 0.26, 1) both;
+}
+@keyframes goal-arrive {
+  from {
+    transform: translateY(5px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.goal-schedule {
+  font-size: 13px;
+  color: #516859;
+  gap: 4px 14px;
+}
+.goal-schedule span + span:before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  height: 11px;
+  border-left: 1px solid #aec0b2;
+  margin-right: 13px;
+}
+.goal-tabs {
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--rule);
+}
+.cc .goals .goal-tabs button {
+  position: relative;
+  background: none;
+  padding: 8px 1px 11px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: #526457;
+  font-size: 14px;
+}
+.cc .goals .goal-tabs button[aria-pressed='true'] {
+  color: var(--pine);
+  font-weight: 650;
+}
+.goal-tabs button::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transition: transform 0.21s;
+}
+.goal-tabs button:is(:hover, [aria-pressed='true'])::after {
+  transform: scaleX(1);
+}
+.goal-split > div:not(.list-page) {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.4fr;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 14px;
+}
+.goal-split span {
+  text-align: right;
+  color: #113b30;
+  font-weight: 600;
+}
+.goal-split small {
+  font-weight: 400;
+}
+.cc .goals summary,
+.goal-work summary {
+  cursor: pointer;
+  color: #245641;
+  font-weight: 550;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.cc .goals summary + p {
+  margin-top: 7px;
+}
+.goal-plan {
+  border-bottom: 1px solid var(--rule);
+  padding: 0 0 12px;
+}
+.goal-plan > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.goal-plan > summary span {
+  display: grid;
+  gap: 4px;
+}
+.goal-plan > summary strong {
+  font-size: 16px;
+  color: var(--pine);
+}
+.goal-plan > summary svg {
+  transition: transform 0.2s;
+  flex-shrink: 0;
+}
+.goal-plan[open] > summary svg {
+  transform: rotate(180deg);
+}
+.goal-plan > .goal-stack {
+  margin-top: 14px;
+  font-size: 14px;
+}
+.goal-plan ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.goal-plan li {
+  position: relative;
+  border-left: 1px solid #b3ccb7;
+  margin-left: 6px;
+  padding: 0 0 15px 19px;
+  line-height: 1.5;
+}
+.goal-plan li:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.goal-plan li:before {
+  content: '';
+  position: absolute;
+  border: 2px solid #9aaf9a;
+  background: #fff;
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+  left: -5px;
+  top: 6px;
+}
+.goal-plan li[data-done='true']:before {
+  background: #295a43;
+  border-color: #295a43;
+}
+.goal-plan li[data-current='true']:before {
+  border-color: #936520;
+  box-shadow: 0 0 0 4px #efe1c6;
+}
+.goal-decision,
+.goal-preview,
+.goal-work {
+  border: 1px solid #d3e1d4;
+  background: #f1f5ee;
+  padding: 16px 18px;
+  border-radius: 12px;
+}
+.goal-work {
+  margin-block: 10px 18px;
+}
+.goal-work :is(details, p) {
+  margin-top: 10px;
+}
+.goal-work input {
+  width: min(100%, 420px);
+}
+.goal-decision label {
+  font-size: 13px;
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.cc .ws-panel .goals input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: #174f42;
+  vertical-align: middle;
+}
+.cc .goals label {
+  color: #3c574a;
+  font-size: 13px;
+}
+.cc .goals label select {
+  margin-top: 6px;
+}
+@container (max-width:580px) {
+  .goal-hero {
+    padding: 12px 18px;
+    grid-template-columns: minmax(0, 1fr) 36%;
+  }
+  .goal-hero .goal-orbit {
+    width: 145%;
+    max-width: 250px;
+  }
+  .goal-value {
+    font-size: 31px;
+    gap: 3px;
+    align-items: start;
+    flex-direction: column;
+  }
+  .goal-split > div:not(.list-page) {
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .goal-split small {
+    grid-row: 2;
+  }
+  .goal-split span {
+    grid-area: 1/2/3/3;
+  }
+  .goal-tabs {
+    gap: 10px;
+    justify-content: space-between;
+  }
+  .cc .goals .goal-tabs button {
+    font-size: 13px;
+  }
+  .goal-caption {
+    font-size: 12px;
+  }
+  .goal-schedule span + span:before {
+    display: none;
+  }
+  .goal-schedule {
+    gap: 4px 12px;
+  }
+  .goal-decision,
+  .goal-preview {
+    padding: 12px;
+  }
+}
+@container (max-width:370px) {
+  .goal-hero .goal-orbit {
+    width: 168%;
+  }
+  .goal-hero {
+    padding: 6px 14px;
+  }
+  .goal-state {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  .cc .goals .goal-info h3 {
+    font-size: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .goals *,
+  .goals *::after,
+  .cc .goal-link,
+  .cc .goal-link svg:last-child {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+.goal-split > div:not(.list-page) {
+  position: relative;
+}
+.goal-tick {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: #bd8241;
+  transform-origin: left;
+  animation: goal-sweep 0.58s cubic-bezier(0.2, 0.72, 0.29, 1) both;
+}
+.goal-tick[data-met='true'] {
+  background: #448364;
+}
+@keyframes goal-sweep {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .goal-tick {
+    animation: none;
+  }
+}
+
+.cc .goal-link svg:first-child,
+.goal-mini {
+  color: #ebcf90;
+}
+.goal-mini polyline {
+  stroke-dasharray: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .goal-link:hover .goal-mini polyline,
+  .goal-link:focus-visible .goal-mini polyline {
+    animation: goal-trend 0.62s cubic-bezier(0.24, 0.7, 0.32, 1);
+  }
+  @keyframes goal-trend {
+    from {
+      stroke-dashoffset: 1;
+    }
+  }
+}
+@media (max-width: 660px) {
+  .goal-mini {
+    display: none;
+  }
+}

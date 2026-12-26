@@ -1,24 +1,33 @@
 // Forecast rounds use identical returns. Later controlled trials script specific rework patterns.
 import { round, version, direct } from './trial-fixture.mjs'
-export const optimize = ['baseline', 'a', 'b'].find((tag) => process.argv.includes('--optimize-' + tag))
-export const allocated = (node) => !!round || (!!optimize && (node === 'O04' || optimize !== 'baseline'))
+const followup = process.argv.includes('--goals-followup')
+const goals = followup || process.argv.includes('--goals')
+export const optimize = goals
+  ? 'goals'
+  : ['baseline', 'a', 'b'].find((tag) => process.argv.includes('--optimize-' + tag))
+export const allocated = (node) =>
+  goals ? followup || node !== 'R12' : !!round || (!!optimize && (node === 'O04' || optimize !== 'baseline'))
 export const stage = (node) => (optimize && node === 'O04' ? 2 : 1)
 export const firstPass = (node, arm) =>
-  allocated(node) && (round ? direct(node, arm) : node !== 'R12' && arm === 'variant')
+  allocated(node) && (round ? direct(node, arm) : (followup || node !== 'R12') && arm === 'variant')
 export const afterImpact = !!optimize || !!round || process.argv.includes('--impact-after')
 export const impact = afterImpact || process.argv.includes('--impact-before')
-export const impactPrefix = optimize
-  ? 'opt30-' + optimize + '-'
-  : round
-    ? 'trial29-' + round + '-'
-    : afterImpact
-      ? 'impact28-after-'
-      : 'impact28-before-'
+export const impactPrefix = followup
+  ? 'goals31-followup-'
+  : goals
+    ? 'goals31-'
+    : optimize
+      ? 'opt30-' + optimize + '-'
+      : round
+        ? 'trial29-' + round + '-'
+        : afterImpact
+          ? 'impact28-after-'
+          : 'impact28-before-'
 export const fields = { O04: '退货运单号', O09: '支付流水号', R12: '分摊批次号' }
 export const returnNote = (node) => '演练，未核对' + fields[node] + '，请退回补交。'
 export const edition = (node, arm) =>
   optimize
-    ? { O04: 2, O09: 4, R12: 5 }[node] + Number(arm === 'variant')
+    ? { O04: 2, O09: 4, R12: goals ? 7 : 5 }[node] + Number(arm === 'variant')
     : round
       ? version(node, arm)
       : (node === 'R12' ? 2 : 1) + Number(afterImpact)

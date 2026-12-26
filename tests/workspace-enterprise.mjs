@@ -325,6 +325,49 @@ try {
   } finally {
     await other.close()
   }
+  if (!pilot) {
+    await role('owner')
+    await label('业务需求').fill('30 天内将资料覆盖率提升至 100%，每天巡检，每周复盘')
+    await click('发送')
+    const goals = panel.locator('.goals')
+    await goals
+      .getByText(/资料覆盖率.*50%/)
+      .first()
+      .waitFor()
+    await click('提交目标审核')
+    await goals
+      .getByText(/等待审核/)
+      .first()
+      .waitFor()
+    await role('reviewer', '审核人')
+    await ask('本体目标')
+    await goals.getByLabel('处理意见').first().fill('按当前本体和已发布资料核对')
+    await click('审核通过并启动')
+    await goals
+      .getByText(/巡检中/)
+      .first()
+      .waitFor()
+    await goals
+      .getByText(/第 1 次巡检/)
+      .first()
+      .waitFor()
+    await screen('objectives')
+    await role('owner')
+    await label('业务需求').fill('目标与巡检')
+    await click('发送')
+    await click('生成复盘')
+    await goals.getByRole('button', { name: /复盘报告 · 1/ }).click()
+    await goals.getByText(/偏离目标，目标/).waitFor()
+    await click('目标进度')
+    await goals.getByText('审核记录与巡检管理').click()
+    await goals.getByLabel('处理意见').fill('已核对演练结果')
+    await click('结束目标')
+    await goals
+      .getByText(/已结束/)
+      .first()
+      .waitFor()
+    console.log('PASS standalone ontology goal, second reviewer, background worker and recap')
+  }
   await label('切换工作区').selectOption('haohu')
   await p.locator('.cc-top p').filter({ hasText: '皓湖' }).waitFor()
   assert.doesNotMatch(await p.locator('.cc').innerText(), /包装机|设备验收清单|一号车间/)
