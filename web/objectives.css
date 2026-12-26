@@ -5,7 +5,7 @@
   align-items: center;
   justify-content: flex-start;
   padding: 13px 17px;
-  margin: 16px 0 0;
+  margin: 0 0 22px;
   color: #fbf6e6;
   background: #143d32;
   border: 1px solid #143d32;
@@ -23,6 +23,7 @@
   border-color: #214e3d;
 }
 .cc .goal-link strong {
+  color: #fbf6e6;
   white-space: nowrap;
 }
 .cc .goal-link span {

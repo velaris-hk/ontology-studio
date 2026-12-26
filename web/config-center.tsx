@@ -826,6 +826,12 @@ export function ConfigurationCenter({
         <div className="cc-home">
           {owner ? (
             <>
+              {work.enabled &&
+                !work.active &&
+                !loaded &&
+                !reading &&
+                !chat.running &&
+                !chat.last?.questions.length && <GoalLink w={work} />}
               {work.active && !reading && !loaded ? (
                 <DeskPanel w={work} owner>
                   {composer}
@@ -850,9 +856,6 @@ export function ConfigurationCenter({
                   )}
                   {composer}
                 </>
-              )}
-              {work.enabled && !work.active && !loaded && !reading && !text && !chat.running && !chat.last && (
-                <GoalLink w={work} />
               )}
               {work.enabled &&
                 !work.active &&

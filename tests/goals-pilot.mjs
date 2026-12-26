@@ -357,7 +357,13 @@ async function track(lab) {
     ),
   )
   await show()
-  let d = await ask('目标与巡检', true)
+  const shortcut = p.locator('.goal-link')
+  await shortcut.waitFor()
+  assert.equal(
+    await shortcut.locator('strong').evaluate((el) => getComputedStyle(el).color),
+    'rgb(251, 246, 230)',
+  )
+  let d = await doAction('ask', () => shortcut.click())
   await tab('目标进度')
   const g = goal(d)
   assert.equal(g.baseline.n, 60)
