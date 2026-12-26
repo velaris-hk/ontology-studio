@@ -1,3 +1,4 @@
+import { desk } from './workspace.ts'
 import { founder } from './founder.ts'
 import { workbench } from './foundry-workbench.ts'
 import { startBot } from './job-feishu.ts'
@@ -231,7 +232,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
         const baseState = await readState(
           tx,
           s,
-          a.post || restricted(user.view.current) ? { ...a, role: 'viewer' } : a,
+          a.post || restricted(user.view.current) || user.view.current.key === 'operator'
+            ? { ...a, role: 'viewer' }
+            : a,
         )
         const scenarios = await tx`select * from scenarios where space=${s} order by code`
         const pinned = z.uuid().safeParse(url.searchParams.get('case'))
@@ -402,6 +405,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
         )
       }
       send(await switchProfile(db, s, user, x))
+      return
+    }
+    if (path === '/api/workspace') {
+      ensure(active, '请登录工作室', 403)
+      send(await desk(db, s, active, x))
       return
     }
     ensure(a.role !== 'viewer', '当前为只读身份', 403)

@@ -86,7 +86,7 @@ try {
   await p.locator('option[value="' + space + '"]').waitFor({ state: 'attached' })
   await p.getByLabel('切换工作区').selectOption(space)
   await p.waitForFunction((s) => sessionStorage.getItem('workspace') === s, space)
-  await navigate(p, '自动建模')
+  await navigate(p, '从资料建模')
   await btn('开始提取').waitFor()
   await shot('intake')
   await p.getByLabel('选择建模资料').setInputFiles(paths)

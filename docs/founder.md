@@ -2,14 +2,14 @@
 
 [简体中文操作说明](#简体中文操作说明) · [Workspace setup](foundry-workbench.md) · [AI orchestration](orchestration.md)
 
-Open **本体工作室 → 本体助手** at `/#center`. Describe the goal in Chinese. The same page can collect sources, show a graph answer, open a configuration proposal, run a simulation and present the next decision. The model can ask a question. The person who reviews a change must be different from its author.
+Open **业务工作台 → 业务关系助手** at `/#center`. Describe the goal in Chinese. The same page can collect sources, show a graph answer, open a configuration proposal, run a simulation and present the next decision. The model can ask a question. The person who reviews a change must be different from its author.
 
 ## Enable the assistant
 
 1. Follow [Configure a target](foundry-workbench.md#configure-a-target). Dedicate a Helix workspace and a scoped service identity to the enterprise. Check that Founder, the Analyst worker and a compatible model are available in Helix. Enable the Studio model gateway for language-based configuration changes.
 2. Add `"founder": true` to the chosen object in the private target inventory. The default is off. Keep the inventory and key file at mode `0600`. The browser cannot choose an origin, supply credentials or submit native thread IDs.
 3. Sign in as an unrestricted owner with access to Studio, source materials, downloads and applications. A reviewer sees the review controls. A restricted profile cannot query Founder. The flag grants read access to a **whole Helix workspace** through the service identity. Use it only if the owner may read all the material there. The model's page context provides a starting point for queries. It cannot enforce per-row access.
-4. On an empty space choose **根据资料建模**, bind the authorized target, select at least two document sets or a synchronized connector, and review the goal. After binding, the selected target itself must permit Founder. Turning off the assistant leaves the approved graph and the conventional workbench available.
+4. On an empty space choose **用资料生成图谱**, bind the authorized target, select at least two document sets or a synchronized connector, and review the goal. After binding, the selected target itself must permit Founder. Turning off the assistant leaves the approved graph and the conventional workbench available.
 
 ## What happens to a request
 
@@ -20,7 +20,7 @@ Open **本体工作室 → 本体助手** at `/#center`. Describe the goal in Ch
 | “把巡检记录的工时字段改为当班巡检时长。” | The [configuration center](../src/config-center.ts) queries or prepares a versioned proposal. Review the change, simulate its effects and submit it. The [job runner](jobs.md) can continue eligible work when delegation is active. |
 | “确认发布。” | A message alone cannot approve or publish. The authorized reviewer checks the exact evidence in Studio. After approval the owner confirms publication. A graph release and a configuration release have independent versions. |
 
-An attachment in the materials panel uses the existing [business intake](implementation.md) and [modeling orchestration](orchestration.md). For a Helix graph, select **根据资料建模** and upload the intended files inside that card. This keeps the source set explicit. A graph answer never applies a configuration change.
+An attachment in the materials panel uses the existing [business intake](implementation.md) and [modeling orchestration](orchestration.md). For a Helix graph, select **用资料生成图谱** and upload the intended files inside that card. This keeps the source set explicit. A graph answer never applies a configuration change.
 
 ### State and recovery
 
@@ -74,7 +74,7 @@ The blank equipment enterprise used three devices, two workshops and 60 total ho
 ## 简体中文操作说明
 
 1. 管理员按[工作区绑定说明](foundry-workbench.md#简体中文操作说明)配置独立的 Helix 工作区，在对应授权项加上 `"founder": true`。只有可以查看整个目标工作区的所有者才适合开通。撤回这项授权后，已发布图谱仍可按原流程使用。
-2. 打开「本体工作室」中的「本体助手」。输入“用设备表和车间表建模，按车间编码关联”。在当前页选择建模资料，核对字段、关系和追问。首次装载和图谱发布分别送审。
+2. 打开「业务工作台」中的「业务关系助手」。输入“用设备表和车间表建模，按车间编码关联”。在当前页选择建模资料，核对字段、关系和追问。首次导入和图谱发布分别送审。
 3. 发布后问“每个车间有几台设备，总工时是多少”。可展开图谱依据，继续追问或停止回答。皓湖演练的经营贡献按原生工作流与 Agent 分列，先看核算表，再按需查看模型解读。
 4. 输入“把巡检记录的工时字段改为当班巡检时长”。核对影响，模拟验证后送审。审核人独立确认，所有者再发布。纯文字指令不能跳过审核。配置发布保留原图谱版本。
 5. 页面刷新后会重新读取最近对话。遇到版本变化先核对当前工作区和已发布图谱。建模操作中断后使用「核对并恢复」，避免重复提交。

@@ -48,8 +48,8 @@ export function StudioHeader({
   return (
     <div className="studio-heading">
       <div>
-        <h1>本体工作室</h1>
-        <p>查询现有配置，或描述一次业务调整。</p>
+        <h1>业务关系助手</h1>
+        <p>查记录、找依据，或描述想调整的业务规则。</p>
       </div>
       {linked && (
         <div className="survey" role="group" aria-label="按场景提问">

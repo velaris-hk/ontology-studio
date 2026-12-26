@@ -1,0 +1,235 @@
+import { z } from 'zod'
+import { toolsFor, type Tool, type Desk, type RequestItem, type Stage } from '../examples/workspace.ts'
+import type { Access } from './access.ts'
+import { addLink, lock } from './catalog.ts'
+import { audit, type Pool } from './db.ts'
+import { verifyAccess } from './foundry-workbench.ts'
+import { assertSafe } from './implementation.ts'
+import { digest } from '../integrations/engines/snapshot.ts'
+import { key, ensure } from './shared.ts'
+import { assess, scopedData, type Scope } from './workspace-data.ts'
+import { answer, interpret, type Recall } from './workspace-query.ts'
+import { checkRequest } from './permissions.ts'
+const cursor = z.string().regex(/^[a-f0-9]{64}$/)
+const draft = z.strictObject({
+  fromId: z.uuid(),
+  toId: z.uuid(),
+  relation: key,
+  basis: z.string().trim().min(3).max(120),
+})
+const input = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('status') }),
+  z.strictObject({ action: z.literal('ask'), cursor, question: z.string().trim().min(1).max(2000) }),
+  z.strictObject({ action: z.literal('forget'), cursor }),
+  z.strictObject({ action: z.literal('preview'), cursor, draft }),
+  z.strictObject({ action: z.literal('propose'), cursor, draft, stamp: cursor, id: z.uuid() }),
+  z.strictObject({
+    action: z.literal('move'),
+    cursor,
+    check: cursor,
+    id: z.uuid(),
+    revision: z.number().int().positive(),
+    step: z.enum(['prepare', 'approve', 'return', 'publish']),
+    note: z.string().trim().min(3).max(240),
+  }),
+])
+type Item = {
+  id: string
+  from_id: string
+  to_id: string
+  relation: string
+  basis: string
+  revision: number
+  stage: Stage
+  snapshot: string
+  model_rev: number
+  note: string
+  author: string
+  prepared_by: string | null
+  reviewer: string | null
+  impact: string
+}
+function inspect(v: Scope, r: Item, user: string, tools: Tool[]): RequestItem | undefined {
+  const mine = r.author === user
+  const left = v.records.get(r.from_id),
+    right = v.records.get(r.to_id)
+  if (
+    !left ||
+    !right ||
+    (!(mine && tools.includes('suggest')) && !tools.some((t) => ['prepare', 'review', 'publish'].includes(t)))
+  )
+    return
+  const d = { fromId: r.from_id, toId: r.to_id, relation: r.relation, basis: r.basis }
+  const current = assess(v, d)
+  const active = r.stage !== 'returned' && r.stage !== 'published'
+  const stale =
+    active &&
+    (v.rev !== r.model_rev ||
+      current.exists ||
+      (r.stage !== 'proposed' &&
+        tools.some((t) => ['review', 'prepare', 'publish'].includes(t)) &&
+        current.stamp !== r.snapshot))
+  const canCheck = tools.includes('review') && !mine && r.prepared_by !== user
+  const next =
+    r.stage === 'proposed' && tools.includes('prepare')
+      ? 'prepare'
+      : r.stage === 'pending' && canCheck
+        ? 'review'
+        : r.stage === 'approved' && tools.includes('publish') && r.reviewer !== user
+          ? 'publish'
+          : undefined
+  return {
+    id: r.id,
+    revision: r.revision,
+    check: digest(JSON.stringify([user, r.id, r.revision, current.stamp])),
+    from: current.from,
+    to: current.to,
+    label: current.label,
+    basis: r.basis,
+    mine,
+    stage: r.stage,
+    note: r.note,
+    stale,
+    next: stale ? undefined : next,
+    canReturn: active && (!!next || (tools.includes('prepare') && stale)),
+    impact: active ? current.impact : '仅涉及这两条记录及其关联。',
+  }
+}
+export async function desk(
+  db: Pool,
+  s: string,
+  u: Access,
+  body: unknown,
+  send: typeof fetch = fetch,
+): Promise<Desk> {
+  const p = u.view.current,
+    tools = toolsFor(p)
+  checkRequest(p, '/api/workspace')
+  ensure(
+    u.spaces.some((a) => a.id === s) &&
+      u.identity.user.status === 'active' &&
+      u.view.subject === u.identity.user.key,
+    '当前工作区不可用',
+    403,
+  )
+  const x = input.parse(body)
+  assertSafe(x)
+  const issuer = u.identity.issuer
+  // The local sandbox simulates different people. On SSO a profile switch never changes the principal.
+  const member =
+    u.identity.user.local && (u.view.mode === 'demo' || u.view.mode === 'local_implicit')
+      ? u.actor.id
+      : u.identity.user.key
+  const version = u.view.version
+  const guard = (t: Tool) => ensure(tools.includes(t), '当前身份未获此操作权限', 403)
+  await verifyAccess(db, s, u)
+  const intent = x.action === 'ask' ? await interpret(x.question, send) : null
+  return db.begin(async (tx) => {
+    if (x.action === 'status') await tx`select id from spaces where id=${s} for share`
+    else await lock(tx, s)
+    await verifyAccess(tx, s, u)
+    ensure(u.session.selected.get(s) === p.key, '当前身份已切换，请刷新后重试', 403)
+    const [stored] = await tx`select turns,revision from workspace_recall where space=${s} and issuer=${issuer}
+  and member=${member} and profile=${p.key} and policy=${version}`
+    let turns: Recall[] = stored?.turns ?? [],
+      revision: number = stored?.revision ?? 0
+    const mark = () =>
+      digest(JSON.stringify([s, issuer, member, p.key, version, tools, p.orders, p.entries, p.scope, revision]))
+    if ('cursor' in x) ensure(x.cursor === mark(), '身份、范围或对话已变化，请刷新后继续')
+    const v = await scopedData(tx, s, p, tools.includes('knowledge'))
+    const result: Desk = { cursor: mark(), tools, requests: [], history: [] }
+    if (x.action === 'ask' || x.action === 'forget') {
+      if (x.action === 'forget') {
+        turns = []
+        await tx`delete from workspace_recall where space=${s} and issuer=${issuer} and member=${member}
+           and profile=${p.key} and policy<${version}`
+      } else {
+        const previous = turns.at(-1)?.focus
+        result.result = answer(v, tools, intent!, x.question, previous)
+        turns = [
+          ...turns.slice(-7),
+          { question: x.question, when: new Date().toISOString(), intent: intent!, focus: result.result.focus },
+        ]
+      }
+      await tx`insert into workspace_recall(space,issuer,member,profile,policy,revision,turns)
+    values(${s},${issuer},${member},${p.key},${version},${++revision},${tx.json(turns)})
+    on conflict (space,issuer,member,profile,policy) do update set turns=excluded.turns, revision=excluded.revision,changed_at=now()`
+      result.cursor = mark()
+    }
+    result.history = turns.map(({ question, when }) => ({ question, when }))
+    if (x.action === 'preview' || x.action === 'propose') {
+      guard('suggest')
+      const d = x.draft
+      const a = assess(v, d)
+      const stamp = digest(JSON.stringify([mark(), a.stamp]))
+      if (x.action === 'preview') {
+        ensure(!a.exists, '这两条记录已有相同关联，无需重复添加')
+        result.preview = { ...a, stamp }
+      } else {
+        const [old] = await tx<
+          Item[]
+        >`select * from relationship_requests where space=${s} and issuer=${issuer} and id=${x.id}`
+        if (old)
+          ensure(
+            old.author === member &&
+              old.from_id === d.fromId &&
+              old.to_id === d.toId &&
+              old.basis === d.basis &&
+              old.relation === d.relation,
+            '请求内容已变化，请重新核对',
+          )
+        else {
+          ensure(!a.exists && stamp === x.stamp, '影响范围发生变化，请重新核对')
+          const [created] =
+            await tx`insert into relationship_requests(space,issuer,id,author,profile,from_id,to_id,relation,basis,model_rev,snapshot,impact,stage)
+       values(${s},${issuer},${x.id},${member},${p.key},${d.fromId},${d.toId},${d.relation},${d.basis},${v.rev},${a.stamp},${a.impact},'proposed')
+       on conflict do nothing returning id`
+          ensure(created, '这个关联已有建议正在办理')
+          await audit(tx, s, u.actor.id, '提交关联建议', x.id)
+        }
+      }
+    }
+    if (x.action === 'move') {
+      const [r] = await tx<
+        Item[]
+      >`select * from relationship_requests where space=${s} and issuer=${issuer} and id=${x.id} for update`
+      const shown = r && inspect(v, r, member, tools)
+      ensure(shown, '找不到可办理的变更', 403)
+      ensure(r.revision === x.revision && shown.check === x.check, '变更已由其他人处理，请刷新')
+      ensure(
+        x.step === 'return' ? shown.canReturn : shown.next === (x.step === 'approve' ? 'review' : x.step),
+        '当前身份或变更状态不允许这项操作，请核对影响范围',
+        403,
+      )
+      const next = (
+        { prepare: 'pending', approve: 'approved', publish: 'published', return: 'returned' } as const
+      )[x.step]
+      const d = { fromId: r.from_id, toId: r.to_id, relation: r.relation, basis: r.basis }
+      const checked = assess(v, d)
+      const link = x.step === 'publish' ? await addLink(tx, s, u.actor, d) : null
+      await tx`update relationship_requests set stage=${next},revision=revision+1,note=${x.note},
+    prepared_by=${x.step === 'prepare' ? member : r.prepared_by},reviewer=${x.step === 'approve' ? member : r.reviewer},
+    snapshot=${x.step === 'prepare' ? checked.stamp : r.snapshot},impact=${x.step === 'prepare' ? checked.impact : r.impact},
+    link_id=${link?.id ?? null},published_by=${link ? member : null},changed_at=now()
+    where space=${s} and issuer=${issuer} and id=${x.id} and revision=${x.revision}`
+      const action = (
+        {
+          prepare: '关联核对送审',
+          approve: '关联审核通过',
+          return: '退回关联建议',
+          publish: '发布关联',
+        } as const
+      )[x.step]
+      await audit(tx, s, u.actor.id, action, x.id, { note: x.note, revision: x.revision + 1 })
+    }
+    const inbox = await tx<Item[]>`select * from relationship_requests where space=${s} and issuer=${issuer}
+   and (${tools.some((t) => ['prepare', 'review', 'publish'].includes(t))} or author=${member})
+   order by stage in ('published','returned'),changed_at desc`
+    result.requests = inbox.flatMap((r) => inspect(v, r, member, tools) ?? [])
+    if (x.action === 'status' && turns.length) {
+      const prior = turns.at(-1)!
+      result.result = answer(v, tools, prior.intent, prior.question, prior.focus)
+    }
+    return result
+  })
+}

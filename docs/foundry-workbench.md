@@ -32,7 +32,7 @@ Rebinding rotates the revision and clears the active publication pointer. Previo
 
 ## Operate and recover
 
-Open **本体工作室 → 本体建模**. A provisioned empty space opens the workbench directly by default. With Founder enabled, choose **根据资料建模** in the conversation. The separate **本体引擎演练** control continues to use the signed Haohu exercise.
+Open **业务工作台 → 管理业务图谱**. A provisioned empty space opens the workbench directly by default. With Founder enabled, choose **用资料生成图谱** in the conversation. The separate **本体引擎演练** control continues to use the signed Haohu exercise.
 
 | Step | What Studio checks |
 | --- | --- |
@@ -69,7 +69,7 @@ The following optional pilot requires an isolated local Zhimai company and two p
 
 ## 简体中文操作说明
 
-在「本体工作室」选择「本体建模」，建模管理员绑定已授权的本体。空白工作区首次进入时直接显示建模步骤。可以上传两份 CSV，分别命名为 `stock.csv` 和 `depots.csv`。
+在「业务工作台」选择「管理业务图谱」，建模管理员绑定已授权的本体。空白工作区首次进入时直接显示建模步骤。可以上传两份 CSV，分别命名为 `stock.csv` 和 `depots.csv`。
 
 ```csv
 sku,depot,units
@@ -85,7 +85,7 @@ A2,Hangzhou
 
 建模需求可以写成「按 sku 识别 StockItem，按 code 识别 Depot。保留整数库存 units，用 stored_in 关联商品与仓库。只用这两份资料。」
 
-首次装载前，资料审核员核对对象和关系。建模管理员确认装载，核对图谱后送审。审核员通过后，管理员再确认发布。后续版本先装载预览，正式版本继续可用。右上角刷新可以重新读取远端结果。遇到网络中断先使用「核对并恢复」。
+首次导入前，资料审核员核对对象和关系。建模管理员确认导入，核对图谱后送审。审核员通过后，管理员再确认发布。后续版本先预览导入结果，正式版本继续可用。右上角刷新可以重新读取远端结果。遇到网络中断先使用「核对并恢复」。
 
 本次本机联调使用合成资料和模拟审核身份。皓湖三场景的六个新案件共执行 68 次规则调用、26 个 Agent 作业、12 次下游重算。退货物流、退款到账、成本分摊的经营贡献分别为 250 元、250 元、245 元，两个入口逐项一致。空白企业生成两件商品和两个仓库，在浏览器完成第二版预装载、审核和切换。跨空间绑定、不同绑定版本的写请求和越界装载读取均被拒绝。没有向业务收件人发送通知。
 

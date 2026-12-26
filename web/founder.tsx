@@ -273,12 +273,12 @@ export function FounderChat({
   const { view, last, running, waiting, error, message } = chat
   const has = !!last
   return (
-    <section className={'fa' + (has ? ' fa-active' : '')} aria-label="本体助手">
+    <section className={'fa' + (has ? ' fa-active' : '')} aria-label="业务关系助手">
       <header>
         <div>
-          <h1>本体助手</h1>
+          <h1>业务关系助手</h1>
           <p>
-            {view?.workspace || '为当前工作区建立第一个本体'}
+            {view?.workspace || '选择资料，定义有哪些业务对象、字段和关联'}
             {view?.published ? '　·　已发布图谱 ' + view.release?.slice(0, 8) : ''}
           </p>
         </div>
@@ -287,7 +287,7 @@ export function FounderChat({
         ) : (
           <button
             disabled={busy || running || waiting}
-            title="开始独立对话，旧记录仍保留在 Helix"
+            title="开始新的图谱对话，历史消息仍保留在原服务中"
             onClick={() => void chat.control('new')}
           >
             <MessageSquarePlus size={16} />
@@ -334,7 +334,7 @@ export function FounderChat({
         <div className="fa-actions">
           <button disabled={busy || waiting} onClick={model}>
             <Network size={16} />
-            根据资料建模
+            用资料生成图谱
           </button>
           {view?.published && (
             <button

@@ -19,6 +19,20 @@ export const menus = {
   platform: '平台能力',
   runs: '智脉联调',
 }
+// Keep the original names for imported policy descriptions and existing AI instructions.
+export const businessMenus = {
+  ...menus,
+  center: '业务工作台',
+  graph: '记录与关联',
+  model: '对象与字段',
+  canvas: '关系设计',
+  modeling: '从资料建模',
+  bindings: '流程与规则',
+  feeds: '核验数据源',
+  ops: '同步与异常',
+  platform: '应用接入',
+  runs: '业务办理',
+}
 export const actions = {
   native: '发起原生工作流',
   agent: '发起 Agent',
@@ -54,6 +68,7 @@ export type Profile = {
   post?: string
   menus: Menu[]
   actions: Action[]
+  tools?: import('./workspace.ts').Tool[]
   scope: 'all' | 'orders'
   orders: string[]
   entries: string[]
@@ -126,6 +141,7 @@ export function templates(d: Directory): Profile[] {
     ...(post ? { post } : {}),
     menus,
     actions,
+    ...(key === 'operator' ? { tools: ['records', 'knowledge', 'suggest'] as Profile['tools'] } : {}),
     scope: 'all',
     orders: [],
     entries: ['native', 'agent'],
@@ -161,6 +177,7 @@ export function templates(d: Directory): Profile[] {
       ['review', 'check'],
     ),
     make('viewer', '业务访客', 'viewer', ['graph', 'model'], []),
+    make('manager', '业务管理者', 'viewer', ['graph', 'model'], []),
     ...d.positions
       .filter((p) => p.key !== 'operator')
       .map((p) =>

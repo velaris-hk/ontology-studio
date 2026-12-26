@@ -268,7 +268,7 @@ if (typeof window !== 'undefined') {
       { capture: true, passive: true },
     )
 }
-export async function api(path: string, s: string, body?: object) {
+export async function api(path: string, s: string, body?: object, keepalive = false) {
   const params = new URLSearchParams({ space: s })
   if (path === '/api/state' && location.hash === '#runs') {
     const current = new URLSearchParams(location.search).get('case')
@@ -278,6 +278,7 @@ export async function api(path: string, s: string, body?: object) {
   interacted = false
   const response = await fetch(path + '?' + params.toString(), {
     method: body ? 'POST' : 'GET',
+    keepalive,
     headers: { 'Content-Type': 'application/json', ...(passive ? { 'X-Studio-Passive': '1' } : {}) },
     body: JSON.stringify(body),
   })

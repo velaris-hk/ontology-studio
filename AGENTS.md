@@ -8,6 +8,7 @@ Run from the repository root with Node 24+, pnpm 9.15.4, Python 3.10+ and Postgr
 
 | Change | Start reading | Run |
 | --- | --- | --- |
+| [Enterprise AI workspace](docs/enterprise-workspace.md) | `examples/workspace.ts`, `src/workspace*.ts`, `web/workspace.tsx`, `db/021-workspace.sql` | `pnpm test:enterprise`, `pnpm test:enterprise:ui`, `pnpm test:iam:ui`, `pnpm test:workspace:ui`. The optional pilot creates a persistent synthetic workspace. |
 | [Chinese Founder](docs/founder.md) | `src/founder.ts`, `integrations/engines/founder.ts`, `web/founder.tsx`, `scripts/founder-zh.mjs` | `pnpm test:foundry`, `pnpm test:center`, `pnpm test:iam` and `pnpm test:orchestration`. Use the optional live checks only on dedicated synthetic targets. |
 | [Helix workbench](docs/foundry-workbench.md) | `src/foundry-*.ts`, `integrations/engines/workbench.ts`, `web/foundry.tsx` | `pnpm test:foundry`, `pnpm test:engines` and `pnpm test:center`. Use the live verification only on explicitly isolated targets. |
 | [Delegation and notifications](docs/communications.md) | `db/019-job-communications.sql`, `integrations/zhimai/delegation.ts`, `src/job-grants.ts`, `src/job-outbox.ts`, `src/job-feishu.ts`, `src/job-settings.ts`, `web/job-settings.tsx` | `pnpm test:communications`, `pnpm test:communications:ui`, `pnpm test:jobs`, `pnpm test:iam` and `pnpm test:dispatch`. Keep the R13 to R14 exercise isolated. |

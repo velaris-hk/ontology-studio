@@ -221,7 +221,7 @@ export function Forms({ d, name, o, write, close, navigate, changeSpace }: Props
               </label>
               <Input title="截止时间（选填）" name="until" required={false} type="datetime-local" />
             </div>
-            <p className="hint">提交之后，请切换至资料审核员复核。审核前不会参与联调。</p>
+            <p className="hint">提交后由资料审核员核对。审核通过前，业务查询不会引用这些资料。</p>
           </>
         )}
         {problem && <p role="alert">{problem}</p>}

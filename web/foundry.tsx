@@ -7,14 +7,14 @@ import './foundry.css'
 
 const labels: Record<string, string> = {
   QUEUED: '已排队',
-  RUNNING: '正在构建本体',
+  RUNNING: '正在整理对象、字段和关联',
   NEEDS_INPUT: '需要你确认',
   FAILED: '生成失败',
   CANCELLED: '已取消',
   SUCCEEDED: '草稿已生成',
-  writing: '正在装载图谱',
+  writing: '正在生成图谱数据',
   ready: '图谱已就绪',
-  failed: '装载失败',
+  failed: '图谱数据导入失败',
   partial: '图谱不完整',
   deleting: '正在取消',
 }
@@ -139,7 +139,7 @@ export function FoundryWorkbench({
         ? '等待独立审核'
         : approved
           ? review?.kind === 'bootstrap'
-            ? '可初始化图谱'
+            ? '可以首次导入数据'
             : '可发布图谱'
           : review?.state === 'rejected'
             ? '已退回修改'
@@ -153,11 +153,11 @@ export function FoundryWorkbench({
                     ? '暂无待审核的图谱'
                     : !b.bound
                       ? '连接工作区'
-                      : '你要建立怎样的本体？'
+                      : '要管理哪些业务记录？它们之间如何关联？'
   const binding = (
     <div className="fw-row">
       <select aria-label="目标本体" value={target} onChange={(e) => pick(e.target.value)}>
-        <option value="">选择已授权的目标本体</option>
+        <option value="">选择已授权的业务模型</option>
         {b?.options.map((t) => (
           <option key={t.key} value={t.key}>
             {t.name}
@@ -189,7 +189,7 @@ export function FoundryWorkbench({
         </button>
       </div>
       <ol className="fw-steps" aria-label="建模进度">
-        {['选择来源', '生成本体', '验证图谱', '独立审核', '发布'].map((s, i) => (
+        {['选择来源', '生成业务模型', '验证图谱', '独立审核', '发布'].map((s, i) => (
           <li key={s} aria-current={step === i ? 'step' : undefined} className={step >= i ? 'on' : ''}>
             <span>{step > i ? <Check size={15} /> : i + 1}</span>
             {s}
@@ -202,7 +202,7 @@ export function FoundryWorkbench({
         {(warning || b?.warning || b?.unavailable) && (
           <p role="alert">{warning || b?.warning || '绑定已变化，请重新核对授权。'}</p>
         )}
-        {b?.changed && <p role="alert">Helix 当前装载与已发布版本不一致，请核对后再操作。</p>}
+        {b?.changed && <p role="alert">当前图谱数据与已发布版本不一致，请先核对版本。</p>}
         {b && !b.bound && (owner && b.options.length ? binding : <p>请联系工作区所有者完成绑定。</p>)}
         {b?.bound && owner && !b.draft && !b.pending && (
           <>
@@ -218,7 +218,7 @@ export function FoundryWorkbench({
             <div className="fw-row">
               <h2>授权来源</h2>
               <span>
-                已选 {sets.length} 个文档集、{connectors.length} 个连接器
+                已选 {sets.length} 份资料、{connectors.length} 个数据连接
               </span>
               {b.uploadable && (
                 <label className="fw-upload">
@@ -239,11 +239,11 @@ export function FoundryWorkbench({
                 </label>
               )}
             </div>
-            <p>选择至少两个文档集，或一个已同步的连接器。仅使用勾选的来源，生成后等待确认。</p>
+            <p>选择至少两份资料，或一个已同步的数据连接。仅使用勾选的来源，生成后等你确认。</p>
             {b.catalog && b.catalog.sets.length + b.catalog.connectors.length > 6 && (
               <input
                 type="search"
-                placeholder="搜索文档集或连接器"
+                placeholder="搜索资料或数据连接"
                 aria-label="搜索来源"
                 value={filter}
                 onChange={(e) => find(e.target.value)}
@@ -285,7 +285,7 @@ export function FoundryWorkbench({
                 disabled={goal.trim().length < 3 || (!connectors.length && sets.length < 2)}
                 onClick={() => act('generate', { goal, sets, connectors })}
               >
-                生成本体 <ArrowRight size={16} />
+                生成业务模型 <ArrowRight size={16} />
               </button>
             </div>
             {b.options.length > 1 && (
@@ -341,14 +341,14 @@ export function FoundryWorkbench({
                   </div>
                 )}
                 <details>
-                  <summary>查看属性与本体定义</summary>
+                  <summary>查看对象、字段与关联</summary>
                   <pre>{version.toml}</pre>
                 </details>
               </div>
             )}
             {b.decisions ? (
               <p>
-                已记录 {b.decisions} 项人名裁定，{b.published ? '已再次核对图谱。' : '下次装载后验证。'}
+                已记录 {b.decisions} 项人名裁定，{b.published ? '已再次核对图谱。' : '下次导入后核对。'}
               </p>
             ) : null}
             {conflict && version && owner && !waiting && !b.published && (
@@ -388,7 +388,7 @@ export function FoundryWorkbench({
             )}
             {review && (
               <p>
-                {review.kind === 'bootstrap' ? '首次装载授权' : '图谱发布审核'} ·{' '}
+                {review.kind === 'bootstrap' ? '首次导入审核' : '图谱发布审核'} ·{' '}
                 {review.state === 'approved' ? '已通过' : waiting ? '待审核' : '已退回'} {review.note}
               </p>
             )}
@@ -435,13 +435,13 @@ export function FoundryWorkbench({
                   </>
                 )}
                 {owner && version && !load && b.draft.first && (
-                  <p>首次装载将设为 Helix 当前图谱。请先审核本体定义，装载后还需验证并独立审核发布。</p>
+                  <p>首次导入会将这批数据设为当前图谱。请先审核字段和关联，导入后再验证并送审发布。</p>
                 )}
                 {owner && !waiting && version && (
                   <div className="fw-row">
                     {!load && (!b.draft.first || approved) ? (
                       <button className="primary" onClick={() => act('stage')}>
-                        {b.draft.first ? '确认首次装载' : '装载预览版本'}
+                        {b.draft.first ? '确认首次导入' : '导入预览版本'}
                       </button>
                     ) : approved && load ? (
                       <button className="primary" onClick={() => act('publish')}>
@@ -449,7 +449,7 @@ export function FoundryWorkbench({
                       </button>
                     ) : !load || load.status === 'ready' ? (
                       <button className="primary" onClick={() => act('submit')}>
-                        {load ? '验证图谱并送审' : '提交首次装载审核'}
+                        {load ? '验证图谱并送审' : '提交首次导入审核'}
                       </button>
                     ) : null}
                     {load &&
@@ -466,7 +466,7 @@ export function FoundryWorkbench({
                         <button onClick={() => confirm(true)}>撤下预览</button>
                       ))}
                     {load?.status === 'writing' && !load.current && !b.draft.first && (
-                      <button onClick={() => act('cancelLoad')}>取消装载</button>
+                      <button onClick={() => act('cancelLoad')}>取消导入</button>
                     )}
                   </div>
                 )}
@@ -531,7 +531,7 @@ export function FoundryWorkbench({
                 <br />
                 版本　{task?.version || '待生成'}
                 <br />
-                装载　{load?.id || '待装载'}
+                导入批次　{load?.id || '待导入'}
               </p>
             </details>
           </>

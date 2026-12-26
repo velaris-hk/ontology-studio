@@ -13,7 +13,8 @@ import {
   BriefcaseBusiness,
   type LucideIcon,
 } from 'lucide-react'
-import { menus, can, restricted, type Menu } from '../examples/access.ts'
+import { businessMenus, menus, can, restricted, type Menu } from '../examples/access.ts'
+import { workspaceOnly } from '../examples/workspace.ts'
 import { OpsBadge } from './ops-center.tsx'
 import { api, type Data, type Run } from './data.ts'
 import { usePage } from './page-list.tsx'
@@ -22,19 +23,20 @@ import './navigation.css'
 type Destination = Menu | 'inbox'
 const groups: { title: string; icon: LucideIcon; pages: Destination[] }[] = [
   { title: '日常工作', icon: BriefcaseBusiness, pages: ['inbox', 'runs', 'review'] },
-  { title: '本体与规则', icon: Network, pages: ['graph', 'model', 'canvas', 'modeling', 'rules', 'bindings'] },
+  { title: '数据与规则', icon: Network, pages: ['graph', 'model', 'canvas', 'modeling', 'rules', 'bindings'] },
   { title: '数据与运维', icon: Database, pages: ['sources', 'feeds', 'ops', 'dispatch'] },
   { title: '组织与平台', icon: Settings2, pages: ['organization', 'access', 'audit', 'platform'] },
 ]
 export const label = (key: string) =>
-  key === 'inbox' ? '待办审核' : key === 'runs' ? '业务办理' : menus[key as Menu]
+  key === 'inbox' ? '待办审核' : key === 'runs' ? '业务办理' : businessMenus[key as Menu]
 export const known = (key: string) => key === 'inbox' || Object.hasOwn(menus, key)
 export const needsAction = (r: Run) => r.state === 'waiting' || (r.state === 'need' && r.resumable)
 const reviewCount = (d: Data) =>
   d.sources.filter((s) => s.state === 'pending' && s.submitted_by !== d.actor.id).length
 export function accessible(d: Data, key: string): boolean {
   const p = d.access.current
-  if (key === 'inbox') return ['center', 'review'].some((k) => accessible(d, k))
+  if (workspaceOnly(p) && key === 'center') return true
+  if (key === 'inbox') return !workspaceOnly(p) && ['center', 'review'].some((k) => accessible(d, k))
   if (!p.menus.includes(key as Menu)) return false
   if (p.post && key !== 'runs' && key !== 'dispatch') return false
   if (p.role === 'viewer' && !['graph', 'platform', 'model'].includes(key)) return false
@@ -80,7 +82,14 @@ export function WorkspaceNav({ d, page, openPage, narrow, toggle, busy }: NavPro
     .map((g) => ({
       title: g.title,
       pages: g.pages.filter((k) =>
-        (g.title + label(k) + (k === 'center' ? 'AI 配置中心' : '') + (k === 'runs' ? menus.runs : '') + k)
+        (
+          g.title +
+          label(k) +
+          (k === 'inbox' ? '' : menus[k as Menu]) +
+          (k === 'center' ? 'AI 配置中心' : '') +
+          (k === 'runs' ? menus.runs : '') +
+          k
+        )
           .toLowerCase()
           .includes(needle),
       ),
@@ -124,13 +133,13 @@ export function WorkspaceNav({ d, page, openPage, narrow, toggle, busy }: NavPro
         {home && (
           <button
             className="nav-home"
-            title={menus.center}
-            aria-label={menus.center}
+            title={businessMenus.center}
+            aria-label={businessMenus.center}
             aria-current={page === 'center' ? 'page' : undefined}
             onClick={() => choose('center')}
           >
             <Orbit size={18} />
-            <span>{menus.center}</span>
+            <span>{businessMenus.center}</span>
           </button>
         )}
         {sections.map(({ icon: Icon, title, pages }) => {

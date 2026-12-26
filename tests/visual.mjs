@@ -64,7 +64,7 @@ try {
   await p.getByText('预检通过', { exact: false }).waitFor()
   await snap('preflight')
   await p.locator('dialog footer').getByText('关闭').click()
-  await navigate(p, '对象图谱')
+  await navigate(p, '记录与关联')
   await p.getByLabel('选择联调订单').selectOption('D1008-L1')
   for (const width of [1280, 1024, 768, 390, 360]) {
     await p.setViewportSize({ width, height: 800 })

@@ -23,7 +23,7 @@ try {
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
         'Overflow at ' + width,
       )
-      const definition = panel.getByText('查看属性与本体定义', { exact: true })
+      const definition = panel.getByText('查看对象、字段与关联', { exact: true })
       await definition.click()
       assert.ok(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
@@ -34,7 +34,7 @@ try {
     await page.setViewportSize({ width: 1360, height: 940 })
   }
   const openModel = async () => {
-    const button = page.getByRole('button', { name: '本体建模', exact: true })
+    const button = page.getByRole('button', { name: '管理业务图谱', exact: true })
     // A workspace without the optional assistant can still open the workbench directly.
     await panel.or(button).first().waitFor()
     if (await button.isVisible()) await button.click()

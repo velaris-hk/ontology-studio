@@ -296,6 +296,9 @@ def main(action):
     postgres()
     if action == "db":
         return
+    if action == "enterprise-test":
+        cmd([NODE, "--test", "tests/workspace.test.ts"], {"DATABASE_URL": dsn("studio_test")})
+        return
     if action == "foundry-test":
         cmd([NODE, "--test", "tests/foundry.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
@@ -345,7 +348,7 @@ def main(action):
             {"DATABASE_URL": dsn("studio_test")},
         )
         return
-    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "implementation-ui", "workspace-ui"):
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "implementation-ui", "workspace-ui", "enterprise-ui"):
         testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
         portfree(testport)
         cmd([NODE, "scripts/build.mjs"])
@@ -376,6 +379,7 @@ def main(action):
                         "jobs-ui": "tests/jobs-ui.mjs",
                         "implementation-ui": "tests/implementation.mjs",
                         "workspace-ui": "tests/workspace.mjs",
+                        "enterprise-ui": "tests/workspace-enterprise.mjs",
                         "dispatch-ui": "tests/dispatch.mjs",
                         "modeling-test": "tests/modeling.mjs",
                         "canvas-test": "tests/canvas.mjs",
@@ -448,6 +452,8 @@ if __name__ == "__main__":
         "center-test",
         "implementation-ui",
         "workspace-ui",
+        "enterprise-test",
+        "enterprise-ui",
         "implementation-test",
         "foundry-test",
         "access-test",

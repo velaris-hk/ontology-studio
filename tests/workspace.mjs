@@ -27,27 +27,27 @@ try {
   assert.ok((await ready).ok())
   const input = page.getByLabel('业务需求', { exact: true })
   await input.waitFor()
-  assert.equal(await current(), '本体工作室')
+  assert.equal(await current(), '业务工作台')
   assert.equal((await page.locator('.cc-recent button').count()) <= 3, true)
   assert.equal(await page.getByLabel('回放案卷数').isVisible(), false)
   assert.deepEqual(await nav.locator('.nav-parent').locator('span').allTextContents(), [
     '日常工作',
-    '本体与规则',
+    '数据与规则',
     '数据与运维',
     '组织与平台',
   ])
   assert.equal(await nav.locator('.nav-parent[aria-expanded=true]').count(), 1)
   assert.equal(await btn('日常工作').getAttribute('aria-expanded'), 'true')
   await screen('home-1440')
-  await btn('本体与规则').click()
+  await btn('数据与规则').click()
   assert.equal(await btn('日常工作').getAttribute('aria-expanded'), 'false')
-  assert.ok(await btn('图谱编辑').isVisible())
+  assert.ok(await btn('关系设计').isVisible())
   await screen('menu-1440')
-  await btn('本体与规则').click()
+  await btn('数据与规则').click()
   assert.equal(await nav.locator('.nav-parent[aria-expanded=true]').count(), 0)
   await input.fill('保留我的修改')
   page.once('dialog', (dialog) => dialog.dismiss())
-  await navigate(page, '对象图谱')
+  await navigate(page, '记录与关联')
   assert.equal(await input.inputValue(), '保留我的修改')
   await input.fill('')
   await page.keyboard.press('Control+k')
@@ -57,10 +57,10 @@ try {
   await search.fill('验真')
   await search.press('Enter')
   await page.locator('.fs-center').waitFor()
-  await btn('验真数据源').waitFor()
-  assert.equal(await current(), '验真数据源')
+  await btn('核验数据源').waitFor()
+  assert.equal(await current(), '核验数据源')
   assert.equal(await btn('数据与运维').getAttribute('aria-expanded'), 'true')
-  await navigate(page, '本体工作室')
+  await navigate(page, '业务工作台')
   await input.waitFor()
   await btn('折叠导航').click()
   await navigate(page, '待办审核')
@@ -68,7 +68,7 @@ try {
   await btn('展开导航').click()
   for (const width of [1280, 1024, 768, 390, 360]) {
     await page.setViewportSize({ width, height: 820 })
-    await navigate(page, '本体工作室')
+    await navigate(page, '业务工作台')
     await input.waitFor()
     await screen('home-' + width)
     if (width < 940) {
@@ -85,10 +85,10 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const [key, name] of [
-    ['graph', '对象图谱'],
+    ['graph', '记录与关联'],
     ['access', '身份与数据权限'],
-    ['ops', '同步运维'],
-    ['center', '本体工作室'],
+    ['ops', '同步与异常'],
+    ['center', '业务工作台'],
   ]) {
     await page.goto(base + '/#' + key)
     await nav.locator('button[aria-current=page][title="' + name + '"]').waitFor()
@@ -126,13 +126,13 @@ try {
     await page.getByText('暂无待审核的方案', { exact: true }).waitFor()
     assert.equal(await input.count(), 0)
     await page.getByLabel('切换演练身份').selectOption('viewer')
-    await nav.locator('[aria-current=page][title="对象图谱"]').waitFor()
+    await nav.locator('[aria-current=page][title="记录与关联"]').waitFor()
     assert.equal(
-      await nav.locator('[title="本体工作室"],[title="待办审核"],[title="身份与数据权限"]').count(),
+      await nav.locator('[title="业务工作台"],[title="待办审核"],[title="身份与数据权限"]').count(),
       0,
     )
     await page.goto(base + '/#center')
-    assert.equal(await current(), '对象图谱')
+    assert.equal(await current(), '记录与关联')
     await page.keyboard.press('Control+k')
     await search.fill('审核')
     await page.getByText('没有匹配的功能').waitFor()

@@ -1,4 +1,6 @@
 import { JobBell } from './jobs.tsx'
+import { workspaceOnly } from '../examples/workspace.ts'
+import { BusinessHome } from './workspace.tsx'
 import { ConfigurationCenter } from './config-center.tsx'
 import { WorkspaceNav, Inbox, accessible, known, label, needsAction, resolvePage } from './navigation.tsx'
 import { AccessCenter } from './access.tsx'
@@ -237,7 +239,7 @@ function App() {
     return (
       <div className="loading">
         <img width="38" src="/icon.svg" />
-        {error || '正在打开本体工作室…'}
+        {error || '正在打开业务工作台…'}
         {error && loginUrl && (
           <a href={loginUrl} target="_blank" rel="noreferrer">
             在智脉登录
@@ -442,7 +444,8 @@ function App() {
               const next = d.access.choices.find((p) => p.key === e.target.value)!
               void write('/api/identity', { role: next.role, post: next.post, profile: next.key }, () => {
                 if (next.post) go(page === 'dispatch' ? 'dispatch' : 'runs')
-                else if (visitor && next.role !== 'viewer') go('center')
+                else if (['manager', 'operator'].includes(next.key) || (visitor && next.role !== 'viewer'))
+                  go('center')
                 else
                   go(
                     [
@@ -518,7 +521,7 @@ function App() {
                 <div className="sub">
                   {page === 'graph' && sc ? (
                     <>
-                      <span>对象图谱</span>
+                      <span>记录与关联</span>
                       <ChevronRight size={13} />
                       <span>{items.length} 个对象</span>
                     </>
@@ -543,7 +546,7 @@ function App() {
               {page === 'model' && owner && (
                 <button onClick={() => go('canvas')}>
                   <Waypoints size={15} />
-                  打开图谱编辑
+                  打开关系设计
                 </button>
               )}
               {page === 'graph' && sc && <Start d={d} sc={sc} choose={choose} start={start} />}
@@ -594,7 +597,7 @@ function App() {
                   </div>
                   {owner && (
                     <button
-                      title="编辑当前对象的本体类型"
+                      title="编辑这类记录的字段和关联方式"
                       className="cv-launch"
                       onClick={() => {
                         if (current) sessionStorage.setItem('canvas-focus:' + space, current.kind)
@@ -602,7 +605,7 @@ function App() {
                       }}
                     >
                       <Waypoints size={15} />
-                      编辑本体
+                      编辑对象与字段
                     </button>
                   )}
                   {example && (
@@ -650,7 +653,7 @@ function App() {
                     暂时没有业务对象
                     {owner && (
                       <button onClick={() => (d.space.model_rev ? ask('object') : go('model'))}>
-                        {d.space.model_rev ? '新建对象' : '定义本体模型'}
+                        {d.space.model_rev ? '新建对象' : '定义对象与字段'}
                       </button>
                     )}
                   </Empty>
@@ -683,12 +686,27 @@ function App() {
         {page === 'unavailable' && <p role="alert">当前工作区没有可用的功能，请切换身份或工作区。</p>}
         {page === 'center' && (
           <Unsaved value={unsaved}>
-            <ConfigurationCenter
-              key={space + d.access.current.key + focusPlan}
-              initialPlan={focusPlan}
-              d={d}
-              changed={() => void reload()}
-            />
+            {workspaceOnly(d.access.current) ? (
+              <BusinessHome
+                key={JSON.stringify([space, d.access.subject, d.access.current.key, d.access.version])}
+                d={d}
+                changed={() => void reload()}
+              />
+            ) : (
+              <ConfigurationCenter
+                key={JSON.stringify([
+                  space,
+                  d.access.subject,
+                  d.access.current.key,
+                  d.access.version,
+                  focusPlan,
+                ])}
+                write={write}
+                initialPlan={focusPlan}
+                d={d}
+                changed={() => void reload()}
+              />
+            )}
           </Unsaved>
         )}
         {page === 'access' && owner && (

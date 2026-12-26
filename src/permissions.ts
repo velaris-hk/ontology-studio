@@ -8,6 +8,7 @@ import {
   type Menu,
 } from '../examples/access.ts'
 import { ensure } from './shared.ts'
+import { hasWorkspace, toolsFor } from '../examples/workspace.ts'
 import type { DB } from './db.ts'
 import type { readState } from './catalog.ts'
 import type { listRuns } from './runs.ts'
@@ -72,6 +73,10 @@ export function checkRequest(p: Profile, path: string, input: Input = {}) {
   }
   guard(path.startsWith('/api/'))
   const route = path.slice(5)
+  if (route === 'workspace') {
+    guard(hasWorkspace(p))
+    return
+  }
   if (route.startsWith('center/')) {
     guard(!restricted(p) && !p.post && p.menus.includes('center'))
     if (p.key === 'reviewer')
@@ -141,6 +146,8 @@ export async function visibleTickets(db: DB, s: string, p: Profile) {
   return new Set([...yes].filter((k) => !no.has(k)))
 }
 export async function checkRows(db: DB, s: string, p: Profile, path: string, input: Input) {
+  // Workspace queries and drafts validate both endpoints against the current visible graph.
+  if (path === '/api/workspace') return
   if (!restricted(p)) return
   if (path === '/api/runs' || path === '/api/native/prepare') {
     guard(inRange(p, String(input.scenario), path === '/api/runs' ? String(input.entry) : 'native'))
@@ -175,6 +182,16 @@ export function selectState(
   const data = p.menus.includes('graph') || p.menus.includes('runs')
   const allowed = data ? scenarios.filter((r) => includesOrder(p, r.code)) : []
   if (!p.menus.includes('audit')) out.history = []
+  // Do not re-expose withheld evidence through the records page or its bootstrap payload.
+  if (
+    ['operator', 'manager', 'viewer'].includes(p.key) &&
+    p.tools !== undefined &&
+    !toolsFor(p).includes('knowledge')
+  ) {
+    out.facts = []
+    out.sources = []
+    out.links = out.links.map((r) => ({ ...r, basis: '' }))
+  }
   if (p.scope === 'orders' || !data) {
     const ids = new Set(allowed.flatMap((r) => Object.values(r.object_ids)))
     out.objects = out.objects.filter((o) => ids.has(o.id))

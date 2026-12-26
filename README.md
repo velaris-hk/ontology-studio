@@ -6,6 +6,10 @@ Ontology Studio connects a business decision to its data, rules, evidence and re
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
+**[Enterprise AI workspace](docs/enterprise-workspace.md)**
+
+Ask which workshop uses a machine, check its evidence and propose a missing connection from one conversation. Each enterprise controls its own model, records, tools and access policy. A manager verifies the impact, an independent reviewer decides and a modeling administrator publishes. Personal record questions stay separate across workspaces and profiles.
+
 **New in 0.24.0 · [Chinese conversations with Helix Founder](docs/founder.md)**
 
 Describe a model, query a published graph or propose a configuration change from one Studio conversation. Check Analyst evidence and simulation results before independent review. The pilot compared three Haohu scenarios across both Zhimai entry points and built a separate equipment graph from two CSV files in an empty enterprise workspace.
@@ -30,7 +34,7 @@ The connected Haohu lab passed eight synthetic cases across return tracking, ref
 
 **[Helix Foundry and NVIDIA Auto Ontology](docs/engines.md)**
 
-Open **本体工作室 → 本体引擎** in the optional single-owner Haohu lab. Trace a signed decision from a source row into HelixDB, compare a staged graph with the current version and ask Analyst for supporting evidence. The native and Agent verification paths use the Foundry API and MCP respectively. NVIDIA's own service imports the semantic catalog and exports it for field and formula checks. The pinned upstream services run separately and require local setup.
+Open **业务工作台 → 本体引擎演练** in the optional single-owner Haohu lab. Trace a signed decision from a source row into HelixDB, compare a staged graph with the current version and ask Analyst for supporting evidence. The native and Agent verification paths use the Foundry API and MCP respectively. NVIDIA's own service imports the semantic catalog and exports it for field and formula checks. The pinned upstream services run separately and require local setup.
 
 **[Proactive business insights](docs/insights.md)**
 

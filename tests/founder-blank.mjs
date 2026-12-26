@@ -20,7 +20,7 @@ try {
   const show = async (name) => p.getByText(name, { exact: true }).first().waitFor()
   const role = async (next) => {
     await p.getByLabel('切换演练身份').selectOption(next)
-    await click(next === 'owner' ? '本体建模' : '图谱审核')
+    await click(next === 'owner' ? '管理业务图谱' : '图谱审核')
     await p.locator('.fw[aria-busy=false] fieldset').waitFor()
   }
   p.on('dialog', (d) => d.accept())
@@ -67,15 +67,15 @@ try {
       await p.locator('.fw-sources input:checked').nth(count++).waitFor({ state: 'attached' })
     }
     await p.waitForTimeout(5500)
-    await click('生成本体')
+    await click('生成业务模型')
     await p.waitForTimeout(900)
     console.log(await p.locator('.fw [role=alert]').allInnerTexts())
     await p.locator('.fw-goal,.fw-long').first().waitFor()
     console.log('PASS empty workspace, request, binding, two uploads, generation')
-  } else await click('本体建模')
+  } else await click('管理业务图谱')
   if (process.argv.includes('--review')) {
     const bootstrap = async (kind) => {
-      await click(kind === 'first' ? '提交首次装载审核' : '验证图谱并送审')
+      await click(kind === 'first' ? '提交首次导入审核' : '验证图谱并送审')
       await p.locator('.fw[aria-busy=false]').waitFor()
       for (
         let wait = 0;
@@ -90,12 +90,12 @@ try {
       await role('reviewer')
       await p.getByLabel('图谱审核意见').fill('已核对合成设备、车间和归属关系，批准本次隔离演练。')
       await click('核对并通过')
-      await show(kind === 'first' ? '可初始化图谱' : '可发布图谱')
+      await show(kind === 'first' ? '可以首次导入数据' : '可发布图谱')
       await role('owner')
-      await click(kind === 'first' ? '确认首次装载' : '确认发布图谱')
+      await click(kind === 'first' ? '确认首次导入' : '确认发布图谱')
     }
     if (!process.argv.includes('--loaded')) {
-      await p.getByRole('button', { name: '提交首次装载审核' }).waitFor({ timeout: 240000 })
+      await p.getByRole('button', { name: '提交首次导入审核' }).waitFor({ timeout: 240000 })
       const info = await p.locator('.fw-definition').innerText()
       assert.ok(info.includes('Device') && info.includes('Workshop') && info.includes('located_in'))
       await bootstrap('first')

@@ -2,7 +2,7 @@
 
 [简体中文](工作台导航.md) · [Local setup](../README.md#try-it-locally) · [Open the workspace](http://127.0.0.1:39850/)
 
-A modeling administrator starts in **本体工作室**. A reviewer can open pending work directly. A case handler or visitor without configuration access lands on an authorized case or graph page. Menu entries depend on the workspace, current profile and available integrations.
+Open **业务工作台** to [maintain business records](enterprise-workspace.md). Users without an enabled assistant open a permitted case or graph page. Administrators and reviewers also have the existing configuration workflow. Menu entries depend on the workspace, current profile and available integrations.
 
 ## Start with the decision
 
@@ -17,11 +17,11 @@ The home page shows up to three recent plans. **方案记录** opens earlier ite
 
 | First level | Second level |
 | --- | --- |
-| 本体工作室 | Direct entry for proposals and reviews |
+| 业务工作台 | Record questions, proposed changes and reviews |
 | 日常工作 | 待办审核 · 业务办理 · 资料审核 |
-| 本体与规则 | 对象图谱 · 本体模型 · 图谱编辑 · 自动建模 · 规则中心 · 规则绑定 |
-| 数据与运维 | 数据接入 · 验真数据源 · 同步运维 · 通知与工单 |
-| 组织与平台 | 组织与权限 · 身份与数据权限 · 变更记录 · 平台能力 |
+| 数据与规则 | 记录与关联 · 对象与字段 · 关系设计 · 从资料建模 · 规则中心 · 流程与规则 |
+| 数据与运维 | 数据接入 · 核验数据源 · 同步与异常 · 通知与工单 |
+| 组织与平台 | 组织与权限 · 身份与数据权限 · 变更记录 · 应用接入 |
 
 One group opens at a time. Use **⌘K** or **Ctrl K** to search visible features. Press Enter for the first result or Escape to close. Existing links such as [cases](http://127.0.0.1:39850/#runs) and [operations](http://127.0.0.1:39850/#ops) still work. **业务办理** uses the existing 智脉联调 permission. Search and pagination operate on authorized rows loaded in this workspace. Older cases can be opened from their original case links.
 

@@ -13,13 +13,14 @@ import {
 import {
   availableAction,
   actions,
-  menus,
+  businessMenus as menus,
   restricted,
   templates,
   type AccessBoard,
   type AccessPolicy,
   type Profile,
 } from '../examples/access.ts'
+import { capabilities, toolsFor, toolNames } from '../examples/workspace.ts'
 import { api, type Data } from './data.ts'
 import { stamp } from './dispatch-data.ts'
 import { useUnsaved, confirmDiscard } from './edit-guard.ts'
@@ -429,6 +430,31 @@ export function AccessCenter({ d, changed, switchSpace }: Props) {
                       ))}
                     </div>
                   </section>
+                  {!!capabilities(selected.key).length && (
+                    <section>
+                      <h2>业务助手能做什么</h2>
+                      <p>
+                        只在当前企业生效。关闭「记录与关联」会同时关闭以下工具。限定记录范围后，不能送审、审核或发布关联。
+                      </p>
+                      <div className="ac-checks">
+                        {capabilities(selected.key).map((t) => {
+                          const enabled = selected.tools ?? toolsFor({ ...cap, tools: selected.tools })
+                          return (
+                            <label key={t}>
+                              <input
+                                type="checkbox"
+                                aria-label={'助手权限 ' + toolNames[t]}
+                                checked={toolsFor(selected).includes(t)}
+                                disabled={!toolsFor({ ...selected, tools: [t] }).includes(t)}
+                                onChange={() => patch({ tools: flip(enabled, t) })}
+                              />
+                              {toolNames[t]}
+                            </label>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  )}
                   <section>
                     <h2>允许操作</h2>
                     {cap.actions.length ? (
@@ -450,7 +476,7 @@ export function AccessCenter({ d, changed, switchSpace }: Props) {
                         })}
                       </div>
                     ) : (
-                      <p>此身份只读。</p>
+                      <p>没有其他可配置的操作。</p>
                     )}
                   </section>
                 </>

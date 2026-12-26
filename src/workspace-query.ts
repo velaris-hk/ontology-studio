@@ -1,0 +1,236 @@
+import { z } from 'zod'
+import { toolNames, type Finding, type Tool, type Line } from '../examples/workspace.ts'
+import type { Scope } from './workspace-data.ts'
+import { askModel, provider } from './model-gateway.ts'
+import { ensure, type Subject } from './shared.ts'
+
+const plan = z.strictObject({
+  type: z.enum(['records', 'knowledge', 'quality', 'suggest', 'tasks', 'help', 'attach', 'checkSources']),
+  term: z.string().trim().max(80).optional(),
+})
+type Intent = z.infer<typeof plan>
+export type Recall = { question: string; when: string; intent: Intent; focus?: string }
+export async function interpret(q: string, send: typeof fetch): Promise<Intent> {
+  if (/能做什么|权限|怎么用|什么是/.test(q)) return { type: 'help' }
+  if (/审核资料|复核资料|资料审核|待审核的资料/.test(q)) return { type: 'checkSources' }
+  if (/补充资料|提交资料|登记资料|录入资料/.test(q)) return { type: 'attach' }
+  if (/待办|进度|待我|待审核|我的建议|审核|确认发布|退回|送审|待核对/.test(q) && !/已发布资料/.test(q))
+    return { type: 'tasks' }
+  if (
+    /补充关联|新增关联|提出关联|建立关联|添加关联|申请关联|建立关系|新增关系|关联起来|关联到|连到|关联建议/.test(
+      q,
+    )
+  )
+    return { type: 'suggest' }
+  if (/缺少|完整性|孤立|未关联|未连接|质量|覆盖率/.test(q)) return { type: 'quality' }
+  if (/资料|依据|出处|知识|来源|凭证/.test(q)) return { type: 'knowledge' }
+  if (/记录|关系|关联|字段|这条|它的|明细/.test(q)) return { type: 'records' }
+  if (provider()) {
+    // The model classifies language only. No record, evidence or previous turn leaves Studio.
+    try {
+      const { value } = await askModel(
+        '将单条业务问题归类。仅返回 JSON，type 取 records 查记录与关联、knowledge 查资料、quality 查缺少关联、suggest 提出新关联、tasks 查待办、help 看权限。term 可选，只能是原句中的记录名或编号。禁止执行操作或回答问题。',
+        q,
+        plan,
+        send,
+      )
+      return { type: value.type, term: value.term && q.includes(value.term) ? value.term : undefined }
+    } catch {
+      /* A literal local lookup is still safe when the provider is unavailable. */
+    }
+  }
+  return { type: 'records' }
+}
+
+const formatValue = (val: string | boolean | number, type?: string) =>
+  type === 'money'
+    ? (Number(val) / 100).toFixed(2) + ' 元'
+    : typeof val === 'boolean'
+      ? val
+        ? '是'
+        : '否'
+      : String(val)
+const lower = (t: string) => t.toLocaleLowerCase().trim()
+function matches(v: Scope, q: string) {
+  const text = lower(q)
+  const named = v.rows.filter((r) => text === lower(v.name(r)) || text.endsWith(' ' + lower(v.name(r))))
+  if (named.length) return named
+  const direct = v.rows.filter((x) =>
+    [x.title, x.code].some((k) => text === lower(k) || (k.length >= 2 && text.includes(lower(k)))),
+  )
+  if (direct.length) return direct
+  const kind = v.model.types.filter((t) => text.includes(lower(t.label)) || text.includes(lower(t.key)))
+  if (kind.length) return v.rows.filter((x) => kind.some((t) => x.kind === t.key))
+  return v.rows.filter((x) => (v.descriptions.get(x.id) ?? []).some((t) => text.includes(lower(t))))
+}
+const lines = (
+  type: Finding['type'],
+  title: string,
+  items: Line[],
+  summary: string,
+  focus?: string,
+): Finding => ({
+  type,
+  title,
+  summary,
+  focus,
+  count: items.length,
+  lines: items.slice(0, 50),
+})
+export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior?: string): Finding {
+  const type = intent.type
+  if (type === 'help')
+    return lines(
+      type,
+      '我能做什么',
+      tools.map((t) => ({
+        title: toolNames[t],
+        detail: {
+          records: '按编号或名称查看记录、字段和两端的关联。',
+          knowledge: '仅引用当前有效的业务资料，显示字段值和原文位置。',
+          attach: '选定记录，登记资料出处、原文和可核对的字段。',
+          checkSources: '核对原文和字段值，通过后按资料的查看范围生效。',
+          quality: '查看哪些记录没有任何关联，便于补全。',
+          suggest: '选择两条记录，写明依据，核对后提交。',
+          prepare: '核对两条记录和影响范围，将建议送交他人审核。',
+          review: '复核关联和业务依据，通过或退回。',
+          publish: '把审核通过的关联写入当前工作区。',
+        }[t],
+      })),
+      '每项操作都按你当前的身份和数据范围核对。',
+    )
+  if (type === 'tasks') return lines(type, '关联进度', [], '查看需要你处理的变更和自己提交的建议。')
+  ensure(tools.includes(type), '当前身份未开通这项工具，请查看「我能做什么」。', 403)
+  const typed = (r: Subject) => v.type(r)?.label ?? r.kind
+  if (type === 'quality') {
+    const linked = new Set(v.edges.flatMap((e) => [e.to_id, e.from_id]))
+    const missing = v.rows.filter((r) => !linked.has(r.id))
+    return lines(
+      type,
+      '需要补充关联的记录',
+      missing.map((r) => ({ title: v.name(r), detail: typed(r) })),
+      '共 ' +
+        v.rows.length +
+        ' 条可见记录，' +
+        linked.size +
+        ' 条有关联，' +
+        missing.length +
+        ' 条尚未关联。这里只统计两端都可见的关联。',
+    )
+  }
+  const search = intent.term || q
+  let records = matches(v, search)
+  const follow = /这条|这个|这台|它|上述|上条|刚才|上次|该记录|相关的|^查依据$/.test(q)
+  if (!records.length && follow && prior && v.records.has(prior)) records = [v.records.get(prior)!]
+  const hint = search.replace(
+    /请|帮我|给我|看一?下|查[看询找]?|一下|哪些|所有|业务|记录|和|关联|关系|详情|字段|资料|依据|来源|知识|有|的|这条|这个|它|[？?，。\s]/g,
+    '',
+  )
+  if (!records.length && hint.length >= 2 && !follow)
+    records = v.rows.filter((r) => [r.code, r.title].some((t) => lower(t).includes(lower(hint))))
+  const focus = records.length === 1 ? records[0].id : undefined
+  if (type === 'attach')
+    return lines(
+      type,
+      '为记录补充资料',
+      [],
+      '选好记录后，登记资料出处与对应的字段。业务资料经他人审核通过后才可查询。',
+      focus,
+    )
+  if (type === 'checkSources')
+    return lines(type, '审核资料', [], '逐项核对原文、字段和查看范围。审核通过后，资料按指定范围生效。')
+  if (type === 'suggest') {
+    const item = lines(type, '补充一条关联', [], '选择两条记录和关联方式，填写依据后预览影响。', focus)
+    const mention = matches(v, q)
+    const both =
+      mention.length === 2
+        ? mention
+        : mention.length === 1 && follow && prior && v.records.has(prior) && prior !== mention[0].id
+          ? [v.records.get(prior)!, mention[0]]
+          : []
+    if (both.length) {
+      const pairs = both.flatMap((from, i) =>
+        v.model.links
+          .filter((l) => l.from === from.kind && l.to === both[1 - i].kind)
+          .map((l) => ({ fromId: from.id, toId: both[1 - i].id, relation: l.key, label: l.label })),
+      )
+      const options = pairs.length > 1 ? pairs.filter((p) => q.includes(p.label)) : pairs
+      const basis = q.match(/(?:依据|根据)[是为：:，, ]*(.{3,120})$/)?.[1] ?? ''
+      if (options.length === 1) {
+        const { fromId, toId, relation } = options[0]
+        item.suggestion = { fromId, toId, relation, basis }
+        item.summary = '已按记录编号和关联方式填写。请核对关联方向与依据。'
+      } else item.summary = '存在多种可能，或这两条记录不能直接关联。请核对关联方式。'
+    }
+    return item
+  }
+  if (type === 'knowledge') {
+    const ids = new Set(records.map((x) => x.id))
+    const hits = v.facts.filter((f) =>
+      ids.size
+        ? ids.has(f.object_id)
+        : (!hint && !follow) ||
+          (!!hint && lower(f.title + ' ' + f.ref + ' ' + f.excerpt).includes(lower(hint))),
+    )
+    const items = hits.map((f) => {
+      const r = v.records.get(f.object_id)!
+      const field = v.type(r)?.fields.find((x) => x.key === f.property)
+      const value = formatValue(f.val, field?.type)
+      return {
+        title: v.name(r) + ' · ' + (field?.label || f.property) + ' = ' + value,
+        detail: f.title + ' · ' + f.locator,
+        note: f.excerpt,
+      }
+    })
+    return lines(
+      type,
+      '资料依据',
+      items,
+      items.length
+        ? '找到 ' + items.length + ' 条已发布的有效业务依据。'
+        : '没有找到可引用的资料。请提供记录编号或资料名称。',
+      focus,
+    )
+  }
+  if (!focus) {
+    if (!records.length && !hint && !follow) records = v.rows
+    return lines(
+      type,
+      '查找记录',
+      records.map((r) => ({ title: v.name(r), detail: typed(r) })),
+      records.length
+        ? '找到 ' + records.length + ' 条记录。选择一条查看字段与关联。'
+        : '未找到匹配的可见记录。请提供完整编号或名称。',
+    )
+  }
+  const me = records[0]
+  const edges = v.edges.filter((e) => e.from_id === focus || e.to_id === focus)
+  const fields = v.type(me)?.fields ?? []
+  return lines(
+    type,
+    v.name(me),
+    [
+      ...edges.map((e) => ({
+        title: v.name(v.records.get(e.from_id)!) + ' → ' + v.name(v.records.get(e.to_id)!),
+        detail: v.label(e.relation),
+        note: tools.includes('knowledge') ? e.basis : undefined,
+      })),
+      ...fields.map((f) => {
+        const evidence = v.facts.filter((x) => x.object_id === focus && x.property === f.key)
+        const values = Array.from(new Set(evidence.map((e) => formatValue(e.val, f.type))))
+        const spec =
+          { string: '文本', money: '金额', integer: '整数', boolean: '是或否' }[f.type] +
+          (f.required ? ' · 必填' : ' · 选填')
+        return {
+          title: f.label,
+          detail: values.length ? values.join('、') + ' · ' + spec : spec,
+          note: evidence.length
+            ? evidence[0].title + ' · ' + evidence[0].locator + ' · ' + evidence[0].excerpt
+            : undefined,
+        }
+      }),
+    ],
+    typed(me) + '，有 ' + fields.length + ' 个字段、' + edges.length + ' 条可见关联。',
+    focus,
+  )
+}

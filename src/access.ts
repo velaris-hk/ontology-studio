@@ -1,4 +1,5 @@
 import { delegated, type Owner } from './job-grants.ts'
+import { capabilities, toolNames, type Tool } from '../examples/workspace.ts'
 import { z } from 'zod'
 import { buildPlan, planCommands, planInput, modelReady, invite, collect } from './access-plan.ts'
 import { randomUUID } from 'node:crypto'
@@ -42,6 +43,10 @@ const schema = z.strictObject({
         label: field,
         role: z.enum(['owner', 'reviewer', 'viewer']),
         post: field.optional(),
+        tools: z
+          .array(z.enum(Object.keys(toolNames) as [Tool, ...Tool[]]))
+          .max(9)
+          .optional(),
         menus: z
           .array(z.enum(Object.keys(menus) as [keyof typeof menus]))
           .min(1)
@@ -133,7 +138,8 @@ export function validatePolicy(policy: AccessPolicy, identity: Principal, orders
         p.post === cap.post &&
         p.label === cap.label &&
         subset(p.menus, cap.menus) &&
-        subset(p.actions, cap.actions),
+        subset(p.actions, cap.actions) &&
+        subset(p.tools ?? [], capabilities(p.key)),
       '岗位权限超出可配置范围',
       400,
     )

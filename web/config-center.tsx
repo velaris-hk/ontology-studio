@@ -1,3 +1,5 @@
+import { DeskPanel, DeskTools, Prompt, useDesk } from './workspace.tsx'
+import { maintenanceQuestion } from '../examples/workspace.ts'
 import { FounderChat, useFounder } from './founder.tsx'
 import { FoundryWorkbench } from './foundry.tsx'
 import { Progress, useJob } from './jobs.tsx'
@@ -28,7 +30,7 @@ import {
   Undo2,
   Send,
 } from 'lucide-react'
-import { api, type Data } from './data.ts'
+import { api, type Data, type Write } from './data.ts'
 import { useUnsaved, confirmDiscard } from './edit-guard.ts'
 import type { Intent, Turn } from '../src/config-language.ts'
 import type { applyBundle } from '../src/config-runtime.ts'
@@ -138,7 +140,7 @@ function Proposal({ p, intent: v }: { p: Plan; intent: Intent }) {
       <div className="cc-heading">
         <h2>{v.title}</h2>
         <small>
-          基于本体 V{base.model} · 规则 R{base.rules ?? 0} · 岗位 V{base.org} · 权限 V{base.access}
+          基于数据模型 V{base.model} · 规则 R{base.rules ?? 0} · 岗位 V{base.org} · 权限 V{base.access}
         </small>
       </div>
       {p.body.insight && <DecisionSummary decision={p.body.insight} />}
@@ -201,7 +203,7 @@ function PlanDetails({ p, intent: v }: { p: Plan; intent: Intent }) {
         <div>
           <Boxes />
           <div>
-            <h3>本体模型</h3>
+            <h3>对象与字段</h3>
             <p>
               {v.reuse.length ? '复用 ' + v.reuse.length + ' 类对象，' : ''}
               {v.types.length || v.links.length
@@ -309,7 +311,7 @@ function PlanDetails({ p, intent: v }: { p: Plan; intent: Intent }) {
         <div>
           <Database />
           <div>
-            <h3>验真数据源</h3>
+            <h3>核验数据源</h3>
             {v.routes.map((t) => {
               const source = routes.find((k) => k.node === t.node)
               return (
@@ -377,11 +379,14 @@ export function ConfigurationCenter({
   d,
   changed,
   initialPlan,
+  write,
 }: {
+  write: Write
   d: Data
   changed: () => void
   initialPlan: string
 }) {
+  const work = useDesk(d, changed, write)
   const [modeling, setModeling] = useState<boolean>()
   const [reading, showReading] = useState<Reading>()
   const textarea = useRef<HTMLTextAreaElement>(null)
@@ -494,6 +499,7 @@ export function ConfigurationCenter({
         return
       }
       if (action === 'refresh') {
+        if (work.enabled) void work.run({ action: 'status' }, true)
         refresh()
         await load(id || undefined)
         return
@@ -575,6 +581,21 @@ export function ConfigurationCenter({
         className="cc-compose"
         onSubmit={(e) => {
           e.preventDefault()
+          if (
+            work.enabled &&
+            !p &&
+            !loaded &&
+            !reading &&
+            !tracked &&
+            (maintenanceQuestion(text) ||
+              (work.active && !/图谱|岗位|配置|建模|流程|经营贡献|规则|本体/.test(text)))
+          ) {
+            void work.ask(text).then((data) => {
+              if (data) edit('')
+            })
+            return
+          }
+          work.close()
           void act(chatting ? 'founder' : loaded || p?.body.discovery ? 'describe' : 'converse', {
             text,
             ...(loaded ? { discovery: loaded.id } : {}),
@@ -593,17 +614,19 @@ export function ConfigurationCenter({
             }
           }}
           placeholder={
-            chatting
-              ? chat.last
-                ? '继续提问，或描述需要调整的配置…'
-                : chat.view?.published
-                  ? '想了解哪些业务数据，或调整什么规则？'
-                  : '描述你要建立的本体，例如用商品和仓库两份清单建立库存图谱…'
-              : reading
-                ? '继续追问，或说明想修改哪一项…'
-                : p
-                  ? '补充条件，或说明要调整的内容…'
-                  : '例如，退款到账由谁审核？如果把未分摊上限调到 12 元，哪些订单会受影响？'
+            work.active && !p && !loaded
+              ? '输入记录名称、编号，或继续询问这条记录的依据…'
+              : chatting
+                ? chat.last
+                  ? '继续提问，或描述需要调整的配置…'
+                  : chat.view?.published
+                    ? '输入编号查记录，或描述要分析的数据、要修改的规则…'
+                    : '例如，按仓库编号关联商品清单和仓库资料…'
+                : reading
+                  ? '继续追问，或说明想修改哪一项…'
+                  : p
+                    ? '补充条件，或说明要调整的内容…'
+                    : '例如，退款到账由谁审核？如果把未分摊上限调到 12 元，哪些订单会受影响？'
           }
           maxLength={chatting ? 2000 : 2500}
           value={text}
@@ -620,14 +643,15 @@ export function ConfigurationCenter({
             className="primary"
             disabled={
               !board ||
-              (chatting && (!chat.view || chat.waiting || chat.running)) ||
+              work.busy ||
+              (chatting && !work.active && (!chat.view || chat.waiting || chat.running)) ||
               (Boolean(loaded) && !board.provider) ||
               !!busy ||
               text.trim().length < (answering || chatting ? 1 : 3)
             }
           >
             <Send size={15} />
-            {!chatting && board?.needsGrant && board.background
+            {!chatting && !work.active && !maintenanceQuestion(text) && board?.needsGrant && board.background
               ? '授权后台执行'
               : loaded
                 ? '生成实施方案'
@@ -641,19 +665,21 @@ export function ConfigurationCenter({
       </form>
       <div className="cc-policy">
         <small>
-          {chatting ? 'Helix Founder' : (board?.provider?.model ?? '本地查询')}
+          {work.active ? '记录与关联' : chatting ? '业务图谱问答' : board?.provider ? '智能配置' : '本地查询'}
           {board?.engines && board.provider ? ' · 自动调度' : ''}
         </small>
         <small>
-          {chatting
-            ? '图谱问答使用当前工作区的模型。变更须经独立审核。'
-            : loaded
-              ? board?.engines
-                ? '按需调用建模引擎，发送制度、规则和字段信息。历史明细留在本地。'
-                : '生成时发送需求、制度、规则和字段信息。历史明细留在本地。'
-              : board?.provider
-                ? '模型读取对话和配置摘要，订单明细留在本地。'
-                : '未启用模型，可查询当前配置。'}
+          {work.active
+            ? '当前企业内查询。新增关联需要经过核对和审核。'
+            : chatting
+              ? '只查询当前企业已发布的图谱。变更须由他人审核。'
+              : loaded
+                ? board?.engines
+                  ? '按需调用建模引擎，发送制度、规则和字段信息。历史明细留在本地。'
+                  : '生成时发送需求、制度、规则和字段信息。历史明细留在本地。'
+                : board?.provider
+                  ? '模型读取对话和配置摘要，订单明细留在本地。'
+                  : '未启用模型，可查询当前配置。'}
           {p && step > 1 ? '重新生成会撤回当前审核。' : ''}
         </small>
       </div>
@@ -682,7 +708,7 @@ export function ConfigurationCenter({
     >
       <div className="cc-top">
         <div>
-          {(p || jobId || !owner) && <h1>本体工作室</h1>}
+          {(p || jobId || !owner) && <h1>业务工作台</h1>}
           <p>
             {counts
               ? d.space.title + '　·　' + counts.types + ' 类对象　' + counts.rules + ' 条规则'
@@ -702,7 +728,7 @@ export function ConfigurationCenter({
               }}
             >
               <Network size={16} />
-              {owner ? '本体建模' : '图谱审核'}
+              {owner ? '管理业务图谱' : '图谱审核'}
             </button>
           )}
           {board?.engines && owner && d.access.mode === 'local_implicit' && (
@@ -776,8 +802,8 @@ export function ConfigurationCenter({
         <div className="cc-home fa-model">
           <div className="fa-card-title">
             <Network size={18} />
-            <b>本体助手</b>
-            <span>{owner ? '核对资料和本体版本' : '请独立核对本次变更'}</span>
+            <b>业务关系助手</b>
+            <span>{owner ? '核对资料、对象与字段' : '请独立核对本次变更'}</span>
           </div>
           {graphCard}
         </div>
@@ -785,7 +811,11 @@ export function ConfigurationCenter({
         <div className="cc-home">
           {owner ? (
             <>
-              {chatting ? (
+              {work.active && !reading && !loaded ? (
+                <DeskPanel w={work} owner>
+                  {composer}
+                </DeskPanel>
+              ) : chatting ? (
                 <FounderChat
                   chat={chat}
                   prompt={prompt}
@@ -806,6 +836,25 @@ export function ConfigurationCenter({
                   {composer}
                 </>
               )}
+              {work.enabled &&
+                !work.active &&
+                !loaded &&
+                !reading &&
+                !chat.running &&
+                !chat.last?.questions.length && (
+                  <details
+                    className="ws-drawer"
+                    open={work.todo > 0 || (!chatting && !d.integration && !text) || undefined}
+                  >
+                    <summary>
+                      <Network size={15} />
+                      维护记录与关联{work.todo ? ' · ' + work.todo + ' 项待处理' : ''}
+                      <ChevronRight size={14} />
+                    </summary>
+                    <DeskTools w={work} compact />
+                    {work.error && <p role="alert">{work.error}</p>}
+                  </details>
+                )}
               {status}
               {loaded ? (
                 <div className="cc-selected">
@@ -831,6 +880,7 @@ export function ConfigurationCenter({
                   </button>
                 </div>
               ) : (
+                !work.active &&
                 !chatting &&
                 !reading &&
                 !text && (
@@ -861,12 +911,20 @@ export function ConfigurationCenter({
               )}
             </>
           ) : (
-            <div className="home-heading">
-              <h2>{!board ? '正在读取方案…' : recent?.length ? '选择待审核的方案' : '暂无待审核的方案'}</h2>
-              <p>管理员送审后，你可以在「日常工作 → 待办审核」查看需要复核的方案。</p>
-            </div>
+            <>
+              {work.enabled && (
+                <DeskPanel w={work}>
+                  <Prompt w={work} />
+                </DeskPanel>
+              )}
+              <div className="home-heading">
+                <h2>{!board ? '正在读取方案…' : recent?.length ? '选择待审核的方案' : '暂无待审核的方案'}</h2>
+                <p>管理员送审后，你可以在「日常工作 → 待办审核」查看需要复核的方案。</p>
+              </div>
+            </>
           )}
           {owner &&
+            !work.active &&
             !chat.last &&
             !!counts?.linked &&
             d.space.id === 'haohu' &&
@@ -883,7 +941,7 @@ export function ConfigurationCenter({
                 confirm={(selection) => void act('adopt', selection)}
               />
             )}
-          {!chat.last && !reading && !loaded && !text && !!recent?.length && (
+          {(!owner || !work.active) && !chat.last && !reading && !loaded && !text && !!recent?.length && (
             <div className="cc-recent">
               {owner && <h3>最近方案</h3>}
               {recent.slice(0, 3).map((q) => (
@@ -911,7 +969,7 @@ export function ConfigurationCenter({
         >
           <section>
             <div className="cc-line">
-              <h2>{board?.foundry ? '本体助手 · 配置方案' : '需求对话'}</h2>
+              <h2>{board?.foundry ? '业务关系助手 · 配置方案' : '需求对话'}</h2>
               <small>{board?.provider?.model ?? '模型未启用'}</small>
             </div>
             {answering && v && 'questions' in v ? (
@@ -1096,7 +1154,7 @@ export function ConfigurationCenter({
                   ) : null}
                   {p.stage === 'published' && r && (
                     <strong>
-                      配置已生效 · 本体 V{r.modelRev} · 规则 R{r.ruleRev ?? 0} · 权限 V{r.accessRev}
+                      配置已生效 · 数据模型 V{r.modelRev} · 规则 R{r.ruleRev ?? 0} · 权限 V{r.accessRev}
                     </strong>
                   )}
                 </div>

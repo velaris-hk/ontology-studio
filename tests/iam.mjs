@@ -134,6 +134,12 @@ try {
   await button('菜单与操作').click()
   await button('编辑身份 operator').click()
   assert.ok(await label('操作 agent').isDisabled())
+  if (!pilot) {
+    await label('助手权限 查已发布资料').check()
+    await label('助手权限 查已发布资料').uncheck()
+    await label('助手权限 查记录和关联').check()
+    assert.equal(await label('助手权限 发布已审核的关联').count(), 0)
+  }
   await label('操作 download').uncheck()
   await label('操作 download').check()
   await button('编辑身份 viewer').click()
@@ -168,6 +174,14 @@ try {
   await login('operator')
   const op = await state()
   assert.equal(op.access.current.key, 'operator')
+  if (!pilot) {
+    const desk = await request('workspace', { action: 'status' })
+    assert.ok(desk.tools.includes('records') && !desk.tools.includes('knowledge'))
+    assert.deepEqual(op.facts, [])
+    assert.deepEqual(op.sources, [])
+    assert.ok(op.links.every((link) => !link.basis))
+    await request('workspace', { action: 'ask', question: '查已发布资料', cursor: desk.cursor }, 403)
+  }
   assert.deepEqual(op.scenarios.map((x) => x.code).sort(), orders)
   assert.ok(op.runs.every((r) => orders.includes(r.scenario)))
   await request('center/jobs', {}, 403)

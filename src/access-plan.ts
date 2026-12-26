@@ -4,6 +4,7 @@ import {
   actions,
   availableAction,
   menus,
+  businessMenus,
   restricted,
   type AccessPolicy,
   type Profile,
@@ -139,7 +140,7 @@ export function buildPlan(current: AccessPolicy, d: Directory, lines: string[]) 
     } else if (op === '显示' || op === '隐藏') {
       const k = matchOne(
         Object.keys(menus) as (keyof typeof menus)[],
-        (k) => menus[k] === value || k === value,
+        (k) => menus[k] === value || businessMenus[k] === value || k === value,
         '菜单',
       )
       once(p.key + ':menu:' + k)
