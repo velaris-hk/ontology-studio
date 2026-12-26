@@ -1,3 +1,4 @@
+import { optimizationQuestion } from '../examples/optimization.ts'
 import { knowledgeQuestion } from '../examples/knowledge.ts'
 import { z } from 'zod'
 import { toolNames, type Finding, type Tool, type Line } from '../examples/workspace.ts'
@@ -93,6 +94,13 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
   const type = intent.type
   if (type === 'memory') {
     ensure(tools.includes('recall'), '当前身份未开通企业知识', 403)
+    if (tools.includes('govern') && optimizationQuestion(q))
+      return lines(
+        type,
+        '业务优化运营中心',
+        [],
+        '查看已签收的经营贡献，核对跨场景影响，在下方审批试用和调整方案。',
+      )
     return lines(type, '企业知识', [], '只引用已确认、仍有效且当前身份可用的经验。')
   }
   if (type === 'help')

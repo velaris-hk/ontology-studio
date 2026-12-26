@@ -1031,3 +1031,205 @@ test('a reviewed trial isolates default guidance, blocks a stale scope and resto
   )
   assert.ok(final.canPropose)
 })
+
+import { performance as operationSummary, reworkInterval } from '../src/optimization.ts'
+import {
+  operations,
+  planExperiments,
+  recordPlans,
+  dismiss,
+  contributionDrop,
+} from '../src/experiment-planner.ts'
+import type { Governance, Report } from '../examples/governance.ts'
+import type { Trial } from '../examples/knowledge-trial.ts'
+
+test('rework difference is expressed in percentage points with asymmetric score limits even at zero or one', () => {
+  assert.equal(reworkInterval(0, 0, 1, 2), undefined)
+  const small = reworkInterval(1, 1, 0, 1)!
+  assert.equal(small.change, -100)
+  assert.ok(Math.abs(small.interval[0] + 100) < 0.00001)
+  assert.ok(small.interval[1] > 12 && small.interval[1] < 13)
+  const large = reworkInterval(80, 200, 20, 200)!
+  assert.ok(large.interval[0] < -30 && large.interval[1] < 0)
+  const reverse = reworkInterval(20, 200, 80, 200)!
+  assert.ok(Math.abs(large.interval[1] + reverse.interval[0]) < 1e-10)
+  assert.ok(reworkInterval(2, 10, 2, 10)!.interval[1] > 0)
+})
+
+const date30 = Date.UTC(2026, 5, 2)
+const outcome = (key: string, amount: number, patch: Partial<Observation> = {}): Observation => ({
+  ...impactCase('native', { key, contribution: amount }),
+  closed: date30,
+  steps: ['shared', 'refund'],
+  ...patch,
+})
+const withTest = (id: string, scenario: string, trial: string, fee: number | null = 600) =>
+  ({
+    id,
+    scenario,
+    title: scenario,
+    trial: { id: trial, version: 2, phase: 2, plan, result: { paused: false } } as Trial,
+    versions: [{ number: 2, tracking: { forecast: { settings: { unitCostFen: fee } } } }],
+  }) as Report
+test('benefit ledger counts each signed case once, separates entry, phase, scope, price and shared nodes', () => {
+  const r = withTest('knowledge', 'settlement', 't1'),
+    s = withTest('allocation', 'cost', 't2', null)
+  const one = { trial_id: 't1', phase: 1 },
+    two = { lesson_id: 'allocation', trial_id: 't2', phase: 1 }
+  const rows = [
+    outcome('c', 100, { ...one, arm: 'control' }),
+    outcome('v', 120, { ...one, arm: 'variant' }),
+    outcome('z', 110, { ...one, arm: 'variant' }),
+    outcome('z', 110, { lesson_id: 'second' }),
+    outcome('no-pair', 50000, { ...one, arm: 'variant', phase: 2 }),
+    outcome('entry', 4000, { ...one, arm: 'control', entry: 'agent' }),
+    outcome('x', 200, { ...two, steps: ['shared'], arm: 'control' }),
+    outcome('y', 150, { ...two, steps: ['shared'], arm: 'variant' }),
+    outcome('old', -150, { closed: date30 - 8 * 86400000 }),
+    outcome('hidden', 110, { lesson_id: 'other-tenant' }),
+    outcome('bad', 111, { invalid: true }),
+    outcome('unverified', 111, { resolved: false }),
+    outcome('open', 111, { state: 'waiting' }),
+  ]
+  const summary = operationSummary([r, s, { ...r, id: 'second', trial: undefined }], rows, date30)
+  const [week, month] = summary.windows
+  assert.equal(summary.excluded, 3)
+  assert.equal(week.total.cases, 7)
+  assert.equal(week.previous!.contribution, -150)
+  assert.equal(week.total.contribution, 54680)
+  assert.equal(month.total.contribution, 54530)
+  assert.equal(month.trend.length, 2)
+  assert.equal(month.total.paired, 3)
+  assert.equal(month.total.delta, -20)
+  assert.equal(month.total.priced, 2)
+  assert.equal(month.total.reviewSaving, 0)
+  assert.equal(month.shared.length, 1)
+  assert.equal(month.shared[0].cases, 8)
+  assert.equal(month.shared[0].step, 'shared')
+  assert.equal(month.byScenario.find((s) => s.name === 'cost')!.totals.reviewSaving, null)
+  assert.ok(summary.evidence.some((e) => e.phase === 2 && !e.interval && e.caveats.includes('缺少对照')))
+  assert.doesNotMatch(JSON.stringify(summary), /sensitive|未核对|other-tenant|no-pair|hidden/)
+})
+test('overlapping experiments, unpriced reviews and simulation amounts cannot inflate the result', () => {
+  const r = withTest('knowledge', 'one', 't1'),
+    s = withTest('two', 'one', 't2')
+  const overlap = [
+    outcome('dup', 180, { arm: 'variant', trial_id: 't1', phase: 1 }),
+    outcome('dup', 180, { lesson_id: 'two', arm: 'variant', trial_id: 't2', phase: 1 }),
+    outcome('ctrl', 150, { arm: 'control', trial_id: 't1', phase: 1 }),
+  ]
+  const ledger = operationSummary([r, s], overlap, date30)
+  assert.equal(ledger.windows[0].total.contribution, 330)
+  assert.equal(ledger.windows[0].total.delta, null)
+  assert.ok(ledger.evidence.some((e) => e.caveats.some((x) => x.includes('重叠'))))
+  const real = outcome('settled', -10)
+  real.trace!.synthetic = false
+  const business = operationSummary([r, s], [...overlap, real], date30)
+  assert.equal(business.source, 'business')
+  assert.equal(business.windows[0].total.contribution, -10)
+  assert.equal(business.windows[0].total.cases, 1)
+  assert.equal(operationSummary([], overlap, date30).windows[0].total.contribution, null)
+})
+
+test('optimization actions require scoped governance and a matching fresh opportunity under the enterprise cursor', async () => {
+  const d = await ask(manager, '业务优化运营中心')
+  assert.ok(d.memory?.governance?.operations)
+  const key = 'f'.repeat(64)
+  const otherManager = who('manager', 'manager', {}, other)
+  const limited = who('manager', 'limited', { orders: ['allowed'], scope: 'orders', entries: ['agent'] })
+  assert.equal((await run(limited)).memory?.governance, undefined)
+  for (const actor of [op, limited, reviewer]) {
+    const cursor = (await run(actor)).cursor
+    await assert.rejects(run(actor, { action: 'planExperiments', keys: [key], cursor }), /权限/)
+    await assert.rejects(run(actor, { action: 'dismissExperiment', key, cursor }), /权限/)
+  }
+  const x = { action: 'planExperiments', keys: [key], cursor: d.cursor }
+  await assert.rejects(run(otherManager, x, other), /身份/)
+  await assert.rejects(run(manager, x), /没有这项/)
+  await assert.rejects(run(manager, { ...x, keys: [key, key] }))
+  await assert.rejects(run(manager, { ...x, percent: 99 }))
+  await assert.rejects(run(manager, { action: 'dismissExperiment', key, cursor: d.cursor }), /没有这项/)
+})
+test('planner writes one scoped draft, sends only aggregate signals and honors dismissal and changed evidence', async () => {
+  const note = await publishForReview('分拣交接复核', '复核分拣记录与当班交接表。')
+  const source = await report(owner, note.id)
+  const r = { ...source, scenario: 'allowed' }
+  const actor = { space, issuer: 'enterprise', profile: 'owner', member: 'owner', policy: 1 }
+  const rows = ['one-private', 'two-private'].map((k) =>
+    outcome(k, 567891, { lesson_id: note.id, revision: source.revision, closed: Date.now() }),
+  )
+  const collect = (samples = rows, reports = [r]) => db.begin((tx) => operations(tx, actor, reports, samples))
+  assert.equal((await collect(rows.slice(0, 1))).briefs.length, 0)
+  assert.equal((await collect(rows, [{ ...r, canPropose: false }])).briefs.length, 0)
+  const g = { reports: [r], operations: await collect() } as Governance
+  const [b] = g.operations.briefs
+  assert.ok(!b.draft && b.scope.percent === 20)
+  const env = { ...process.env }
+  try {
+    process.env.STUDIO_AI_PROVIDER = '97api'
+    process.env.API97_GEMINI_KEY = 'test'
+    let calls = 0
+    const plans = await planExperiments(g, [b.key], async (_, init) => {
+      calls++
+      assert.doesNotMatch(String(init?.body), /分拣|567891|private|支付流水号|allowed/)
+      return Response.json({
+        candidates: [
+          {
+            finishReason: 'STOP',
+            content: { parts: [{ text: JSON.stringify({ items: [{ index: 0, tactic: 'compare' }] }) }] },
+          },
+        ],
+      })
+    })
+    assert.equal(calls, 1)
+    assert.equal(plans[0].source, 'model')
+    const fallback = await planExperiments(g, [b.key], async () => Response.json({}, { status: 503 }))
+    assert.equal(fallback[0].source, 'local')
+    await assert.rejects(
+      db.begin((tx) =>
+        recordPlans(tx, actor, 'owner', { ...g, operations: { ...g.operations, briefs: [] } }, plans),
+      ),
+      /没有这项/,
+    )
+    for (let i = 0; i < 2; i++) await db.begin((tx) => recordPlans(tx, actor, 'owner', g, plans))
+    const fresh = { ...g, operations: await collect() }
+    assert.match(fresh.operations.briefs[0].draft!.wording, /交叉核对/)
+    assert.deepEqual(
+      await planExperiments(fresh, [b.key], async () => {
+        throw Error('duplicate')
+      }),
+      [],
+    )
+    const records = await db`select * from optimization_briefs where space=${space} and lesson_id=${note.id}`
+    assert.equal(records.length, 1)
+    await db.begin((tx) => dismiss(tx, actor, 'owner', fresh, b.key))
+    assert.equal((await collect()).briefs.length, 0)
+    assert.notEqual(
+      (await collect([...rows, { ...rows[1], trace: { ...rows[1].trace!, key: 'next' } }])).briefs[0].key,
+      b.key,
+    )
+  } finally {
+    for (const k of ['STUDIO_AI_PROVIDER', 'API97_GEMINI_KEY'])
+      if (env[k] === undefined) delete process.env[k]
+      else process.env[k] = env[k]
+  }
+})
+
+test('declining contribution requires two comparable periods in each entry and handles negative baselines', () => {
+  const cases = (base: number, recent: number, agent = recent) =>
+    (['native', 'agent'] as const).flatMap((entry) =>
+      Array.from({ length: 10 }, (_, i) =>
+        outcome(entry + i, i < 5 ? base : entry === 'native' ? recent : agent, {
+          entry,
+          rework: false,
+          closed: date30 - (i < 5 ? 20 : 1) * 86400000,
+        }),
+      ),
+    ) as (Observation & { trace: ImpactTrace })[]
+  assert.equal(contributionDrop(cases(200, 180), date30), true)
+  assert.equal(contributionDrop(cases(200, 180).slice(1), date30), false)
+  assert.equal(contributionDrop(cases(200, 170, 201), date30), false)
+  assert.equal(contributionDrop(cases(200, 181), date30), false)
+  assert.equal(contributionDrop(cases(-200, -240), date30), true)
+  assert.equal(contributionDrop(cases(0, -40), date30), false)
+})

@@ -1,3 +1,4 @@
+import { optimizationQuestion, type Operations } from './optimization.ts'
 import type { Trial, TrialPlan, DirectoryOptions } from './knowledge-trial.ts'
 import type { Impact, FollowUp, ImpactPreview } from './knowledge-impact.ts'
 export const issueLabels = {
@@ -37,6 +38,7 @@ export type Edition = {
   metrics: Metrics
 }
 export type Change = {
+  initiated?: 'model' | 'local'
   rollout?: TrialPlan
   rolloutStamp?: string
   impact?: Impact
@@ -72,6 +74,7 @@ export type Report = {
 }
 export type Advice = { token: string; priority: string; text: string }
 export type Governance = {
+  operations: Operations
   preview?: ImpactPreview
   reports: Report[]
   metrics: Metrics
@@ -80,6 +83,7 @@ export type Governance = {
   advice?: Advice[]
 }
 export const governanceQuestion = (text: string) =>
+  optimizationQuestion(text) ||
   /知识实验|灰度发布|灰度试用|试用效果|扩大试用|对照实验|知识回滚|(?:知识|经验|业务口径).{0,12}(?:影响|回放|预测|返工|审核成本|贡献|跟踪|优化|重复|冲突|过期|偏差|采纳|效果|有效性|使用频率|引用次数|风险|修订)|知识治理|修订影响|发布后效果|知识体检|知识冲突|口径冲突|过期口径|过期知识|重复经验|执行偏差|采纳率|知识效果|修订建议|修订知识|知识版本|知识使用|知识有效性|待审核修订/.test(
     text,
   )

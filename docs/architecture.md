@@ -6,6 +6,8 @@ Start with a question a refund reviewer might ask. **Which return record justifi
 
 ## Locate a task
 
+For the [optimization center](optimization.md), [signed outcomes](../src/knowledge-analytics.ts) feed [case totals and statistical comparisons](../src/optimization.ts). The [planner](../src/experiment-planner.ts) identifies repeated rework and declining contribution. The [workspace](../src/workspace.ts) rechecks access before saving a scoped tactic in [migration 026](../db/026-optimization.sql). The [dashboard](../web/optimization.tsx) reuses the review and trial controls below.
+
 For [controlled knowledge trials](knowledge-trials.md), [revision review](../src/knowledge-governance.ts) confirms the forecast and rollout scope. The [case pin](../src/knowledge-runs.ts) uses [trial allocation and decisions](../src/knowledge-trials.ts) under the workspace lock. [Evaluation](../src/trial-evaluation.ts) checks both entries and the current phase. [Migration 025](../db/025-knowledge-trials.sql) stores approved launches, assignments and decisions. The [trial panel](../web/knowledge-trial.tsx) lives inside knowledge governance.
 
 For [knowledge change impact](knowledge-impact.md), [case observations](../src/knowledge-analytics.ts) supply node and rule evidence to the [replay and outcome calculations](../src/knowledge-impact.ts). The [review transaction](../src/knowledge-governance.ts) validates the forecast stored by [migration 024](../db/024-knowledge-impact.sql). The [comparison](../web/knowledge-impact.tsx) shows the original estimate next to newer observations. The [workspace API](../src/workspace.ts) checks access and freshness on both sides of a model call.

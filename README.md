@@ -6,7 +6,11 @@ Ontology Studio connects a business decision to its data, rules, evidence and re
 
 **What happens when the carrier corrects a return record after a refund?** Studio can identify the affected cases, assign work by role and compare the recalculated results with the original signed decisions. The Haohu example follows return tracking, refund settlement and cost allocation through native workflows and Agents.
 
-**New in 0.29.0 · [Controlled knowledge trials](docs/knowledge-trials.md)**
+**New in 0.30.0 · [Enterprise optimization center](docs/optimization.md)**
+
+Follow signed business contribution across workflows and Agents. Compare trial results with concurrent controls, inspect uncertainty and check which scenarios depend on the same recalculations. Studio drafts a scoped experiment when rework repeats or contribution drops in both entries. A second person reviews it before any cases are assigned.
+
+**[Controlled knowledge trials](docs/knowledge-trials.md)**
 
 Try revised guidance in a specific organization, position and business scenario. Studio assigns eligible cases to the original or trial edition, compares signed outcomes and pauses allocation when risk limits are reached. An independent reviewer decides whether to expand, revise, roll back or publish to the full authorized audience.
 

@@ -9,8 +9,8 @@ const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
-import {impact,impactPrefix,afterImpact,edition,returnNote,revisedText} from './impact-fixture.mjs'
-import {round,direct,lines} from './trial-fixture.mjs'
+import {optimize,allocated,stage,firstPass,impact,impactPrefix,afterImpact,edition,returnNote,revisedText} from './impact-fixture.mjs'
+import {round,lines} from './trial-fixture.mjs'
 const revised = impact || process.argv.includes('--revised')
 const governance = revised || process.argv.includes('--governance')
 const knowledge = governance || process.argv.includes('--knowledge')
@@ -178,12 +178,16 @@ async function start(entry, scenario, node) {
     const hint = run.guidance?.find(t => t.evidence.includes(scenario))
     assert.ok(hint && hint.revision === (impact ? edition(node,hint.arm)+1 : revised && node==='R12'?3:2), 'Unexpected reviewed guidance at case start')
     if(revised&&node==='R12')assert.match(hint.guidance,/跨期分摊先核对/)
+    if(optimize) {
+      if(allocated(node)) assert.ok(['control','variant'].includes(hint.arm)&&hint.phase===stage(node))
+      else assert.ok(!hint.arm)
+    }
     if(round){
       assert.ok(['control','variant'].includes(hint.arm)&&hint.phase===1,'Expected an allocated trial arm')
       assert.equal(hint.guidance.includes(lines[node]),hint.arm==='variant')
       console.log('PASS allocated',entry,node,hint.arm)
     }
-    item.knowledge = { id: hint.id, revision: hint.revision,...(round?{arm:hint.arm}:{}) }
+    item.knowledge = { id: hint.id, revision: hint.revision,...(allocated(node)?{arm:hint.arm}:{}) }
   }
   if (item.caseId) assert.equal(item.caseId, run.case_id)
   item.caseId = run.case_id
@@ -228,7 +232,7 @@ try {
       for (const scenario of ['D1011-L1','D1010-L1','D1012-L1']) {
         const item=desk.memory?.items.find(r => r.state === 'published' && r.scenario === scenario)
         assert.ok(item)
-        if(!journal.items.length)assert.equal(item.revision,(revised&&scenario==='D1012-L1'?3:2)+Number(afterImpact))
+        if(!journal.items.length)assert.equal(item.revision,optimize?edition({'D1011-L1':'O04','D1010-L1':'O09','D1012-L1':'R12'}[scenario])+1:(revised&&scenario==='D1012-L1'?3:2)+Number(afterImpact))
         if(afterImpact)assert.ok(item.guidance.includes(revisedText({'D1011-L1':'O04','D1010-L1':'O09','D1012-L1':'R12'}[scenario])))
         if(revised&&scenario==='D1012-L1')assert.match(item.guidance,/跨期分摊先核对/)
       }
@@ -546,7 +550,7 @@ async function runProof(entry, scenario, stage) {
       await save()
     }
     await show(item)
-    const straight=round&&direct(node,item.knowledge.arm)
+    const straight=firstPass(node,item.knowledge.arm)
     for (
       let i = r.supplements.filter((t) => t.node === node && t.state === 'rejected').length;
       i < (chain || n > 0 || straight ? 1 : 2);

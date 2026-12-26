@@ -1,14 +1,25 @@
-// Both rounds exercise identical returns. An improved forecast must not force a better result.
-import { round, version } from './trial-fixture.mjs'
-export const afterImpact = !!round || process.argv.includes('--impact-after')
+// Forecast rounds use identical returns. Later controlled trials script specific rework patterns.
+import { round, version, direct } from './trial-fixture.mjs'
+export const optimize = ['baseline', 'a', 'b'].find((tag) => process.argv.includes('--optimize-' + tag))
+export const allocated = (node) => !!round || (!!optimize && (node === 'O04' || optimize !== 'baseline'))
+export const stage = (node) => (optimize && node === 'O04' ? 2 : 1)
+export const firstPass = (node, arm) =>
+  allocated(node) && (round ? direct(node, arm) : node !== 'R12' && arm === 'variant')
+export const afterImpact = !!optimize || !!round || process.argv.includes('--impact-after')
 export const impact = afterImpact || process.argv.includes('--impact-before')
-export const impactPrefix = round
-  ? 'trial29-' + round + '-'
-  : afterImpact
-    ? 'impact28-after-'
-    : 'impact28-before-'
+export const impactPrefix = optimize
+  ? 'opt30-' + optimize + '-'
+  : round
+    ? 'trial29-' + round + '-'
+    : afterImpact
+      ? 'impact28-after-'
+      : 'impact28-before-'
 export const fields = { O04: '退货运单号', O09: '支付流水号', R12: '分摊批次号' }
 export const returnNote = (node) => '演练，未核对' + fields[node] + '，请退回补交。'
 export const edition = (node, arm) =>
-  round ? version(node, arm) : (node === 'R12' ? 2 : 1) + Number(afterImpact)
+  optimize
+    ? { O04: 2, O09: 4, R12: 5 }[node] + Number(arm === 'variant')
+    : round
+      ? version(node, arm)
+      : (node === 'R12' ? 2 : 1) + Number(afterImpact)
 export const revisedText = (node) => '提交前逐项核对' + fields[node] + '并留存核对记录。'

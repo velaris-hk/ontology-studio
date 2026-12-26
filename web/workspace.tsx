@@ -2,6 +2,7 @@ import { MemoryPane, Related } from './knowledge.tsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
+  ChartNoAxesCombined,
   BookOpen,
   Check,
   ChevronDown,
@@ -121,6 +122,50 @@ export function useDesk(d: Data, changed: () => void, write?: Write) {
       pending.current = false
     }
   }, [enabled, d.space.id, d.access.version, d.access.current.key])
+  // An authorized workspace can start a draft before the user opens the report.
+  // Merge only the keyed advice. A model response must never replace edits or a newer session.
+  const batch = board?.memory?.governance?.operations.briefs
+    .filter((b) => !b.draft)
+    .slice(0, 4)
+    .map((b) => b.key)
+    .join(',')
+  const [planError, failPlan] = useState('')
+  useEffect(() => {
+    if (!enabled || !board || busy || error || !batch) return
+    const current = epoch.current
+    let live = true
+    const timer = setTimeout(() => {
+      failPlan('')
+      api('/api/workspace', d.space.id, {
+        action: 'planExperiments',
+        keys: batch.split(','),
+        cursor: board.cursor,
+      })
+        .then((data: Desk) => {
+          if (!live || current !== epoch.current || data.cursor !== board.cursor) return
+          const g = board.memory!.governance!
+          const ready = data.memory?.governance?.operations.briefs
+          const briefs = g.operations.briefs.map(
+            (b) => ready?.find((item) => item.key === b.key && item.id === b.id) ?? b,
+          )
+          if (!briefs.some((b, i) => b.draft && !g.operations.briefs[i].draft)) {
+            failPlan('实验依据已变化，请刷新收益。')
+            return
+          }
+          set({
+            ...board,
+            memory: { ...board.memory!, governance: { ...g, operations: { ...g.operations, briefs } } },
+          })
+        })
+        .catch(() => {
+          if (live && current === epoch.current) failPlan('实验草案暂不可用，请刷新收益重试。')
+        })
+    }, 900)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [enabled, board, batch, busy, error, d.space.id])
   const ask = (question: string) => run({ action: 'ask', question })
   const tools = board?.tools ?? toolsFor(d.access.current)
   const todo = board?.requests.filter((r) => r.next || r.canReturn).length ?? 0
@@ -139,6 +184,7 @@ export function useDesk(d: Data, changed: () => void, write?: Write) {
     error,
     notice,
     run,
+    planError,
     ask,
     tools,
     todo,
@@ -466,6 +512,12 @@ export function DeskTools({ w, compact = false }: { w: Control; compact?: boolea
           board?.memory?.pending ? '待审核企业知识' : '企业知识',
           '企业知识' + (board?.memory?.pending ? ' · ' + board.memory.pending + ' 待审' : ''),
           <BookOpen size={15} />,
+        )}
+      {g &&
+        button(
+          '业务优化运营中心',
+          '业务优化' + (g.operations.briefs.length ? ' · ' + g.operations.briefs.length + ' 项建议' : ''),
+          <ChartNoAxesCombined size={15} />,
         )}
       {g &&
         !!(g.alerts || g.reviews) &&

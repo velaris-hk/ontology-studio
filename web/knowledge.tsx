@@ -13,6 +13,8 @@ import { useUnsaved } from './edit-guard.ts'
 import type { Control } from './workspace.tsx'
 import './knowledge.css'
 import { governanceQuestion } from '../examples/governance.ts'
+import { optimizationQuestion } from '../examples/optimization.ts'
+import { OptimizationCenter } from './optimization.tsx'
 import { GovernancePanel } from './governance.tsx'
 
 const states = {
@@ -245,7 +247,7 @@ function Propose({ w, c, close, initial }: { w: Control; c: Candidate; close: ()
     </div>
   )
 }
-type Tab = 'shared' | 'discovery' | 'progress' | 'governance'
+type Tab = 'operations' | 'shared' | 'discovery' | 'progress' | 'governance'
 export function MemoryPane({ w }: { w: Control }) {
   const m = w.board!.memory!
   const q = w.board!.history.at(-1)?.question ?? ''
@@ -253,13 +255,15 @@ export function MemoryPane({ w }: { w: Control }) {
   const manual = m.candidates.find((c) => c.source === 'manual')
   const [selected, choose] = useState(initial ? manual?.key : undefined)
   const [tab, open] = useState<Tab>(
-    governanceQuestion(q) && m.governance
-      ? 'governance'
-      : /待审核|审核企业知识/.test(q)
-        ? 'progress'
-        : /经验建议|建议沉淀/.test(q) && manual
-          ? 'discovery'
-          : 'shared',
+    optimizationQuestion(q) && m.governance
+      ? 'operations'
+      : governanceQuestion(q) && m.governance
+        ? 'governance'
+        : /待审核|审核企业知识/.test(q)
+          ? 'progress'
+          : /经验建议|建议沉淀/.test(q) && manual
+            ? 'discovery'
+            : 'shared',
   )
   const [category, pick] = useState('')
   const [all, showAll] = useState(false)
@@ -321,6 +325,11 @@ export function MemoryPane({ w }: { w: Control }) {
             知识治理 {m.governance.alerts || ''}
           </button>
         )}
+        {m.governance && (
+          <button aria-pressed={tab === 'operations'} onClick={() => open('operations')}>
+            业务优化
+          </button>
+        )}
         {manual && (
           <button className="kn-add" onClick={() => choose(manual.key)}>
             <PenLine size={14} />
@@ -328,7 +337,9 @@ export function MemoryPane({ w }: { w: Control }) {
           </button>
         )}
       </div>
-      {tab === 'governance' && m.governance ? (
+      {tab === 'operations' && m.governance ? (
+        <OptimizationCenter w={w} />
+      ) : tab === 'governance' && m.governance ? (
         <GovernancePanel w={w} />
       ) : (
         <>

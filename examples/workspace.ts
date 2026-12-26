@@ -15,7 +15,7 @@ export const toolNames = {
   recall: '查企业知识',
   share: '提交知识建议',
   curate: '审核企业知识',
-  govern: '分析知识效果与治理',
+  govern: '分析经营收益与知识效果',
 }
 export type Tool = keyof typeof toolNames
 const caps: Record<string, Tool[]> = {

@@ -1,3 +1,4 @@
+import type { Brief } from '../examples/optimization.ts'
 import type { TrialScope } from '../examples/knowledge-trial.ts'
 import { RolloutForm, ScopeNote, TrialView } from './knowledge-trial.tsx'
 import { useState, useEffect, useRef } from 'react'
@@ -54,14 +55,28 @@ function Summary({ m }: { m: Metrics }) {
   )
 }
 
-function Draft({ w, r, advice, close }: { w: Control; r: Report; advice?: Advice; close: () => void }) {
+export function Draft({
+  w,
+  r,
+  advice,
+  close,
+  brief,
+}: {
+  brief?: Brief
+  w: Control
+  r: Report
+  advice?: Advice
+  close: () => void
+}) {
   const [request] = useState(() => crypto.randomUUID())
-  const [wording, edit] = useState(r.revisionDraft ?? r.suggestion)
-  const [reason, explain] = useState([...new Set(r.findings.map((i) => issueLabels[i.kind]))].join('、'))
+  const [wording, edit] = useState(brief?.draft?.wording ?? r.revisionDraft ?? r.suggestion)
+  const [reason, explain] = useState(
+    brief?.draft?.reason ?? [...new Set(r.findings.map((i) => issueLabels[i.kind]))].join('、'),
+  )
   const [added, mark] = useState(false)
   useUnsaved(!w.busy)
   const { panel, advice: optimization, impactStamp, settings } = useReplay(w, r, wording)
-  const [rollout, set] = useState<TrialScope>()
+  const [rollout, set] = useState<TrialScope | undefined>(brief?.scope)
   const invalid =
     rollout &&
     (!Number.isInteger(rollout.minimum) ||
@@ -70,7 +85,7 @@ function Draft({ w, r, advice, close }: { w: Control; r: Report; advice?: Advice
       !Number.isInteger(rollout.limit) ||
       rollout.limit < 1 ||
       rollout.limit > 100)
-  const base = { id: r.id, token: r.token, impactStamp, settings, rollout }
+  const base = { id: r.id, token: r.token, impactStamp, settings, rollout, brief: brief?.key }
   const fits = advice && wording.length + 1 + advice.text.length <= 500
   return (
     <div className="kn-edit">
@@ -85,7 +100,7 @@ function Draft({ w, r, advice, close }: { w: Control; r: Report; advice?: Advice
           onChange={(e) => edit(e.target.value)}
         />
       </label>
-      {r.revisionDraft && <small>已带入上次试用内容，请按审核意见修改后重新送审。</small>}
+      {r.revisionDraft && !brief && <small>已带入上次试用内容，请按审核意见修改后重新送审。</small>}
       {advice && (
         <div className="ws-actions">
           <button
@@ -107,7 +122,7 @@ function Draft({ w, r, advice, close }: { w: Control; r: Report; advice?: Advice
           </small>
         </div>
       )}
-      <RolloutForm r={r} scope={rollout} set={set} />
+      <RolloutForm r={r} scope={rollout} set={set} experiment={!!brief} />
       {invalid && <small role="alert">每组最低样本为 2 到 100000 的整数，升幅上限为 1 到 100 的整数。</small>}
       {panel}
       {optimization && !reason.includes(optimization) && (
@@ -135,6 +150,7 @@ function Draft({ w, r, advice, close }: { w: Control; r: Report; advice?: Advice
           disabled={
             w.busy ||
             invalid ||
+            (!!brief && (!rollout?.profile || rollout.percent > 50)) ||
             r.revisionDraft === wording.trim() ||
             !impactStamp ||
             wording.trim().length < 6 ||
@@ -152,7 +168,7 @@ function Draft({ w, r, advice, close }: { w: Control; r: Report; advice?: Advice
   )
 }
 
-function Review({ w, r }: { w: Control; r: Report }) {
+export function Review({ w, r }: { w: Control; r: Report }) {
   const [note, write] = useState('')
   const c = r.change!
   useUnsaved(!!note && !w.busy)
@@ -175,6 +191,9 @@ function Review({ w, r }: { w: Control; r: Report }) {
         <div className="kn-evidence">
           <b>拟发布 V{r.versions[0].number + 1}</b>
           <p>{c.wording}</p>
+          {c.initiated && (
+            <small>{c.initiated === 'model' ? 'AI' : '本地建议'} 发起，提交人已确认试用方案。</small>
+          )}
           <small>修订原因　{c.reason}</small>
         </div>
       )}

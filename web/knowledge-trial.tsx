@@ -18,9 +18,11 @@ const profile = (key: string) =>
 export function RolloutForm({
   r,
   scope,
+  experiment,
   set,
 }: {
   r: Report
+  experiment?: boolean
   scope?: TrialScope
   set: (v?: TrialScope) => void
 }) {
@@ -32,6 +34,7 @@ export function RolloutForm({
       <label>
         发布方式
         <select
+          disabled={experiment}
           aria-label="发布方式"
           value={scope ? 'trial' : 'all'}
           onChange={(e) =>
@@ -88,7 +91,7 @@ export function RolloutForm({
             <label>
               办理身份
               <select value={scope.profile} onChange={(e) => patch({ profile: e.target.value })}>
-                <option value="">全部办理身份</option>
+                {!experiment && <option value="">全部办理身份</option>}
                 {opts.profiles.map((x) => (
                   <option key={x} value={x}>
                     {profile(x)}
@@ -106,7 +109,7 @@ export function RolloutForm({
               aria-label="新版案件比例"
               type="range"
               min="1"
-              max="99"
+              max={experiment ? 50 : 99}
               value={scope.percent}
               onChange={(e) => patch({ percent: Number(e.target.value) })}
             />
@@ -227,13 +230,15 @@ function Table({ pair }: { pair: Pair }) {
     </>
   )
 }
-function Actions({ r, t, w }: { r: Report; t: Trial; w: Control }) {
-  const [step, choose] = useState<TrialAction>(
-    t.result.safeToGrow && t.result.advice === 'expand' && t.percent < 99
-      ? 'expand'
-      : t.result.advice === 'rollback'
-        ? 'rollback'
-        : 'revise',
+function Actions({ r, t, w, wait }: { r: Report; t: Trial; w: Control; wait?: boolean }) {
+  const [step, choose] = useState<TrialAction | ''>(
+    wait
+      ? ''
+      : t.result.safeToGrow && t.result.advice === 'expand' && t.percent < 99
+        ? 'expand'
+        : t.result.advice === 'rollback'
+          ? 'rollback'
+          : 'revise',
   )
   const [show, open] = useState(false)
   const [number, set] = useState(Math.min(99, t.percent + 10))
@@ -294,6 +299,11 @@ function Actions({ r, t, w }: { r: Report; t: Trial; w: Control }) {
       <label>
         下一步
         <select value={step} onChange={(e) => choose(e.target.value as TrialAction)}>
+          {wait && (
+            <option disabled value="">
+              选择要提交的调整
+            </option>
+          )}
           {(Object.keys(actionNames) as TrialAction[]).map((k) => (
             <option
               key={k}
@@ -321,13 +331,15 @@ function Actions({ r, t, w }: { r: Report; t: Trial; w: Control }) {
         </label>
       )}
       <small>
-        {step === 'promote'
-          ? '结束试用，原授权范围内的所有新案件都将使用新版。'
-          : step === 'expand'
-            ? '仍限定原试用范围，后续案件按新比例分组。'
-            : step === 'revise'
-              ? '先恢复原版，再编辑修订草稿，修改后的内容需重新送审。'
-              : '恢复试用前的内容和有效期，已发起的案件保留原引用。'}
+        {!step
+          ? '默认继续观察，无需提交。'
+          : step === 'promote'
+            ? '结束试用，原授权范围内的所有新案件都将使用新版。'
+            : step === 'expand'
+              ? '仍限定原试用范围，后续案件按新比例分组。'
+              : step === 'revise'
+                ? '先恢复原版，再编辑修订草稿，修改后的内容需重新送审。'
+                : '恢复试用前的内容和有效期，已发起的案件保留原引用。'}
       </small>
       <label>
         调整原因
@@ -338,6 +350,7 @@ function Actions({ r, t, w }: { r: Report; t: Trial; w: Control }) {
           className="primary"
           disabled={
             invalid ||
+            !step ||
             (step === 'expand' && (!Number.isInteger(number) || number <= t.percent || number >= 100))
           }
           onClick={() =>
@@ -367,10 +380,11 @@ function Actions({ r, t, w }: { r: Report; t: Trial; w: Control }) {
 }
 
 const names = { all: '全部入口', native: '工作流', agent: 'Agent' }
-export function TrialView({ w, r, t }: { w: Control; r: Report; t: Trial }) {
+export function TrialView({ w, r, t, uncertain }: { w: Control; r: Report; t: Trial; uncertain?: boolean }) {
   const [kind, select] = useState<keyof typeof names>('all')
   const { result: res } = t,
-    active = t.state === 'running'
+    active = t.state === 'running',
+    wait = uncertain && res.advice === 'expand'
   return (
     <section className="ki kt" aria-label="知识试用对照">
       <div className="ki-title">
@@ -394,9 +408,15 @@ export function TrialView({ w, r, t }: { w: Control; r: Report; t: Trial }) {
         <div className="kt-call" data-hold={res.paused || undefined}>
           <b>
             {res.paused ? '已暂停分组 · ' : ''}
-            {res.advice === 'wait' ? '继续观察' : '建议' + actionNames[res.advice]}
+            {wait || res.advice === 'wait' ? '继续观察' : '建议' + actionNames[res.advice]}
           </b>
-          <p>{res.risks.length > 1 ? res.risks[0] : res.summary}</p>
+          <p>
+            {wait
+              ? '部分指标改善，两个入口的返工数据尚不足以支持推广。请继续收集同阶段样本。'
+              : res.risks.length > 1
+                ? res.risks[0]
+                : res.summary}
+          </p>
           {res.risks.length > 1 && (
             <details>
               <summary>查看全部 {res.risks.length} 项提醒</summary>
@@ -457,7 +477,7 @@ export function TrialView({ w, r, t }: { w: Control; r: Report; t: Trial }) {
           </details>
         ))}
       </details>
-      {active && <Actions r={r} w={w} t={t} key={t.phase + ':' + (t.pending?.id ?? 'new')} />}
+      {active && <Actions wait={wait} r={r} w={w} t={t} key={t.phase + ':' + (t.pending?.id ?? 'new')} />}
     </section>
   )
 }

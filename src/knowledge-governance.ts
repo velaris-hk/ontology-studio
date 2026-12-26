@@ -6,6 +6,7 @@ import {
   planFor,
   handleDecision,
 } from './knowledge-trials.ts'
+import { operations, selection } from './experiment-planner.ts'
 import { trialSignals } from './trial-evaluation.ts'
 import { authority } from './org-access.ts'
 import { defaultAssumptions, type Impact, type Assumptions } from '../examples/knowledge-impact.ts'
@@ -51,6 +52,7 @@ export const revisionActions = [
     wording,
     settings: settingsSchema.optional(),
     rollout: rolloutSchema.optional(),
+    brief: cursor.optional(),
     impactStamp: cursor.optional(),
     reason: z.string().trim().min(3).max(240),
   }),
@@ -103,7 +105,7 @@ export async function analyze(tx: DB, ctx: Context, draft?: Draft): Promise<Gove
       where e.space=${space} and e.issuer=${issuer} and e.lesson_id in ${tx(ids)} order by edition desc`
     : []
   const changes = ids.length
-    ? await tx`select distinct on (lesson_id) * from lesson_changes where space=${space} and issuer=${issuer} and lesson_id in ${tx(ids)} order by lesson_id,submitted_at desc`
+    ? await tx`select distinct on (lesson_id) c.*, (select b.source from optimization_briefs b where (b.space,b.issuer,b.lesson_id,b.snapshot)=(c.space,c.issuer,c.lesson_id,c.brief)) as initiated from lesson_changes c where space=${space} and issuer=${issuer} and lesson_id in ${tx(ids)} order by lesson_id,submitted_at desc`
     : []
   const active = rows.filter((r) => valid(r) && !r.expired)
   let preview: Governance['preview']
@@ -228,6 +230,7 @@ export async function analyze(tx: DB, ctx: Context, draft?: Draft): Promise<Gove
       change: pending
         ? {
             id: pending.id,
+            initiated: pending.initiated ?? undefined,
             rollout: allowed ? (pending.rollout ?? undefined) : undefined,
             rolloutStamp:
               allowed && pending.rollout ? fingerprint([pending.id, pending.rollout, saved?.stamp]) : undefined,
@@ -249,8 +252,15 @@ export async function analyze(tx: DB, ctx: Context, draft?: Draft): Promise<Gove
       b.findings.length - a.findings.length ||
       a.title.localeCompare(b.title, 'zh'),
   )
+  const usable = new Set(active.map((r) => r.id))
   return {
     reports,
+    operations: await operations(
+      tx,
+      who,
+      reports.filter((r) => usable.has(r.id)),
+      samples,
+    ),
     preview,
     alerts: reports.filter((r) => r.findings.length).length,
     reviews: reports.filter((r) => r.change?.canReview || r.trial?.pending?.canReview).length,
@@ -330,6 +340,7 @@ export async function revise(tx: DB, ctx: Context, cmd: Command) {
         prior.snapshot === cmd.token &&
         prior.lesson_id === cmd.id &&
         prior.guidance === cmd.wording &&
+        prior.brief === (cmd.brief ?? null) &&
         prior.rationale === cmd.reason &&
         fingerprint(prior.rollout) === fingerprint(rollout) &&
         fingerprint(prior.impact?.settings ?? null) === fingerprint(cmd.settings ?? defaultAssumptions) &&
@@ -344,14 +355,21 @@ export async function revise(tx: DB, ctx: Context, cmd: Command) {
     '请先修订知识内容',
   )
   ensure(!report.revisionDraft || cmd.wording !== report.revisionDraft, '请先调整上次试用的内容')
+  if (cmd.brief) {
+    const [{ brief }] = selection(view, [cmd.brief])
+    ensure(
+      brief.id === report.id && brief.draft && rollout && rollout.profile && rollout.percent <= 50,
+      '请核对实验草案、办理身份与试用比例，最多 50%',
+    )
+  }
   const impact = view?.preview?.impact
   ensure(
     impact && (!(report.scenario || cmd.impactStamp) || impact.stamp === cmd.impactStamp),
     '回放缺失或案件、修订内容和估算条件已变化，请重新回放',
   )
   const [insert] =
-    await tx`insert into lesson_changes(space,issuer,id,lesson_id,base_revision,policy,finding,snapshot,guidance,rationale,author,impact,rollout)
-  values(${space},${issuer},${cmd.request},${cmd.id},${report.revision},${policy},${report.findings.map((i) => i.kind).join(',')},${cmd.token},${cmd.wording},${cmd.reason},${member},${tx.json(impact)},${rollout ? tx.json(rollout) : null})
+    await tx`insert into lesson_changes(space,issuer,id,lesson_id,base_revision,policy,finding,snapshot,guidance,rationale,author,impact,rollout,brief)
+  values(${space},${issuer},${cmd.request},${cmd.id},${report.revision},${policy},${report.findings.map((i) => i.kind).join(',')},${cmd.token},${cmd.wording},${cmd.reason},${member},${tx.json(impact)},${rollout ? tx.json(rollout) : null},${cmd.brief ?? null})
   on conflict do nothing returning id`
   ensure(insert, '已有修订正在审核')
   await audit(tx, space, actor, '提交知识修订', cmd.id, { change: cmd.request, base: report.revision })

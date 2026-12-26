@@ -26,6 +26,8 @@ export function total(list: Metrics[]) {
   return result
 }
 export type Observation = {
+  closed?: number
+  steps?: string[]
   trial_id?: string | null
   arm?: 'control' | 'variant' | null
   phase?: number | null
@@ -69,6 +71,10 @@ export function measure(rows: Observation[]) {
 export async function observations(tx: DB, who: Identity, ids: string[]) {
   if (!ids.length) return []
   return tx<Observation[]>`select u.lesson_id,u.revision,u.trial_id,u.arm,u.phase,r.entry,r.state,
+    (extract(epoch from r.changed_at)*1000)::float8 as closed,
+    array(select distinct c.step from recalculations c where (c.space,c.run_id,c.rule_rev)=(r.space,r.id,r.rule_rev)
+      and exists(select 1 from receipt_supplements p where p.space=r.space and p.run_id=r.id and p.node=k.origin->>'node'
+        and p.state='approved' and p.plan->'targets' ? c.step and c.triggers ? p.id::text) order by c.step) as steps,
     jsonb_build_object('key',r.id,'elapsedMs',extract(epoch from r.changed_at-r.created_at)*1000,
       'synthetic',r.source_mode='synthetic','ruleMatches',r.rule_rev::text=k.origin->>'rule',
       'contribution',r.summary->'contribution','checks',coalesce((

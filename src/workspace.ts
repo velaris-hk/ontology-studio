@@ -1,3 +1,4 @@
+import { planningActions, planExperiments, recordPlans, dismiss } from './experiment-planner.ts'
 import { recommendImpact } from './knowledge-impact.ts'
 import { refine, isRevision, selectReports } from './knowledge-governance.ts'
 import { compose, knowledge, knowledgeActions } from './knowledge.ts'
@@ -23,6 +24,7 @@ const draft = z.strictObject({
 })
 const input = z.discriminatedUnion('action', [
   ...knowledgeActions,
+  ...planningActions,
   z.strictObject({ action: z.literal('status') }),
   z.strictObject({ action: z.literal('ask'), cursor, question: z.string().trim().min(1).max(2000) }),
   z.strictObject({ action: z.literal('forget'), cursor }),
@@ -130,7 +132,7 @@ export async function desk(
   await verifyAccess(db, s, u)
   const intent = x.action === 'ask' ? await interpret(x.question, send) : null
   const who = { space: s, member, issuer, profile: p.key, policy: version }
-  const execute = () =>
+  const execute = (plans?: Awaited<ReturnType<typeof planExperiments>>) =>
     db.begin(async (tx) => {
       if (x.action === 'status') await tx`select id from spaces where id=${s} for share`
       else await lock(tx, s)
@@ -255,7 +257,13 @@ export async function desk(
         x.action === 'reviewKnowledge'
           ? x
           : undefined
-      if ((x.action === 'status' || command) && turns.length) {
+      if (
+        (x.action === 'status' ||
+          x.action === 'planExperiments' ||
+          x.action === 'dismissExperiment' ||
+          command) &&
+        turns.length
+      ) {
         const prior = turns.at(-1)!
         result.result = answer(v, tools, prior.intent, prior.question, prior.focus)
       }
@@ -269,6 +277,24 @@ export async function desk(
         result.result?.focus,
         command,
       )
+      if (x.action === 'planExperiments' || x.action === 'dismissExperiment') {
+        guard('govern')
+        guard('share')
+        if (x.action === 'dismissExperiment' || plans) {
+          const g = result.memory?.governance
+          if (x.action === 'dismissExperiment') await dismiss(tx, who, u.actor.id, g, x.key)
+          else await recordPlans(tx, who, u.actor.id, g, plans!)
+          result.memory = await knowledge(
+            tx,
+            who,
+            p,
+            v,
+            u.actor.id,
+            turns.at(-1)?.question ?? '',
+            result.result?.focus,
+          )
+        }
+      }
       if (x.action === 'previewImpact') {
         const g = result.memory?.governance
         const report = g?.reports.find((r) => r.id === x.id)
@@ -281,6 +307,10 @@ export async function desk(
       return result
     })
   const data = await execute()
+  if (x.action === 'planExperiments') {
+    const plans = await planExperiments(data.memory?.governance, x.keys, send)
+    return plans.length ? execute(plans) : data
+  }
   if (x.action === 'previewImpact' && x.optimize) {
     const advice = await recommendImpact(data.memory!.governance!.preview!.impact, send)
     const fresh = await execute()

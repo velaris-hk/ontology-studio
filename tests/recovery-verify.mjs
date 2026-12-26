@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto'
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
-import {impact,impactPrefix,afterImpact,edition,returnNote,revisedText} from './impact-fixture.mjs'
-import {round,direct,lines} from './trial-fixture.mjs'
+import {optimize,allocated,stage,firstPass,impact,impactPrefix,afterImpact,edition,returnNote,revisedText} from './impact-fixture.mjs'
+import {round,lines} from './trial-fixture.mjs'
 const revised = impact || process.argv.includes('--revised')
 const governance = revised || process.argv.includes('--governance')
 const knowledge = governance || process.argv.includes('--knowledge')
@@ -203,7 +203,7 @@ const getJob = async (t, entry) => {
 if (foundry) assert.ok(plans.foundryRelease && plans.baseline)
 for (const item of items) {
   const { entry, node, id, caseId, before, events, scenario } = item
-  const straight=round && direct(node,item.knowledge.arm)
+  const straight=firstPass(node,item.knowledge.arm)
   const downstream = center && node !== 'R12'
   const finalAttempt = attempt + (downstream ? 1 : 0)
   const r = await findRun(id, caseId)
@@ -226,6 +226,10 @@ for (const item of items) {
       assert.equal(hint.edition,impact ? edition(node,hint.arm) : revised&&node==='R12'?2:1)
       if(impact){
         assert.equal(hint.guidance.includes(revisedText(node)), afterImpact)
+        if(optimize && allocated(node)) {
+          assert.equal(hint.arm,item.knowledge.arm)
+          assert.ok(['control','variant'].includes(hint.arm)&&hint.phase===stage(node))
+        }
         if(round) {
           assert.equal(hint.arm,item.knowledge.arm)
           assert.ok(['control','variant'].includes(hint.arm)&&hint.phase===1)
