@@ -9,6 +9,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 })
 const p = await browser.newPage({ viewport: { width: 1440, height: 960 }, locale: 'zh-CN' })
+const background = process.env.STUDIO_AUTONOMY === '1'
 const useModel = process.env.STUDIO_MARKET_AI === '1'
 p.setDefaultTimeout(useModel ? 100000 : 9000)
 const errors = []
@@ -69,7 +70,40 @@ try {
       .waitFor({ state: role === 'owner' ? 'visible' : 'hidden' })
     await ui.getByRole('button', { name: role === 'owner' ? '智能编排' : '能力市场', exact: true }).waitFor()
   }
+  const certify = async (upgrade) => {
+    await click('智能编排')
+    await press('能力市场')
+    await press('开发者中心')
+    if (!upgrade) {
+      await press('在线沙箱')
+      await press('行业包示例')
+      await press('运行沙箱')
+      await see('沙箱结果')
+      await screen('sandbox')
+      await press('版本认证')
+    }
+    await press('检查 资料完整度 ' + (upgrade ? '1.1.0' : '1.0.0'))
+    await press('兼容性测试')
+    await see('沙箱结果')
+    if (upgrade) {
+      await see('1 个已发布编排')
+      await screen('upgrade')
+    }
+    await press('提交认证')
+    await see('认证申请已提交')
+    await press('关闭编排')
+    await switchTo('reviewer')
+    await click('能力市场')
+    await press('开发者中心')
+    await label('认证意见').fill('版本、样本和影响范围已确认')
+    await press('通过认证')
+    await see('版本已认证')
+    await press('关闭编排')
+    await switchTo('owner')
+    console.log('PASS isolated sandbox and certificate', upgrade ? 'upgrade' : 'first version')
+  }
   const install = async (upgrade) => {
+    if (background) await certify(upgrade)
     if (upgrade) {
       await click('能力编排')
       await press('能力市场')
@@ -99,7 +133,7 @@ try {
   await install(false)
   await click('智能编排')
   const request = '请从资料建立设备与车间的关联，检查资料完整度和关联覆盖，告警上限 3 条。'
-  await label('编排需求').fill(request)
+  await label('编排需求').fill(background ? '检查资料完整度，告警上限 0 条，超过 3 条告警就停止' : request)
   await label('智能编排资料').setInputFiles([
     {
       name: '设备.csv',
@@ -109,9 +143,45 @@ try {
     { name: '车间.csv', mimeType: 'text/csv', buffer: Buffer.from('编号,名称\nT1,试制车间') },
   ])
   await fc.getByLabel(/保留图谱候选/).check()
-  await screen('planner')
-  await press('生成并试跑')
-  await see('已生成并试跑')
+  if (background) {
+    await fc.getByLabel(/后台自主实施/).check()
+    await press('提交后台任务')
+    await see('请确认业务要求')
+    await screen('question')
+    await press('人工接管')
+    await see('已停止自动处理')
+    await press('载入原要求')
+    await p.waitForFunction(() =>
+      document.querySelector('[aria-label=补充完整需求]')?.value.includes('告警上限 0'),
+    )
+    await label('补充完整需求').fill(request)
+    await press('按新要求继续')
+    await press('关闭编排')
+    await p.goto('about:blank')
+    let task
+    for (let i = 0; i < (useModel ? 170 : 35); i++) {
+      task = (await send(custom, { action: 'status' }, 200, 'flow-tasks')).tasks[0]
+      if (!['queued', 'running'].includes(task.state)) break
+      await new Promise((r) => setTimeout(r, 600))
+    }
+    assert.equal(task?.state, 'ready', task?.note)
+    assert.equal(task.completed, task.total)
+    assert.equal((await send('studio', { action: 'status' }, 200, 'flow-tasks')).tasks.length, 0)
+    await p.goto(origin + '/#center')
+    if ((await p.locator('[aria-label=切换工作区]').inputValue()) !== custom) await pick('切换工作区', custom)
+    await waitFor('生成预览')
+    await click('智能编排')
+    await press('实施运营')
+    await see('试跑完成')
+    await screen('tasks')
+    await press('查看编排')
+    await see('变更影响')
+    console.log('PASS question, takeover, leave page, background completion, scoped reload and handoff')
+  } else {
+    await screen('planner')
+    await press('生成并试跑')
+    await see('已生成并试跑')
+  }
   const draft = (await status(custom)).editions[0]
   assert.equal(draft.prepared, true)
   assert.equal(draft.trial.state, 'done')
@@ -121,8 +191,8 @@ try {
   assert.ok(draft.graph.nodes.some((n) => n.use.startsWith('addon-')))
   if (useModel) assert.match(draft.planning.engine, /gemini/i)
   console.log('PASS blank workspace', draft.planning.engine, '3 records, 1 link type, trial and impact')
-  await press('关闭提示')
-  await screen('impact')
+  if (!background) await press('关闭提示')
+  await screen(background ? 'background-impact' : 'impact')
   await press('提交审核')
   await see('请由另一位审核人处理')
   await press('关闭编排')
@@ -165,6 +235,52 @@ try {
     .map((c) => c.version)
     .sort()
   assert.deepEqual(versions, ['1.0.0', '1.1.0'])
+  if (background) {
+    await click('智能编排')
+    await label('编排需求').fill('巡检已发布本体，检查结构完整性')
+    if (useModel) await fc.getByLabel('模型规划', { exact: true }).uncheck()
+    await press('生成并试跑')
+    await see('已生成并试跑')
+    await press('提交审核')
+    await see('请由另一位审核人处理')
+    const approve = async () => {
+      await press('关闭编排')
+      await switchTo('reviewer')
+      await click('能力编排')
+      await press('审核编排')
+      await label('编排审核意见').fill('核对模块影响和执行范围')
+      await press('通过并发布')
+      await see('编排已发布')
+      await press('关闭编排')
+      await switchTo('owner')
+    }
+    await approve()
+    await click('能力编排')
+    await press('运行编排')
+    await see('运行完成')
+    await press('查看优化建议')
+    await see('增加关联覆盖检查')
+    await press('试跑并提交审核')
+    await see('优化方案已试跑并提交独立审核')
+    const pending = (await status(custom)).editions.find((e) => e.state === 'pending')
+    assert.equal(pending.version, 2)
+    assert.equal((await send(custom, { action: 'status' }, 200, 'flow-tasks')).tasks[0].state, 'approval')
+    await approve()
+    await click('智能编排')
+    await press('实施运营')
+    await see('已按审核版本执行')
+    await press('运行优化')
+    await see('实际效果')
+    await screen('results')
+    const published = (await status(custom)).editions.find((e) => e.id === pending.id && e.active)
+    assert.equal(published.health.count, 1)
+    assert.equal(published.health.failed, 0)
+    assert.equal(published.optimization.source, 1)
+    assert.equal(published.version, 2)
+    console.log(
+      'PASS runtime indicators, proposal trial, review gate, automatic execution, baseline comparison',
+    )
+  }
   assert.deepEqual(errors, [])
   console.log(
     'PASS reviewed upgrade with old release pinned, cross-tenant isolation, one upload and reviewed installation',

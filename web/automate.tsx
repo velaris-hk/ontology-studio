@@ -15,7 +15,7 @@ import type { Directory, Edition, Planning } from '../modules/flow.ts'
 import { api } from './data.ts'
 import { asFile } from './material-file.ts'
 
-export type Mode = 'board' | 'auto' | 'market'
+export type Mode = 'board' | 'auto' | 'market' | 'operations' | 'developer'
 type Props = {
   space: string
   directory: Directory
@@ -67,6 +67,7 @@ export function Automate({
 }: Props) {
   const [ai, model] = useState(d.ai),
     [prepare, remember] = useState(false)
+  const [background, schedule] = useState(false)
   const [external, select] = useState<string[]>([])
   const request = useRef({ key: '', id: '' })
   const available = d.capabilities.filter((c) => !c.disabled)
@@ -99,6 +100,16 @@ export function Automate({
       }
       const key = JSON.stringify(input)
       if (request.current.key !== key) request.current = { key, id: crypto.randomUUID() }
+      if (background) {
+        const task = await api('/api/flow-tasks', space, {
+          action: 'enqueue',
+          input: { action: 'generate', id: request.current.id, ...input },
+        })
+        ask('')
+        attach([])
+        change('operations', task.id)
+        return
+      }
       const r = await api('/api/compose-ai', space, { action: 'generate', id: request.current.id, ...input })
       await done(r.id + '-' + r.version)
     })
@@ -175,12 +186,19 @@ export function Automate({
                 </>
               ) : (
                 <>
-                  生成并试跑 <ArrowRight size={17} />
+                  {background ? '提交后台任务' : '生成并试跑'} <ArrowRight size={17} />
                 </>
               )}
             </button>
           </div>
         </div>
+        <label className="au-note au-model">
+          <input type="checkbox" checked={background} onChange={(e) => schedule(e.target.checked)} />
+          后台自主实施
+          {background
+            ? ' · 关闭页面仍会执行，暂存资料加密保存，最多 7 天。'
+            : ' · 可离开页面，在「实施运营」继续处理。'}
+        </label>
         <div className="au-note">
           <ShieldCheck size={15} />
           {ai ? '模型只接收需求文字、是否有附件和通用能力标识。' : '工作区内解析资料。'}发布前需要独立审核。

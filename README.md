@@ -4,7 +4,11 @@
 
 Ontology Studio connects an enterprise ontology, source evidence, AI-assisted modeling, controlled experiments and human approvals. Start with a quality goal for your own objects and relationships. Connect a workflow or an Agent when you also want to measure execution.
 
-**New in 0.34.0 · [AI orchestration and capability marketplace](docs/market.md)**
+**New in 0.35.0 · [Background implementation, runtime optimization and partner testing](docs/autonomy.md)**
+
+Select **后台自主实施** in **智能编排** to let work continue after you leave. Reopen **实施运营** to answer a question, take over a plan or compare module results. An optimization runs against the approved version only after a successful trial and independent review. In **能力市场 → 开发者中心**, test a manifest on synthetic fixtures, inspect affected workflows and certify the exact release for your workspace.
+
+**[AI orchestration and capability marketplace](docs/market.md)**
 
 Describe a task or add files in **智能编排**. Studio finds authorized capabilities, assembles a workflow, tests it and shows what would change. A second person reviews the result before publication. Partners can [sign and publish](docs/market.md#publish-a-partner-release) modules and industry packages with the standalone Node 24 tool. Each workspace approves installations and upgrades independently. Published workflows keep their original versions.
 

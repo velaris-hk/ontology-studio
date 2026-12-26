@@ -48,6 +48,8 @@ export async function migrate(db: Pool) {
       '029-compositions',
       '030-market',
       '031-flow-preview',
+      '032-operations',
+      '033-flow-health',
     ]) {
       const [exists] = await tx`select 1 from studio_migrations where id=${name}`
       if (!exists) {

@@ -25,6 +25,8 @@ import {
   X,
 } from 'lucide-react'
 import { Automate, Impact, type Mode } from './automate.tsx'
+import { Activity } from 'lucide-react'
+import { Operations, Developer } from './operations-hub.tsx'
 import { Market } from './market.tsx'
 import { Workflow as RouteMark, Store, WandSparkles } from 'lucide-react'
 import { api } from './data.ts'
@@ -68,6 +70,33 @@ function download(g: Diagram) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
+function PendingQuestion({ space, go }: { space: string; go: () => void }) {
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    let active = true
+    const refresh = async () => {
+      if (document.hidden) return
+      try {
+        const value = await api('/api/flow-tasks', space, { action: 'status' })
+        if (active) setCount(value.tasks.filter((t: { state: string }) => t.state === 'question').length)
+      } catch {
+        if (active) setCount(0)
+      }
+    }
+    void refresh()
+    const timer = setInterval(refresh, 15000)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [space])
+  return count ? (
+    <button type="button" onClick={go}>
+      <CircleAlert size={15} />
+      {count} 项待回答
+    </button>
+  ) : null
+}
 export function Composition(props: Props) {
   const [open, show] = useState<Mode | null>(null)
   const p = props.profile
@@ -100,12 +129,20 @@ export function Composition(props: Props) {
           能力市场
         </button>
       )}
-      {open && createPortal(<Designer {...props} initial={open} close={() => show(null)} />, document.body)}
+      {!open && props.owner && !props.disabled && (
+        <PendingQuestion key={props.space.id} space={props.space.id} go={() => show('operations')} />
+      )}
+      {open &&
+        createPortal(
+          <Designer key={props.space.id} {...props} initial={open} close={() => show(null)} />,
+          document.body,
+        )}
     </>
   )
 }
 
 function Designer({ space, owner, close, staged, initial }: Props & { close: () => void; initial: Mode }) {
+  const [ticket, track] = useState('')
   const [mode, change] = useState<Mode>(initial)
   const [offer, setOffer] = useState('')
   const dialog = useRef<HTMLDialogElement>(null),
@@ -481,8 +518,23 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
               <RouteMark size={15} />
               编排画布
             </button>
+            {owner && (
+              <button
+                aria-pressed={mode === 'operations'}
+                onClick={() => {
+                  if (!dirty || protect()) {
+                    say('')
+                    track('')
+                    change('operations')
+                  }
+                }}
+              >
+                <Activity size={15} />
+                实施运营
+              </button>
+            )}
             <button
-              aria-pressed={mode === 'market'}
+              aria-pressed={mode === 'market' || mode === 'developer'}
               onClick={() => {
                 if (!dirty || protect()) {
                   change('market')
@@ -600,8 +652,41 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
             </button>
           </div>
         </header>
-        {mode === 'market' ? (
+        {mode === 'operations' && owner ? (
+          <Operations
+            space={space.id}
+            initial={ticket}
+            wait={wait}
+            say={say}
+            open={async (key) => {
+              const v = await refresh(key)
+              if (!v || identity(v) !== key) throw Error('该版本已归档')
+              change('board')
+            }}
+            edit={(graph) => {
+              see(graph)
+              mark(true)
+              change('board')
+            }}
+            start={() => change('auto')}
+          />
+        ) : mode === 'developer' ? (
+          <Developer
+            owner={owner}
+            space={space.id}
+            wait={wait}
+            say={say}
+            back={() => {
+              say('')
+              change('market')
+            }}
+          />
+        ) : mode === 'market' ? (
           <Market
+            develop={() => {
+              say('')
+              change('developer')
+            }}
             space={space.id}
             owner={owner}
             initial={offer}
@@ -623,7 +708,8 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
             attach={attach}
             wait={wait}
             change={(next, digest) => {
-              setOffer(digest ?? '')
+              if (next === 'operations') track(digest ?? '')
+              else setOffer(digest ?? '')
               change(next)
             }}
             done={async (key) => {
@@ -745,10 +831,50 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
                 connect={connect}
               />
               <aside className="fc-side">
+                {!dirty && current?.health && (
+                  <section className="oh-change">
+                    <h3>运行效果</h3>
+                    <p>{current.health.signal}</p>
+                    <small>
+                      近 {current.health.count} 次运行 · {current.health.failed} 次失败 · 平均{' '}
+                      {current.health.meanMs} ms
+                    </small>
+                    {owner && (
+                      <p>
+                        <button
+                          onClick={() => {
+                            track('metrics:' + current.id)
+                            change('operations')
+                          }}
+                        >
+                          查看优化建议
+                        </button>
+                      </p>
+                    )}
+                  </section>
+                )}
+                {!dirty && current?.optimization && (
+                  <section className="oh-change">
+                    <h3>优化依据 · V{current.optimization.source}</h3>
+                    <p>{current.optimization.reason}</p>
+                    <p>
+                      {current.optimization.engine} · 最近 {current.optimization.count} 次运行，
+                      {current.optimization.failed} 次失败，共 {current.optimization.warnings} 条告警。
+                    </p>
+                    <p>
+                      本次试跑 {current.optimization.trialMs} ms · {current.optimization.trialWarnings} 条告警
+                    </p>
+                    {current.optimization.count < 5 && <small>样本较少，尚不能判断长期收益。</small>}
+                  </section>
+                )}
                 {current?.state === 'pending' && !owner && openReview && (
                   <section className="fc-review">
                     <h3>审核发布</h3>
-                    <p>确认节点、资料流向和试跑结果。发布只启用当前编排。</p>
+                    <p>
+                      {current?.optimization
+                        ? '通过后将发布新版，并按已审核的参数在后台运行一次。'
+                        : '确认节点、资料流向和试跑结果。发布只启用当前编排。'}
+                    </p>
                     <textarea
                       aria-label="编排审核意见"
                       value={note}

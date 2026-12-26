@@ -70,6 +70,8 @@ export type Planning = {
 export type Edition = {
   prepared?: boolean
   planning?: Planning
+  health?: import('../src/flow-health.ts').Health
+  optimization?: import('../src/tuning.ts').Change
   id: string
   version: number
   graph: Diagram

@@ -81,7 +81,9 @@ export function checkRequest(p: Profile, path: string, input: Input = {}) {
     guard(!!p.post && can(p, 'claim') && can(p, 'close'))
     return
   }
-  if (['modules', 'compositions', 'market', 'compose-ai'].includes(route)) {
+  if (
+    ['modules', 'compositions', 'market', 'compose-ai', 'flow-tasks', 'tuning', 'developer'].includes(route)
+  ) {
     guard(
       !restricted(p) &&
         !p.post &&

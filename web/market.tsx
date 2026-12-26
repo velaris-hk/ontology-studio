@@ -13,6 +13,7 @@ import { api } from './data.ts'
 import type { MarketItem } from '../src/market.ts'
 
 type Props = {
+  develop: () => void
   space: string
   owner: boolean
   initial: string
@@ -31,7 +32,7 @@ const names: Record<string, string> = {
   impact: '变更评估',
   solution: '行业方案包',
 }
-export function Market({ space, owner, wait, sync, say, initial }: Props) {
+export function Market({ space, owner, wait, sync, say, initial, develop }: Props) {
   const [board, set] = useState<Data>({ items: [], orphaned: [] })
   const [category, pick] = useState(owner ? '全部' : '待审核'),
     [search, filter] = useState(''),
@@ -91,6 +92,9 @@ export function Market({ space, owner, wait, sync, say, initial }: Props) {
           <h2>能力市场</h2>
           <p>按企业授权安装模块和方案包，升级保留已发布编排的原版本。</p>
         </div>
+        <button className="fc-main" onClick={develop}>
+          开发者中心 <ArrowRight size={16} />
+        </button>
         <label className="fc-find">
           <Search size={16} />
           <input
@@ -183,7 +187,9 @@ export function Market({ space, owner, wait, sync, say, initial }: Props) {
               <ShieldCheck size={16} />
               {active.author}　/　{active.family}
             </div>
-            <h3>{active.title}</h3>
+            <h3>
+              {active.title} {active.certified && <small> · 已认证</small>}
+            </h3>
             <label>
               发行版本
               <select value={active.digest} aria-label="发行版本" onChange={(e) => setActive(e.target.value)}>

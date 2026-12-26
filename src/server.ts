@@ -34,8 +34,11 @@ import { consumeTicket } from './ticket-gateway.ts'
 import { fileType, renderPDF } from './recognition.ts'
 import { operations } from './operations.ts'
 import { feedCommand, schedule } from './feeds.ts'
+import { developer } from './developer.ts'
+import { tuning } from './tuning.ts'
+import { flowTasks, startFlowTasks } from './flow-tasks.ts'
 import { autonomous } from './autonomous.ts'
-import { market, publishRelease } from './market.ts'
+import { market, publishRelease, partnerSandbox } from './market.ts'
 import { compositions } from './compositions.ts'
 import { modules } from './modules.ts'
 import { configCommand } from './proof-config.ts'
@@ -87,6 +90,7 @@ await db`update runs set state='error',error='服务重启，回执待人工核�
 
 if (c) await recoverHolds(db, c)
 const streams = await jobStreams(db)
+const stopFlowTasks = startFlowTasks(db, c)
 const stopJobs = startWorker(db, c)
 const stopPatrol = startPatrol(db, c)
 const taskBot = await startBot(db, c)
@@ -158,6 +162,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     }
     if (read && path === '/api/health') {
       send({ ok: true, local: true, plugin: !!c, login: browserOrigin === base ? c?.origin : undefined })
+      return
+    }
+    if (path === '/v1/market/sandbox') {
+      ensure(req.method === 'POST', '请提交已签名的样本', 403)
+      send(await partnerSandbox(await body(req, 3000000)))
       return
     }
     if (path === '/v1/market/releases') {
@@ -379,6 +388,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
         : [
               '/api/compositions',
               '/api/compose-ai',
+              '/api/flow-tasks',
+              '/api/developer',
               '/api/modules',
               '/api/modeling/extract',
               '/api/center/discover',
@@ -411,6 +422,18 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     ensure(!internal && !client, '服务无管理权限', 403)
     ensure(active, '请重新登录', 401)
     const user = active
+    if (path === '/api/developer') {
+      send(await developer(db, s, user, x))
+      return
+    }
+    if (path === '/api/tuning') {
+      send(await tuning(db, s, user, x, s === pilotSpace ? c : null))
+      return
+    }
+    if (path === '/api/flow-tasks') {
+      send(await flowTasks(db, s, user, x))
+      return
+    }
     if (path === '/api/compose-ai') {
       send(await autonomous(db, s, user, x, s === pilotSpace ? c : null))
       return
@@ -660,6 +683,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
 const app = createServer((req, res) => hostRequest.run({}, () => handleRequest(req, res)))
 app.listen(port, '127.0.0.1', () => console.log('Ontology Studio', base))
 process.once('SIGTERM', () => {
+  stopFlowTasks()
   stopJobs()
   stopPatrol()
   stopDelivery()

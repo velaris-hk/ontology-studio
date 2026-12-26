@@ -1,3 +1,4 @@
+import { compatibility, sandbox } from './compatibility.ts'
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
 import {
@@ -66,13 +67,20 @@ function describe(r: Release, p?: Publisher) {
     route,
   }
 }
-type Product = ReturnType<typeof describe>
-export async function publishRelease(db: Pool, body: unknown) {
+export type Product = ReturnType<typeof describe>
+async function registered(body: unknown) {
   const data = envelope.parse(body)
   const p = (await trusted()).find((p) => p.id === data.release.publisher)
   ensure(p, '未登记的发布者', 403)
-  const r = authenticate(data, p.publicKey),
-    v = describe(r, p)
+  const r = authenticate(data, p.publicKey)
+  return { r, data, v: describe(r, p) }
+}
+export async function partnerSandbox(body: unknown) {
+  return sandbox((await registered(body)).r)
+}
+export async function publishRelease(db: Pool, body: unknown) {
+  const { data, r, v } = await registered(body)
+  const p = { id: r.publisher }
   return db.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext(${v.family}))`
     const rows =
@@ -103,7 +111,7 @@ type Order = {
   reviewer: string | null
   reason: string | null
 }
-async function inventory(tx: DB, s: string, issuer: string) {
+export async function inventory(tx: DB, s: string, issuer: string) {
   const allowed = (await trusted()).filter((p) => p.spaces.includes(s))
   const products =
     process.env.STUDIO_BUILTIN_SOLUTIONS === 'off' ? [] : examples().map((r) => describe(validateRelease(r)))
@@ -148,6 +156,8 @@ async function inventory(tx: DB, s: string, issuer: string) {
     }
   }
   const latest = (family: string) => products.find((t) => t.family === family && active.includes(t))
+  const bindingFor = (v: Product) =>
+    hash(['lab1', v.binding, v.r.requires.map((r) => latest(r.publisher + '/' + r.id)?.binding)])
   const blocked = (v: Product) => {
     const prev = latest(v.family)
     if (installed.some((o) => o.digest === v.digest))
@@ -160,9 +170,9 @@ async function inventory(tx: DB, s: string, issuer: string) {
       ? '需先安装 ' + deps.map((t) => t.publisher + '/' + t.id + ' ≥ ' + t.minimum).join('、')
       : ''
   }
-  return { orders, products, active, latest, blocked }
+  return { orders, products, active, latest, blocked, bindingFor }
 }
-function route(s: string, v: Product) {
+export function route(s: string, v: Product) {
   const item = v.r.item
   ensure(v.route && item.kind === 'module', '服务未绑定')
   return remote.parse({
@@ -237,6 +247,7 @@ export type MarketItem = {
   notes: string
   details: string[]
   stage: string
+  certified: boolean
   installed: boolean
   current: string | null
   previous: string | null
@@ -255,7 +266,19 @@ export async function market(db: Pool, s: string, u: Access, body: unknown) {
   return db.begin(async (tx) => {
     await lock(tx, s)
     await current(tx)
-    const { products, orders, active, latest, blocked } = await inventory(tx, s, issuer)
+    const { products, orders, active, latest, blocked: problem, bindingFor } = await inventory(tx, s, issuer)
+    const certificates =
+      await tx`select digest,fingerprint from partner_checks where space=${s} and issuer=${issuer} and policy=${policy} and state='certified'`
+    const certified = (v: Product) =>
+      certificates.some((t) => t.digest === v.digest && t.fingerprint === bindingFor(v))
+    const blocked = (v: Product) => {
+      const base = problem(v)
+      if (base) return base
+      if (compatibility(latest(v.family)?.r, v.r).issues.length) return '升级存在不兼容变更，请在开发者中心检查'
+      return process.env.STUDIO_REQUIRE_CERTIFICATE === '1' && !certified(v)
+        ? '请先在开发者中心完成版本认证'
+        : ''
+    }
     const pending = orders.filter((t) => t.state === 'pending')
     if (x.action === 'status') {
       const rows =
@@ -278,6 +301,7 @@ export async function market(db: Pool, s: string, u: Access, body: unknown) {
           notes: v.r.notes,
           stage: v.stage,
           details: details(v),
+          certified: certified(v),
           installed: active.includes(v),
           current: before?.version ?? null,
           previous: before?.digest ?? null,

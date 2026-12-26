@@ -1,3 +1,4 @@
+import { recordHealth } from './flow-health.ts'
 import { z } from 'zod'
 import { diagram, directory, plan, type Resources } from './capabilities.ts'
 import { execute } from './flow-runtime.ts'
@@ -44,6 +45,8 @@ type Row = {
   state: string
   graph: Diagram
   planning?: Planning
+  health?: import('./flow-health.ts').Health
+  optimization?: import('./tuning.ts').Change
   trial: string | null
   reviewer?: string
   reason?: string
@@ -134,7 +137,14 @@ async function stage(
   await audit(tx, s, u.actor.id, '编排生成初始化预览', item.id, { fingerprint })
 }
 
-export async function compositions(db: Pool, s: string, u: Access, body: unknown, host: Flow | null = null) {
+export async function compositions(
+  db: Pool,
+  s: string,
+  u: Access,
+  body: unknown,
+  host: Flow | null = null,
+  guard?: (tx: DB) => Promise<void>,
+) {
   const x = command.parse(body)
   checkRequest(u.view.current, '/api/compositions', x)
   const issuer = u.identity.issuer,
@@ -198,6 +208,8 @@ export async function compositions(db: Pool, s: string, u: Access, body: unknown
             state: r.state as Directory['editions'][number]['state'],
             active: r.state === 'published',
             mine: r.author === member,
+            ...(r.health && !invalid && r.state === 'published' ? { health: r.health } : {}),
+            ...(r.optimization && !invalid ? { optimization: r.optimization } : {}),
             prepared: !invalid && r.prepared && d.blank,
             reason: r.reason,
             stale: invalid,
@@ -300,6 +312,14 @@ export async function compositions(db: Pool, s: string, u: Access, body: unknown
       }
       await tx`update composition_versions set state=${next},reason=${reason},reviewer=${reviewer},changed_at=now()
       where space=${s} and issuer=${issuer} and id=${x.id} and version=${x.version}`
+      if (r.optimization && next !== 'pending') {
+        const start = next === 'published'
+        await tx`update flow_tasks set state=${start ? 'queued' : 'cancelled'},revision=revision+1,changed_at=now(),
+          note=${start ? '优化已批准，等待执行' : '本次修订未发布'} where space=${s} and issuer=${issuer}
+          and flow=${r.id} and edition=${r.version} and trial=${r.trial} and state='approval'`
+        if (next === 'draft')
+          await tx`update composition_versions set optimization=null where space=${s} and issuer=${issuer} and id=${r.id} and version=${r.version}`
+      }
       await log(tx, r.id, r.version, next)
       return { state: next }
     })
@@ -311,6 +331,7 @@ export async function compositions(db: Pool, s: string, u: Access, body: unknown
     const authorized = async (tx: DB) => {
       const d = await resources(tx),
         r = await fetchRow(tx, req)
+      await guard?.(tx)
       ensure(!stale(d, r) && r.state === expected, '版本已变化，请刷新后重新校验')
       ensure(!trial || member === r.author, '仅发起人可以试跑', 403)
       ensure(!!req.input === r.graph.nodes.some((n) => n.use === 'upload'), '请核对本次运行的输入资料', 400)
@@ -348,6 +369,7 @@ export async function compositions(db: Pool, s: string, u: Access, body: unknown
         await tx`update composition_runs set state=${error ? 'failed' : 'done'},steps=${tx.json(steps)},error=${error ?? null}
         where space=${s} and issuer=${issuer} and id=${req.request} and state='running' and created_at>now()-interval '10 minutes' returning *`
       ensure(result, '运行已过期')
+      if (req.action === 'run') await recordHealth(tx, s, issuer, req.id, req.version)
       await log(tx, req.id, req.version, req.action + '-' + result.state)
       return output(result)
     }

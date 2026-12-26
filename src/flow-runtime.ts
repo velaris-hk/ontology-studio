@@ -137,6 +137,12 @@ export function modelingText(question: string) {
     )
     .join('，')
 }
+export type Position = {
+  entries: [string, Output][]
+  trace: Step[]
+  workers: { module: Entry; report?: Report }[]
+}
+export type Progress = { saved?: Position; record: (p: Position) => Promise<void> }
 export async function execute(
   db: DB,
   s: string,
@@ -147,6 +153,7 @@ export async function execute(
   input: Input | undefined,
   beforeExternal: () => Promise<void>,
   prepared?: z.infer<typeof material>,
+  progress?: Progress,
 ) {
   const { ordered } = plan(d, g)
   const results = new Map<string, Output>(),
@@ -323,7 +330,19 @@ export async function execute(
     workers.push({ module: e, report })
     return { report }
   }
-  for (const n of ordered) {
+  // A live workspace is always read again. Only deterministic, version-pinned inputs can resume mid-graph.
+  const resume = ordered[0].use !== 'workspace' && progress?.saved
+  if (resume) {
+    ensure(
+      resume.entries.length === resume.trace.length &&
+        resume.entries.every(([id], i) => ordered[i]?.id === id && resume.trace[i].id === id),
+      '断点与节点顺序不一致',
+    )
+    for (const [id, value] of resume.entries) results.set(id, value)
+    trace.push(...resume.trace)
+    workers.push(...resume.workers)
+  }
+  for (const n of ordered.slice(trace.length)) {
     const start = Date.now()
     try {
       const r = await run(n)
@@ -349,6 +368,8 @@ export async function execute(
       trace.push({ id: n.id, ms: Date.now() - start, items: [], warnings: [], error })
       return { trace, error }
     }
+    if (progress)
+      await progress.record({ trace, entries: ordered[0].use === 'workspace' ? [] : [...results], workers })
   }
   return { trace, workers, graphs: Array.from(results.values()).flatMap((r) => (r.graph ? [r.graph] : [])) }
 }

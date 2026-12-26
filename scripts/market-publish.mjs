@@ -37,9 +37,10 @@ switch (action) {
     console.log(digestOf(data.release))
     break
   }
+  case 'sandbox':
   case 'publish': {
     const doc = envelope.parse(await read(file))
-    const url = new URL('/v1/market/releases', key)
+    const url = new URL(action === 'sandbox' ? '/v1/market/sandbox' : '/v1/market/releases', key)
     if (
       url.username ||
       url.password ||
@@ -56,11 +57,12 @@ switch (action) {
     const result = await res.json()
     if (!res.ok || result.digest !== digestOf(doc.release))
       throw Error(result.error || 'Publication was not acknowledged')
-    console.log(result.version, result.digest)
+    if (action === 'sandbox') console.log(JSON.stringify(result))
+    else console.log(result.version, result.digest)
     break
   }
   default:
     throw Error(
-      'Use init <dir>, validate <release>, sign <release> <private-key> <new-file>, or publish <signed-file> <studio-origin>',
+      'Use init <dir>, validate <release>, sign <release> <private-key> <new-file>, sandbox <signed-file> <studio-origin>, or publish <signed-file> <studio-origin>',
     )
 }

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { autoRequest, propose, type Request } from './flow-planner.ts'
 import { diagram, directory, type Resources } from './capabilities.ts'
 import { organize, type Diagram, type Planning } from '../modules/flow.ts'
-import { execute, modelingText } from './flow-runtime.ts'
+import { execute, modelingText, type Position } from './flow-runtime.ts'
 import { intakeMaterial } from './module-intake.ts'
 import { stamp } from './compositions.ts'
 import { hash, workspaceAccess } from './module-access.ts'
@@ -11,7 +11,7 @@ import { lock, model } from './catalog.ts'
 import { audit, type DB, type Pool } from './db.ts'
 import type { Access } from './access.ts'
 import type { Flow } from './routing.ts'
-import { ensure } from './shared.ts'
+import { ensure, Problem } from './shared.ts'
 
 type Result = Awaited<ReturnType<typeof execute>>
 type Reply = { id: string; version: number; seal: string }
@@ -89,7 +89,19 @@ export async function autonomous(
     pending.delete(key)
   }
 }
-async function generate(
+export type Checkpoint = {
+  proposal: Awaited<ReturnType<typeof propose>>
+  pin: string
+  baseline: number
+  cursor?: Position
+}
+export type Control = {
+  saved?: Checkpoint
+  guard: (tx: DB) => Promise<void>
+  save: (point: Checkpoint, completed: number) => Promise<void>
+  finish: (tx: DB, trial: string) => Promise<void>
+}
+export async function generate(
   db: Pool,
   s: string,
   u: Access,
@@ -97,6 +109,7 @@ async function generate(
   host: Flow | null,
   send: typeof fetch,
   digest: string,
+  control?: Control,
 ): Promise<Reply> {
   const { current, member } = workspaceAccess(s, u)
   const issuer = u.identity.issuer,
@@ -105,6 +118,7 @@ async function generate(
   const check = async (tx: DB) => {
     await lock(tx, s)
     await current(tx)
+    await control?.guard(tx)
     const [row] =
       await tx`select id,version,seal,request_hash from composition_versions where space=${s} and issuer=${issuer} and id=${x.id} order by version desc limit 1`
     if (row) {
@@ -117,7 +131,10 @@ async function generate(
     if (old) return { old }
     return { resources: await directory(tx, s, u, host) }
   })
-  if (start.old) return start.old
+  if (start.old) {
+    ensure(!control, '编号已占用，请重新提交')
+    return start.old
+  }
   const d = start.resources!
   // Parse once on the host. Only a consistent multi-row delimiter mismatch can rename a file in memory.
   let corrected = false
@@ -139,15 +156,17 @@ async function generate(
       corrected = true
     }
   }
-  const prepared = x.files.length
-    ? await intakeMaterial({ question: modelingText(x.question), files: x.files, ai: false }).catch(
-        () => undefined,
-      )
-    : undefined
+  const prepared =
+    !control?.saved && x.files.length
+      ? await intakeMaterial({ question: modelingText(x.question), files: x.files, ai: false }).catch(
+          () => undefined,
+        )
+      : undefined
   const fields = prepared?.intent.types.flatMap((t) => [t.label, ...t.fields]).join('\n')
-  const proposal = await propose(d, x, send, fields)
+  if (control && !control.saved && x.useModel) await db.begin((tx) => control.guard(tx))
+  const proposal = control?.saved?.proposal ?? (await propose(d, x, send, fields))
   const { source, info } = proposal
-  if (corrected) info.corrections.push('表格扩展名与分隔符不一致，已按各行列数修正解析方式')
+  if (corrected && !control?.saved) info.corrections.push('表格扩展名与分隔符不一致，已按各行列数修正解析方式')
   let graph = diagram.parse(proposal.graph)
   const row = () => ({ id: x.id, author: member, version: 1, graph })
   const recheck = async (tx: DB) => {
@@ -164,8 +183,21 @@ async function generate(
     await db.begin((tx) => recheck(tx))
   }
   await beforeExternal()
-  const run = () =>
-    execute(
+  const snapshot = (cursor?: Position): Checkpoint => ({
+    proposal: { ...proposal, graph },
+    pin: stamp(d, s, issuer, policy, row()),
+    baseline: d.space.model_rev,
+    cursor,
+  })
+  let saved = control?.saved
+  if (saved)
+    ensure(
+      saved.baseline === d.space.model_rev && saved.pin === snapshot().pin,
+      '能力或本体已变化，请接管并重新规划',
+    )
+  const run = async () => {
+    if (control && !saved) await control.save(snapshot(), 0)
+    return execute(
       db,
       s,
       u,
@@ -175,12 +207,24 @@ async function generate(
       source === 'upload' ? { question: x.question, files: x.files, ai: false } : undefined,
       beforeExternal,
       prepared,
+      control
+        ? {
+            saved: saved?.cursor,
+            record: async (p) => {
+              const point = snapshot(source === 'workspace' ? undefined : p)
+              await control.save(point, p.trace.length)
+              saved = point
+            },
+          }
+        : undefined,
     )
+  }
   let result = await run()
   const failed = graph.nodes.find((n) => n.id === result.trace.at(-1)?.id)
   if (result.error && failed) {
     const service = d.hub.entries.get(failed.use)
     if (failed.use === 'extract' && !proposal.explicitExtract) {
+      saved = undefined
       const from = graph.edges.find((e) => e.to === failed.id)!.from
       graph = organize({
         ...graph,
@@ -199,6 +243,7 @@ async function generate(
       result = await run()
     }
   }
+  if (control && result.error) throw new Problem(422, result.error)
   return db.begin(async (tx) => {
     await recheck(tx)
     const planning: Planning = { ...info, impact: await impact(tx, s, d, graph, result, source) }
@@ -223,6 +268,7 @@ async function generate(
       const fingerprint = hash([s, issuer, x.id, id, seal, body])
       await tx`insert into composition_previews(space,issuer,flow,version,trial,body,fingerprint) values(${s},${issuer},${x.id},1,${id},${tx.json(body)},${fingerprint})`
     }
+    await control?.finish(tx, id)
     await audit(tx, s, actor, '智能编排试跑', x.id, {
       state,
       attempts: info.attempts,

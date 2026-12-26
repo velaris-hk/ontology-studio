@@ -8,6 +8,7 @@ Run from the repository root with Node 24+, pnpm 9.15.4, Python 3.10+ and Postgr
 
 | Change | Start reading | Run |
 | --- | --- | --- |
+| [Implementation, tuning and partner testing](docs/autonomy.md) | `src/flow-tasks.ts`, `src/tuning.ts`, `src/flow-health.ts`, `src/developer.ts`, `src/compatibility.ts`, `web/operations-hub.tsx` | Run `pnpm test:autonomy`, `pnpm test:autonomy:ui`, `pnpm test:market`, `pnpm test:market:ui` and the flow suites sequentially. The optional autonomy pilot uses the separate synthetic host and simulates approvals. |
 | [Orchestration and marketplace](docs/market.md) | `src/flow-planner.ts`, `src/autonomous.ts`, `src/market.ts`, `modules/market.ts`, `web/automate.tsx`, `web/market.tsx` | Run `pnpm test:market`, `pnpm test:market:ui`, `pnpm test:flows`, `pnpm test:flows:ui`. Use disposable signing keys for local partner tests. The market pilot requires the isolated Zhimai lab. |
 | [Composition editor](docs/compositions.md) | `modules/flow.ts`, `src/capabilities.ts`, `src/compositions.ts`, `src/flow-runtime.ts`, `web/composition.tsx`, `web/flow-board.tsx` | Run `pnpm test:flows`, `pnpm test:flows:ui`, `pnpm flow:export`. The three pilot scripts require the separate isolated host and synthetic tenants. |
 | [Portable modules and packages](docs/platform.md) | `modules/`, `solutions/`, `src/modules.ts`, `web/launch.tsx`, `db/028-modules.sql` | Run `pnpm test:modules`, `pnpm test:modules:db`, `pnpm test:modules:ui` and `pnpm test:workspace:ui`. The optional `:cases` and `:receipts` scripts require the dedicated goals pilot. |

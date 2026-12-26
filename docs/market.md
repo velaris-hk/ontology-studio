@@ -23,12 +23,12 @@ Open **智能编排** on the [workspace home](http://127.0.0.1:39850/#center) or
 
 - If the headers and all data rows use a consistent alternate delimiter in an unquoted CSV or TSV, Studio adjusts the extension in memory. It preserves the cell values. Fix inconsistent rows in the original file.
 - The automatic trial can repeat once. It can retry an authorized worker with its original binding or drop failed **optional** joint extraction. Explicitly required extraction, changed permissions, invalid bindings, business thresholds and inconsistent receipts block the operation. Automatic repair never relaxes a threshold. Multiple conflicting upper bounds require clarification. A limit from 0 to 200 applies to each check branch.
-- `POST /api/compose-ai?space=…` accepts `action: "generate"`, a fresh UUID `id`, `question`, `files` (name and base64 data), `useModel`, optional `external` aliases and `prepare`. A persisted retry with identical request, identity and policy reuses its result. Reusing the ID for different input fails. Concurrent work is coalesced in the same process. Workers must be stateless and safe to retry. The planning request is synchronous. A process failure before commit may require another trial.
+- `POST /api/compose-ai?space=…` accepts `action: "generate"`, a fresh UUID `id`, `question`, `files` (name and base64 data), `useModel`, optional `external` aliases and `prepare`. A persisted retry with identical request, identity and policy reuses its result. Reusing the ID for different input fails. Concurrent work is coalesced in the same process. Workers must be stateless and safe to retry. This direct endpoint is synchronous. Use [background implementation](autonomy.md) for durable work and checkpoints.
 - The normal trace stores the diagram, selected parameters, aggregate results and planning notes. For a blank workspace only, **保留图谱候选用于首次安装** also stores the derived graph with record values and evidence for up to seven days of use. Expired or superseded candidates are cleaned up on subsequent access. The backend checks the workspace, issuer, author, seal, trial and fingerprint when the original owner chooses **使用已审候选**. This hands the candidate to a separate [installation review](platform.md#start-a-workspace), which has its own retention. Without that option, provide inputs again to generate an installation preview.
 
 ## Publish a partner release
 
-Use Node 24. Download `market-publish-v0.34.0.mjs` and verify it with `SHA256SUMS` from the [release](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.34.0), or run `pnpm market:bundle` in a checkout to build `dist/market-publish.mjs`. The bundled CLI runs without a Studio checkout or a dependency installation. The source equivalent is `pnpm market:publish`.
+Use Node 24. Download `market-publish-v0.35.0.mjs` and verify it with `SHA256SUMS` from the [release](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.35.0), or run `pnpm market:bundle` in a checkout to build `dist/market-publish.mjs`. The bundled CLI runs without a Studio checkout or a dependency installation. The source equivalent is `pnpm market:publish`.
 
 ```sh
 tool="$PWD/dist/market-publish.mjs"
@@ -47,6 +47,7 @@ Set `STUDIO_MARKET` to an operator-controlled file containing an **array** of tr
 ```sh
 node -e 'const fs=require("node:fs");fs.writeFileSync(process.argv[2],JSON.stringify([JSON.parse(fs.readFileSync(process.argv[1]))]),{flag:"wx",mode:0o600})' "$vendor/publisher.json" "$vendor/trust.json"
 STUDIO_MARKET="$vendor/trust.json" pnpm start
+node "$tool" sandbox "$vendor/module-signed.json" http://127.0.0.1:39850
 node "$tool" publish "$vendor/module-signed.json" http://127.0.0.1:39850
 ```
 
@@ -70,6 +71,8 @@ For an independent worker, the operator adds a route to that publisher's `routes
 Use an HTTPS origin outside loopback. Provide at least 24 characters of secret material through the named environment variable and the corresponding worker secret. Keep credentials out of manifests and URLs. Deploy each version independently. A route change invalidates the original approval. Publish a new version and request a fresh review.
 
 ## Install and upgrade
+
+Use the [developer center](autonomy.md#partner-developer-center) to identify incompatible changes before requesting installation. An operator can enforce separate certification with `STUDIO_REQUIRE_CERTIFICATE=1`.
 
 An owner opens **能力市场**, finds the publisher and version, reviews notes, dependencies and the number of published workflows on the current version, then selects **申请安装** or **申请升级**. A separate reviewer opens **待审核**, supplies a reason and authorizes or rejects it. Recheck the original grants, dependencies and routing if the application becomes stale. Withdraw and reapply as needed.
 

@@ -1,0 +1,395 @@
+.fc .oh {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: #f3f6fa;
+  padding: clamp(20px, 4vw, 65px) max(20px, calc((100% - 1150px) / 2)) 70px;
+}
+.oh-title,
+.oh-nav,
+.oh-caption,
+.oh-actions,
+.oh-split,
+.oh-evidence div,
+.oh-evidence span,
+.oh label,
+.oh-track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.oh-title {
+  flex-wrap: wrap;
+}
+.oh-title > div {
+  flex: 1;
+  min-width: min(100%, 300px);
+}
+.oh h2,
+.oh h3,
+.oh h4 {
+  margin: 0;
+  color: var(--navy);
+}
+.oh h2 {
+  font-size: 26px;
+  letter-spacing: -0.8px;
+}
+.oh h3 {
+  font-size: 21px;
+  line-height: 1.42;
+  margin: 12px 0;
+}
+.oh h4 {
+  font-size: 15px;
+  margin-top: 20px;
+}
+.oh p {
+  line-height: 1.7;
+  color: var(--muted);
+  margin: 7px 0;
+}
+.oh small,
+.oh-change small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.oh-nav {
+  border-bottom: 1px solid #cdd7e4;
+  margin: 19px auto 22px;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.fc .oh-nav button {
+  padding: 13px 2px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  font-size: 14px;
+  color: #52627c;
+}
+.fc .oh-nav button[aria-pressed='true'] {
+  color: #214bb7;
+  border-color: #214bb7;
+  font-weight: 700;
+}
+.oh-nav input {
+  margin-left: auto !important;
+  width: min(36%, 260px);
+  padding: 8px 10px;
+}
+.oh-grid {
+  display: grid;
+  grid-template-columns: minmax(265px, 34%) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.oh-inbox {
+  max-height: calc(100dvh - 395px);
+  overflow: auto;
+  display: grid;
+  gap: 4px;
+  scrollbar-width: thin;
+}
+.fc .oh-inbox button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 17px 14px;
+  background: transparent;
+  border: 1px solid transparent;
+  gap: 13px;
+  white-space: normal;
+}
+.fc .oh-inbox button:hover {
+  background: #e7edf6;
+}
+.fc .oh-inbox button[aria-pressed='true'] {
+  background: white;
+  border-color: #b7cbf1;
+  box-shadow: inset 3px 0 #2249b0;
+}
+.oh-inbox svg {
+  width: 19px;
+  color: #2852b3;
+  flex: none;
+}
+.oh-inbox span {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+.oh-inbox b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+.oh-inbox em {
+  font-size: 12px;
+  color: #244da9;
+  flex: none;
+  font-style: normal;
+}
+.oh-inbox em[data-attention='true'] {
+  color: #9a410c;
+  font-weight: 650;
+}
+.fc .oh-sheet {
+  min-width: 0;
+  padding: clamp(18px, 2.2vw, 34px);
+  background: white;
+  border: 1px solid #d7e0ee;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  animation: sheet-in 0.25s ease-out;
+}
+.oh-caption {
+  color: #2249b0;
+  font-weight: 600;
+}
+.oh-track {
+  height: 54px;
+  gap: 4px;
+  padding: 14px;
+  background: var(--navy);
+  border-radius: 9px;
+}
+.oh-track i {
+  flex: 1;
+  height: 22px;
+  background: #394c69;
+  border-radius: 3px;
+  transition: background 0.3s;
+}
+.oh-track i[data-on='true'] {
+  background: var(--lime);
+}
+.oh-track[data-running='true'] i[data-active='true'] {
+  background: #98bbff;
+  transform-origin: left;
+  animation: oh-current 1.6s ease-out infinite;
+}
+.oh-split {
+  justify-content: space-between;
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+.oh-suggest {
+  padding: 18px 20px;
+  background: #edf3fe;
+  border-left: 3px solid #2249b0;
+  margin: 22px 0 14px;
+}
+.oh-suggest > b {
+  font-size: 15px;
+}
+.fc .oh label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 12px 0;
+}
+.oh-suggest label input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.oh-actions,
+.oh-evidence div {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.oh-evidence {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+}
+.oh-evidence summary {
+  margin-top: 15px;
+  color: #244da9;
+  cursor: pointer;
+}
+.oh-evidence span {
+  gap: 5px;
+  color: #00644c;
+}
+.fc .oh-sheet textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  padding: 13px;
+  min-height: 87px;
+  margin: 12px 0 7px;
+  line-height: 1.7;
+}
+.fc .oh-sheet .oh-code {
+  height: 315px;
+  white-space: pre;
+  overflow: auto;
+  font:
+    12px/1.65 ui-monospace,
+    monospace;
+  color: #e4edff;
+  background: #16233b;
+  margin-bottom: 15px;
+  tab-size: 2;
+}
+.fc .oh-sheet .oh-file {
+  position: relative;
+  color: #2249b0;
+  cursor: pointer;
+}
+.oh-file:focus-within {
+  outline: 2px solid #2249b0;
+}
+.oh-file input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.oh-table {
+  overflow: auto;
+}
+.oh table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.oh td,
+.oh th {
+  padding: 11px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.oh td:first-child,
+.oh th:first-child {
+  text-align: left;
+}
+.oh th {
+  font-size: 12px;
+  color: var(--muted);
+}
+.fc .fc-side .oh-change {
+  background: #eef4ff;
+}
+@keyframes oh-current {
+  from {
+    transform: scaleX(0.2);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0.5;
+    transform: translateY(4px);
+  }
+}
+@media (max-width: 1220px) {
+  .fc .au-tabs button {
+    padding: 8px 6px;
+  }
+  .fc .fc-head {
+    gap: 8px;
+  }
+  .fc .fc-select {
+    min-width: 0;
+  }
+  .fc .fc-brand > div {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  .oh-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .oh-inbox {
+    grid-auto-flow: column;
+    grid-auto-columns: min(80%, 275px);
+    overflow: auto;
+    max-height: none;
+  }
+  .oh-nav {
+    margin: 11px 0 13px;
+    gap: 10px;
+  }
+  .oh-nav input {
+    width: 35%;
+  }
+  .oh-sheet h3 {
+    font-size: 18px;
+  }
+  .fc .oh {
+    padding: 18px 14px 74px;
+  }
+  .oh-suggest {
+    padding: 14px;
+  }
+  .mk-heading {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 500px) {
+  .fc .au-tabs button {
+    font-size: 12px;
+    white-space: nowrap;
+    padding: 8px 2px;
+  }
+  .fc .au-tabs button svg {
+    display: none;
+  }
+  .oh-title h2 {
+    font-size: 22px;
+  }
+  .oh-title > div {
+    flex-basis: 100%;
+  }
+  .oh-inbox {
+    grid-auto-columns: 90%;
+  }
+  .oh-inbox button {
+    scroll-snap-align: start;
+  }
+  .oh-title button {
+    margin-bottom: 4px;
+  }
+  .oh-nav input {
+    font-size: 12px;
+  }
+  .oh-caption {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .oh-track i,
+  .oh-sheet,
+  .oh-track[data-running='true'] i[data-active='true'] {
+    animation: none;
+    transition: none;
+  }
+}
+.oh-release {
+  display: none;
+}
+@media (max-width: 850px) {
+  .oh-release {
+    display: block;
+    max-width: 100%;
+    width: 100%;
+    padding: 10px;
+  }
+  .oh-versions {
+    display: none;
+  }
+}

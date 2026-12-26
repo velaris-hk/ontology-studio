@@ -71,6 +71,9 @@ try {
         signed = file + '.signed'
       const digest = await cli('validate', file)
       assert.equal(await cli('sign', file, key, signed), digest)
+      const receipt = JSON.parse(await cli('sandbox', signed, origin))
+      assert.equal(receipt.digest, digest)
+      assert.ok(receipt.tests.length > 1)
       assert.equal(await cli('publish', signed, origin), v + ' ' + digest)
     }
   const [row] = await db`select count(*)::int as n from ${db(schema)}.market_releases`
