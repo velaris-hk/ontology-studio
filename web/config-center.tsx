@@ -844,7 +844,13 @@ export function ConfigurationCenter({
                 !chat.last?.questions.length && (
                   <details
                     className="ws-drawer"
-                    open={work.todo > 0 || (!chatting && !d.integration && !text) || undefined}
+                    open={
+                      work.todo > 0 ||
+                      !!work.board?.memory?.governance?.reviews ||
+                      !!work.board?.memory?.governance?.alerts ||
+                      (!chatting && !d.integration && !text) ||
+                      undefined
+                    }
                   >
                     <summary>
                       <Network size={15} />

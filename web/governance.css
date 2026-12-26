@@ -1,0 +1,132 @@
+.cc .kg {
+  display: grid;
+  min-width: 0;
+  gap: 0;
+  line-height: 1.6;
+  font-size: 14px;
+}
+.cc .kg-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  background: #eef3eb;
+  border-radius: 8px;
+  padding: 14px 0;
+  font-variant-numeric: tabular-nums;
+  color: #174f42;
+}
+.cc .kg-stats > div {
+  display: block;
+  padding: 0 16px;
+  border-bottom: 0;
+}
+.cc .kg-stats dt {
+  max-width: none;
+}
+.cc .kg-stats > div + div {
+  border-left: 1px solid #cddacc;
+}
+.cc .kg-stats dt,
+.cc .kg small {
+  font-size: 12px;
+  color: #50625a;
+}
+.cc .kg-stats dd {
+  font-size: 21px;
+  text-align: left;
+  color: inherit;
+  white-space: nowrap;
+  line-height: 1.6;
+  margin: 0;
+  font-weight: 600;
+}
+.cc .kg-ai {
+  padding: 2px 0 12px;
+}
+.cc .kg-help {
+  font-size: 12px;
+  padding: 10px 0 18px;
+}
+.cc .kg header,
+.cc .kg-record > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cc .kg header {
+  min-height: 36px;
+}
+.cc .kg header .kn-link {
+  margin-left: auto;
+  padding: 4px 0;
+}
+.cc .kg-record {
+  border-top: 1px solid #dee2d9;
+  min-width: 0;
+}
+.cc .kg-record > summary {
+  flex-wrap: nowrap;
+  padding: 12px 0;
+  color: var(--ink);
+}
+.cc .kg-record > summary > span {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+}
+.cc .kg-record > summary > span small,
+.cc .kg-finding b {
+  color: #885506;
+}
+.cc .kg-record > summary > svg {
+  transition: transform 0.18s ease;
+}
+.cc .kg-record[open] > summary > svg {
+  transform: rotate(180deg);
+}
+.cc .kg .kn-article {
+  margin: 0 0 16px;
+  gap: 10px;
+}
+.cc .kg-record .kg-log > div {
+  border-top: 1px solid #e1e4da;
+  padding: 10px 0;
+}
+.cc .kg-record .kn-edit textarea {
+  line-height: 1.6;
+  min-height: 110px;
+  resize: vertical;
+}
+.cc .kg p {
+  margin: 3px 0;
+}
+@media (max-width: 620px) {
+  .cc .kg-stats > div {
+    padding: 0 7px;
+  }
+  .cc .kg-stats dd {
+    font-size: 16px;
+  }
+  .cc .kg-stats small,
+  .cc .kg-stats dt {
+    font-size: 11px;
+    display: block;
+  }
+  .cc .kg-record > summary {
+    gap: 5px;
+  }
+  .cc .kg-record > summary > small {
+    display: none;
+  }
+  .cc .kg .kn-article {
+    padding-left: 10px;
+  }
+  .cc .kn-tabs {
+    gap: 5px 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc .kg-record > summary > svg {
+    transition: none;
+  }
+}

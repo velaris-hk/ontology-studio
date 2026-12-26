@@ -9,7 +9,9 @@ const url = 'http://127.0.0.1:' + (process.env.STUDIO_PORT || 39850)
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
-const knowledge = process.argv.includes('--knowledge')
+const revised = process.argv.includes('--revised')
+const governance = revised || process.argv.includes('--governance')
+const knowledge = governance || process.argv.includes('--knowledge')
 const founder = knowledge || process.argv.includes('--founder')
 const foundry = founder || process.argv.includes('--foundry')
 const notices = foundry || process.argv.includes('--notifications')
@@ -25,7 +27,7 @@ const ops = org || dispatch || process.argv.includes('--ops')
 const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers')
-const prefix = knowledge ? '.local/knowledge26-' : founder ? '.local/founder24-' : foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
+const prefix = revised ? '.local/edition27-' : governance ? '.local/governance27-' : knowledge ? '.local/knowledge26-' : founder ? '.local/founder24-' : foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
   ? '.local/insights18-'
   : studio
     ? '.local/studio17-'
@@ -92,7 +94,7 @@ const snap = async (name) => {
   await p.screenshot({
     path:
       '.local/screens/' +
-      (knowledge ? 'knowledge26-' : founder ? 'founder24-' : foundry ? 'foundry23-' : notices ? 'jobs22-case-' : background ? 'jobs21-case-' : orchestration ? 'orchestration20-case-' : insights
+      (revised ? 'edition27-' : governance ? 'governance27-' : knowledge ? 'knowledge26-' : founder ? 'founder24-' : foundry ? 'foundry23-' : notices ? 'jobs22-case-' : background ? 'jobs21-case-' : orchestration ? 'orchestration20-case-' : insights
         ? 'insights18-case-'
         : studio
           ? 'studio17-case-'
@@ -172,7 +174,8 @@ async function start(entry, scenario, node) {
   )
   if (knowledge) {
     const hint = run.guidance?.find(t => t.evidence.includes(scenario))
-    assert.ok(hint && hint.revision === 2, 'No reviewed guidance at case start')
+    assert.ok(hint && hint.revision === (revised && node==='R12'?3:2), 'Unexpected reviewed guidance at case start')
+    if(revised&&node==='R12')assert.match(hint.guidance,/跨期分摊先核对/)
     item.knowledge = { id: hint.id, revision: hint.revision }
   }
   if (item.caseId) assert.equal(item.caseId, run.case_id)
@@ -216,7 +219,10 @@ try {
     if (knowledge) {
       const desk = await api('/api/workspace', { action: 'status' })
       for (const scenario of ['D1011-L1','D1010-L1','D1012-L1']) {
-        assert.ok(desk.memory?.items.some(r => r.state === 'published' && r.scenario === scenario))
+        const item=desk.memory?.items.find(r => r.state === 'published' && r.scenario === scenario)
+        assert.ok(item)
+        if(!journal.items.length)assert.equal(item.revision,revised&&scenario==='D1012-L1'?3:2)
+        if(revised&&scenario==='D1012-L1')assert.match(item.guidance,/跨期分摊先核对/)
       }
     }
     assert.deepEqual(profile.scenarios.map((s) => s.code).sort(), [
@@ -477,6 +483,33 @@ async function runProof(entry, scenario, stage) {
   const item = await start(entry, scenario, stage)
   const current = async () => (await get()).runs.find((t) => t.id === item.id)
   let r = await reviewFixture(api, item)
+  if (governance) {
+    const adopted = revised || !(entry === 'agent' && stage === 'R12')
+    const hint=()=>r.guidance.find(t=>t.id===item.knowledge.id)
+    if(hint().adopted===null){
+      assert.ok(hint().canRespond && r.state==='need')
+      await show(item)
+      const card=p.locator('.ws-run-note').filter({hasText:hint().title})
+      await card.locator('summary').click()
+      if(!adopted){
+        await card.getByRole('button',{name:'未采纳',exact:true}).click()
+        await card.getByLabel('未采纳的原因').fill('演练：缺少跨期分摊时应核对的月份说明')
+      }
+      const done=p.waitForResponse(x=>x.url().includes('/api/knowledge/feedback'))
+      await card.getByRole('button',{name:adopted?'本案采纳':'确认未采纳',exact:true}).click()
+      const response=await done
+      assert.equal(response.status(),200,(await response.json()).error)
+      await p.locator('.app[aria-busy=false]').waitFor()
+      const request=response.request().postDataJSON()
+      await api('/api/knowledge/feedback',request)
+      await api('/api/knowledge/feedback',{...request,adopted:!adopted,reason:'不允许事后更改'},409)
+      r=await current()
+    }
+    assert.equal(hint().adopted,adopted)
+    item.adopted=adopted
+    await save()
+    console.log('PASS case feedback',entry,stage,adopted)
+  }
   const nodes = chain ? ['O04', 'O09', 'R12'] : center && stage !== 'R12' ? [stage, 'R12'] : [stage]
   for (let n = r.attempt; n < nodes.length; n++) {
     const node = nodes[n],

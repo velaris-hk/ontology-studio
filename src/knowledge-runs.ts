@@ -1,14 +1,27 @@
-import type { DB } from './db.ts'
+import { z } from 'zod'
+import { audit, type Pool, type DB } from './db.ts'
+import { lock } from './catalog.ts'
+import { invalidRun } from './run-validity.ts'
+import { assertSafe } from './implementation.ts'
 import type { Access } from './access.ts'
 import { toolsFor } from '../examples/workspace.ts'
-import { inRange } from '../examples/access.ts'
+import { can, inRange } from '../examples/access.ts'
 import { current, receipts, type Origin } from './knowledge-signals.ts'
 import { canReadCase } from './knowledge.ts'
 import { verifyAccess } from './foundry-workbench.ts'
 import { ensure } from './shared.ts'
 
-type Note = { id: string; revision: number; title: string; guidance: string; evidence: string }
-type Ref = { id: string; scenario: string; entry: string; invalid?: boolean }
+type Note = {
+  id: string
+  revision: number
+  title: string
+  guidance: string
+  evidence: string
+  edition?: number
+  adopted?: boolean | null
+  canRespond?: boolean
+}
+type Ref = { id: string; scenario: string; entry: string; invalid?: boolean; state?: string; actor?: string }
 
 async function available(tx: DB, s: string, u: Access) {
   const profile = u.view.current
@@ -49,15 +62,81 @@ export async function caseGuidance(tx: DB, s: string, u: Access, runs: Ref[]) {
   const notes = new Map<string, Note[]>()
   const visible = runs.filter((r) => !r.invalid && inRange(u.view.current, r.scenario, r.entry))
   if (!visible.length || !toolsFor(u.view.current).includes('recall')) return notes
-  const uses =
-    await tx`select * from run_lessons where space=${s} and issuer=${u.identity.issuer} and run_id in ${tx(visible.map((r) => r.id))}`
+  const uses = await tx`select u.*,e.edition,e.guidance,f.adopted from run_lessons u
+    join lesson_editions e on (e.space,e.issuer,e.lesson_id,e.revision)=(u.space,u.issuer,u.lesson_id,u.revision)
+    left join lesson_feedback f on (f.space,f.issuer,f.run_id,f.lesson_id)=(u.space,u.issuer,u.run_id,u.lesson_id)
+    where u.space=${s} and u.issuer=${u.identity.issuer} and u.run_id in ${tx(visible.map((r) => r.id))} and e.valid_until>now()`
   if (!uses.length) return notes
   const lessons = await available(tx, s, u)
   for (const use of uses) {
-    const row = lessons.find((r) => r.id === use.lesson_id && r.revision === use.revision)
-    if (!row || !visible.some((r) => r.id === use.run_id && r.scenario === row.scenario)) continue
-    const { id, revision, title, guidance, evidence } = row
-    notes.set(use.run_id, [...(notes.get(use.run_id) ?? []), { id, revision, title, guidance, evidence }])
+    const row = lessons.find((r) => r.id === use.lesson_id)
+    const run = visible.find((r) => r.id === use.run_id && r.scenario === row?.scenario)
+    if (!row || !run) continue
+    const { id, title, evidence } = row
+    const { revision, guidance, edition, adopted } = use
+    const canRespond = adopted === null && canRespondTo(run, u)
+    notes.set(use.run_id, [
+      ...(notes.get(use.run_id) ?? []),
+      { id, revision, title, guidance, evidence, edition, adopted, canRespond },
+    ])
   }
   return notes
+}
+
+function canRespondTo(run: Ref, u: Access) {
+  const p = u.view.current
+  return (
+    ['operator', 'owner'].includes(p.key) &&
+    run.actor === u.actor.id &&
+    ['need', 'waiting'].includes(run.state ?? '') &&
+    (run.entry === 'agent' || run.entry === 'native') &&
+    can(p, run.entry) &&
+    inRange(p, run.scenario, run.entry)
+  )
+}
+const feedback = z.strictObject({
+  id: z.uuid(),
+  lesson: z.uuid(),
+  revision: z.number().int().positive(),
+  adopted: z.boolean(),
+  reason: z.string().trim().max(180),
+})
+export async function recordFeedback(db: Pool, s: string, u: Access, input: unknown) {
+  const x = feedback.parse(input)
+  assertSafe(x)
+  ensure(x.adopted || x.reason.length >= 3, '请说明没有采纳的原因', 400)
+  return db.begin(async (tx) => {
+    await lock(tx, s)
+    await verifyAccess(tx, s, u)
+    ensure(
+      u.spaces.some((r) => r.id === s) &&
+        u.view.subject === u.identity.user.key &&
+        u.identity.user.status === 'active' &&
+        u.session.selected.get(s) === u.view.current.key,
+      '当前身份已变更',
+      403,
+    )
+    const [run] = await tx<
+      Ref[]
+    >`select id,state,scenario,actor,entry,${invalidRun(tx)} as invalid from runs r where r.space=${s} and r.id=${x.id} for update`
+    ensure(run && canRespondTo(run, u), '仅办理人在办理过程中可以反馈', 403)
+    const list = (await caseGuidance(tx, s, u, [run])).get(run.id)
+    const note = list?.find((l) => l.id === x.lesson && l.revision === x.revision)
+    ensure(note, '引用已失效或没有使用权限', 403)
+    const [saved] = await tx`insert into lesson_feedback(space,issuer,run_id,lesson_id,actor,adopted,reason)
+     values(${s},${u.identity.issuer},${x.id},${x.lesson},${u.actor.id},${x.adopted},${x.reason}) on conflict do nothing returning actor`
+    if (!saved) {
+      const [prior] =
+        await tx`select * from lesson_feedback where space=${s} and issuer=${u.identity.issuer} and run_id=${x.id} and lesson_id=${x.lesson}`
+      ensure(
+        prior?.actor === u.actor.id && prior.adopted === x.adopted && prior.reason === x.reason,
+        '本次办理已反馈',
+      )
+    } else
+      await audit(tx, s, u.actor.id, x.adopted ? '采纳企业知识' : '未采纳企业知识', x.lesson, {
+        revision: x.revision,
+        entry: run.entry,
+      })
+    return { adopted: x.adopted }
+  })
 }

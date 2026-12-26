@@ -73,6 +73,10 @@ export function checkRequest(p: Profile, path: string, input: Input = {}) {
   }
   guard(path.startsWith('/api/'))
   const route = path.slice(5)
+  if (route === 'knowledge/feedback') {
+    guard(hasWorkspace(p) && p.menus.includes('runs') && ['operator', 'owner'].includes(p.key))
+    return
+  }
   if (route === 'workspace') {
     guard(hasWorkspace(p))
     return
@@ -147,7 +151,7 @@ export async function visibleTickets(db: DB, s: string, p: Profile) {
 }
 export async function checkRows(db: DB, s: string, p: Profile, path: string, input: Input) {
   // Workspace queries and drafts validate both endpoints against the current visible graph.
-  if (path === '/api/workspace') return
+  if (path === '/api/workspace' || path === '/api/knowledge/feedback') return
   if (!restricted(p)) return
   if (path === '/api/runs' || path === '/api/native/prepare') {
     guard(inRange(p, String(input.scenario), path === '/api/runs' ? String(input.entry) : 'native'))

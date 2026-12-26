@@ -103,6 +103,7 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
         title: toolNames[t],
         detail: {
           recall: '查询本企业已审核的业务知识和处理经验。',
+          govern: '查看冲突、过期、重复与执行偏差，核对引用、采纳和办理结果。',
           share: '确认依据和适用岗位后，提交给其他人审核。',
           curate: '独立核对知识建议，决定共享、退回或停用。',
           records: '按编号或名称查看记录、字段和两端的关联。',

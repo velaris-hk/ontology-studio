@@ -15,13 +15,25 @@ export const toolNames = {
   recall: '查企业知识',
   share: '提交知识建议',
   curate: '审核企业知识',
+  govern: '分析知识效果与治理',
 }
 export type Tool = keyof typeof toolNames
 const caps: Record<string, Tool[]> = {
-  owner: ['recall', 'share', 'records', 'knowledge', 'attach', 'quality', 'suggest', 'prepare', 'publish'],
-  manager: ['recall', 'share', 'records', 'knowledge', 'quality', 'suggest', 'prepare'],
+  owner: [
+    'govern',
+    'recall',
+    'share',
+    'records',
+    'knowledge',
+    'attach',
+    'quality',
+    'suggest',
+    'prepare',
+    'publish',
+  ],
+  manager: ['govern', 'recall', 'share', 'records', 'knowledge', 'quality', 'suggest', 'prepare'],
   operator: ['recall', 'share', 'records', 'knowledge', 'suggest'],
-  reviewer: ['recall', 'curate', 'records', 'knowledge', 'checkSources', 'quality', 'review'],
+  reviewer: ['govern', 'recall', 'curate', 'records', 'knowledge', 'checkSources', 'quality', 'review'],
   viewer: ['recall', 'records', 'knowledge'],
 }
 export function capabilities(key: string): Tool[] {
@@ -39,6 +51,16 @@ export function toolsFor(p: Profile) {
     (p.key === 'viewer' ? [] : p.key === 'operator' ? ['records', 'knowledge', 'recall'] : capabilities(p.key))
   return capabilities(p.key).filter((t) => {
     if (!enabled.includes(t)) return false
+    if (t === 'govern')
+      return (
+        !restricted(p) &&
+        enabled.includes('records') &&
+        enabled.includes('knowledge') &&
+        enabled.includes('recall') &&
+        (p.key === 'reviewer'
+          ? enabled.includes('curate') && can(p, 'review') && p.menus.includes('review')
+          : enabled.includes('share'))
+      )
     if (t === 'recall' || t === 'share' || t === 'curate') {
       if (!enabled.includes('records') || !enabled.includes('knowledge') || !enabled.includes('recall'))
         return false

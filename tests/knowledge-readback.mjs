@@ -2,7 +2,15 @@
 import { chromium } from 'playwright-core'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
-const { checks } = JSON.parse(await readFile('.local/knowledge26-recovery-verified.json'))
+const { checks } = JSON.parse(
+  await readFile(
+    process.argv.includes('--revised')
+      ? '.local/edition27-recovery-verified.json'
+      : process.argv.includes('--governance')
+        ? '.local/governance27-recovery-verified.json'
+        : '.local/knowledge26-recovery-verified.json',
+  ),
+)
 assert.equal(checks.length, 6)
 const origin = 'http://127.0.0.1:39850'
 const browser = await chromium.launch({
@@ -28,6 +36,8 @@ try {
     const [lesson] = run.guidance
     assert.equal(lesson.id, receipt.knowledge.id)
     assert.equal(lesson.revision, receipt.knowledge.revision)
+    assert.equal(lesson.edition, process.argv.includes('--revised') && receipt.node === 'R12' ? 2 : 1)
+    if ('adopted' in receipt) assert.equal(lesson.adopted, receipt.adopted)
     await p.goto(origin + '/?case=' + receipt.caseId + '#runs')
     await p.locator('.meta').filter({ hasText: receipt.caseId }).waitFor()
     const card = p.locator('.ws-run-note')

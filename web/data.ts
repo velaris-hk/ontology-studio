@@ -45,7 +45,16 @@ export type Report = {
   R12: string
 }
 export type Run = {
-  guidance?: { id: string; revision: number; title: string; guidance: string; evidence: string }[]
+  guidance?: {
+    id: string
+    revision: number
+    title: string
+    guidance: string
+    evidence: string
+    edition: number
+    adopted: boolean | null
+    canRespond: boolean
+  }[]
   recovery: import('../examples/recovery.ts').Recovery | null
   recalculations: { triggers: string[]; step: string; previous: number | null; result: number | boolean }[]
   resumable: boolean

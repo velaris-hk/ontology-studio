@@ -5,7 +5,9 @@ import { createHash } from 'node:crypto'
 import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
-const knowledge = process.argv.includes('--knowledge')
+const revised = process.argv.includes('--revised')
+const governance = revised || process.argv.includes('--governance')
+const knowledge = governance || process.argv.includes('--knowledge')
 const founder = knowledge || process.argv.includes('--founder')
 const foundry = founder || process.argv.includes('--foundry')
 const notices = foundry || process.argv.includes('--notifications')
@@ -22,7 +24,7 @@ const feed = ops || process.argv.includes('--feeds')
 const policy = feed || process.argv.includes('--policy')
 const proof = policy || process.argv.includes('--vouchers'),
   attempt = proof ? 1 : 2,
-  prefix = knowledge ? '.local/knowledge26-' : founder ? '.local/founder24-' : foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
+  prefix = revised ? '.local/edition27-' : governance ? '.local/governance27-' : knowledge ? '.local/knowledge26-' : founder ? '.local/founder24-' : foundry ? '.local/foundry23-' : notices ? '.local/jobs22-' : background ? '.local/jobs21-' : orchestration ? '.local/orchestration20-' : insights
     ? '.local/insights18-'
     : studio
       ? '.local/studio17-'
@@ -216,6 +218,12 @@ for (const item of items) {
     const hint = r.guidance?.find(t => t.id === item.knowledge.id)
     assert.ok(hint && hint.evidence.includes(scenario) && hint.revision === item.knowledge.revision)
     assert.equal(items.find(t => t.scenario === scenario && t.entry !== entry).knowledge.id, hint.id)
+    if(governance) {
+      assert.equal(hint.adopted,revised||!(entry==='agent'&&node==='R12'))
+      assert.equal(hint.edition,revised&&node==='R12'?2:1)
+      if(revised&&node==='R12')assert.match(hint.guidance,/跨期分摊先核对/)
+      else assert.doesNotMatch(hint.guidance,/跨期分摊先核对/)
+    }
     console.log('PASS reviewed guidance', entry, node, 'revision', hint.revision)
   }
   if (foundry) {
@@ -421,6 +429,7 @@ for (const item of items) {
     before,
     events,
     ...(knowledge ? { knowledge: item.knowledge } : {}),
+    ...(governance ? { adopted:item.adopted } : {}),
     ...(foundry ? { foundryRelease: r.foundry_release } : {}),
     finalRev: v.case.rev,
     delivery: v.case.delivery.decision,

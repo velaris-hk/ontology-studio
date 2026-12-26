@@ -1,3 +1,4 @@
+import { analyze, isRevision, revise, revisionActions } from './knowledge-governance.ts'
 import { z } from 'zod'
 import {
   categories,
@@ -24,6 +25,7 @@ const audience = z
   .refine((a) => new Set(a).size === a.length)
 const guidance = z.string().trim().min(6).max(500)
 export const knowledgeActions = [
+  ...revisionActions,
   z.strictObject({ action: z.literal('compose'), cursor, key: cursor }),
   z.strictObject({
     action: z.literal('submitKnowledge'),
@@ -47,7 +49,7 @@ export const knowledgeActions = [
   }),
 ] as const
 type Command = z.infer<(typeof knowledgeActions)[number]>
-type Row = Pick<
+export type Row = Pick<
   Lesson,
   'id' | 'category' | 'title' | 'guidance' | 'evidence' | 'revision' | 'audience' | 'note'
 > & {
@@ -190,6 +192,12 @@ export async function knowledge(
      valid_until=case when ${next}='published' then now()+lifetime*interval '1 day' else valid_until end
      where space=${space} and issuer=${issuer} and id=${r.id} and revision=${r.revision} returning id`
     ensure(updated, '处理状态已变化')
+    if (next === 'published')
+      await tx`insert into lesson_editions
+      select space,issuer,id,revision,1,guidance,author,reviewer,note,reviewed_at,valid_until
+      from enterprise_lessons where space=${space} and issuer=${issuer} and id=${cmd.id}`
+    if (next === 'withdrawn')
+      await tx`update lesson_changes set state='cancelled',reviewer=${member},note='原知识已停用',decided_at=now() where space=${space} and issuer=${issuer} and lesson_id=${cmd.id} and state='pending'`
     await audit(
       tx,
       space,
@@ -198,6 +206,17 @@ export async function knowledge(
       cmd.id,
       { revision: cmd.revision + 1 },
     )
+    stored = await load()
+  }
+  const context = () => ({
+    who,
+    profile: p,
+    actor,
+    rows: stored,
+    valid: (r: Row) => current(r.origin, r.scenario, v, samples),
+  })
+  if (cmd && isRevision(cmd)) {
+    await revise(tx, context(), cmd)
     stored = await load()
   }
   const items: Lesson[] = stored.flatMap((r) => {
@@ -243,6 +262,7 @@ export async function knowledge(
     )
     .map(asCandidate)
   return {
+    governance: await analyze(tx, context()),
     items,
     candidates,
     matched: matches(items, query, v, focus),

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { pool, migrate } from '../src/db.ts'
 import { demoDirectory } from '../examples/organization.ts'
 import { firstPolicy, type Profile } from '../examples/access.ts'
+import { measure, compare, deviations, type Observation } from '../src/knowledge-analytics.ts'
 import { desk } from '../src/workspace.ts'
 import { validatePolicy, type Access } from '../src/access.ts'
 import { saveModel, addObject, submit, decide, addLink } from '../src/catalog.ts'
@@ -326,6 +327,10 @@ test('field knowledge is tied to a live business source and model advice does no
   await db.begin((tx) => decide(tx, space, owner.actor, id, { decision: 'revoke', reason: '重新登记' }))
   assert.equal(await listed(reader, cmd.id), undefined)
   assert.doesNotMatch(JSON.stringify((await run(owner)).memory), /仅限本地核对的原文/)
+  const obsolete = await report(owner, cmd.id)
+  assert.equal(obsolete.findings[0].kind, 'outdated')
+  assert.equal(obsolete.versions[0].wording, '')
+  assert.equal(obsolete.canPropose, false)
 })
 
 test('a submitter outside the audience can retire their receipt but cannot retrieve the article', async () => {
@@ -339,4 +344,239 @@ test('a submitter outside the audience can retire their receipt but cannot retri
   assert.equal((await listed(who('operator', 'receiver'), command.id))?.state, 'published')
   await reviewNote(author, command.id, 'withdraw', 2)
   assert.equal(await listed(who('operator', 'receiver'), command.id), undefined)
+})
+
+test('usage, explicit decisions and terminal outcomes have distinct denominators', () => {
+  const done: Observation = {
+    lesson_id: 'x',
+    revision: 2,
+    entry: 'native',
+    recent: true,
+    adopted: true,
+    state: 'accepted',
+    invalid: false,
+    resolved: true,
+    rework: true,
+    issues: false,
+  }
+  const m = measure([
+    done,
+    { ...done, entry: 'agent', adopted: false, period: true },
+    { ...done, adopted: null, recent: false },
+    { ...done, state: 'waiting' },
+    { ...done, invalid: true },
+    { ...done, resolved: false },
+    { ...done, state: 'blocked', issues: true },
+  ])
+  assert.deepEqual(m, {
+    uses: 7,
+    recent: 6,
+    native: 6,
+    agent: 1,
+    adopted: 5,
+    declined: 1,
+    eligible: 3,
+    effective: 1,
+    failed: 2,
+    rework: 5,
+    issues: 1,
+    period: 1,
+  })
+  assert.deepEqual(
+    deviations(m).map((i) => i.kind),
+    ['deviation', 'declined'],
+  )
+  assert.deepEqual(deviations(measure([])), [])
+})
+
+test('comparisons stay inside the topic, scenario and audience and preserve decimals', () => {
+  const a = {
+    id: '1',
+    scenario: null,
+    category: 'definition',
+    title: '交易差额处理',
+    guidance: '差额超过1.5元或超过10元时复核。',
+    audience: ['owner'],
+  }
+  const b = { ...a, id: '2', guidance: '差额超过15元或超过10元时复核。' }
+  assert.equal(compare(a, b)?.kind, 'conflict')
+  assert.equal(compare(a, { ...a, id: '2', guidance: a.guidance + ' ' })?.kind, 'duplicate')
+  assert.equal(compare(a, { ...b, scenario: 'other' }), undefined)
+  assert.equal(compare(a, { ...b, audience: ['operator'] }), undefined)
+  assert.equal(compare(a, { ...b, category: 'habit' }), undefined)
+  assert.equal(
+    compare({ ...a, guidance: '必须留存原件。' }, { ...b, guidance: '不得留存原件。' })?.kind,
+    'conflict',
+  )
+})
+
+const publishForReview = async (title: string, guidance: string) => {
+  const cmd = {
+    ...(await suggestion(owner, 'manual', title)),
+    audience: ['owner', 'manager', 'operator', 'reviewer'],
+    guidance,
+  }
+  await run(owner, cmd)
+  await reviewNote(reviewer, cmd.id)
+  return cmd
+}
+const report = async (user: Access, id: string) =>
+  (await run(user)).memory!.governance!.reports.find((r) => r.id === id)!
+const startEdit = async (id: string, wording: string) => {
+  const r = await report(owner, id)
+  return {
+    id,
+    token: r.token,
+    request: randomUUID(),
+    action: 'proposeRevision',
+    wording,
+    reason: '按已确认交接规范更新',
+    cursor: (await run(owner)).cursor,
+  }
+}
+const reviewEdit = async (u: Access, cmd: { id: string; token: string; request: string }, step = 'approve') =>
+  run(u, {
+    action: 'reviewRevision',
+    id: cmd.id,
+    request: cmd.request,
+    token: cmd.token,
+    step,
+    cursor: (await run(u)).cursor,
+    note: '与交接规范一致',
+  })
+
+test('comparison, independent review, replay, version history and workspace boundaries', async () => {
+  const wording = '设备交接应在24小时内复核设备编号。'
+  const a = await publishForReview('设备交接期限', wording)
+  const b = await publishForReview('设备交接期限说明', wording)
+  const c = await publishForReview('设备交接期限补充', wording.replace('24', '48'))
+  const result = await ask(owner, '哪些知识有口径冲突和重复经验')
+  assert.equal(result.result?.type, 'memory')
+  const r = await report(owner, a.id)
+  assert.ok(r.findings.some((i) => i.kind === 'duplicate' && i.peer === b.id))
+  assert.ok(r.findings.some((i) => i.kind === 'conflict' && i.peer === c.id))
+  assert.equal((await run(op)).memory!.governance, undefined)
+  for (const restricted of [
+    who('manager', 'limited', { scope: 'orders', orders: ['allowed'] }),
+    who('manager', 'partial', { entries: ['native'] }),
+    who('owner', 'noTool', { tools: ['records', 'knowledge', 'recall', 'share'] }),
+  ]) {
+    assert.equal((await run(restricted)).memory!.governance, undefined)
+  }
+  const edit = await startEdit(a.id, wording.replace('24', '48'))
+  const second = who('owner', 'owner', {}, other)
+  const anotherIssuer = who('owner')
+  anotherIssuer.identity.issuer = 'other-company'
+  await assert.rejects(run(anotherIssuer), /授权已变更/)
+  const here = await run(second, state, other)
+  assert.equal(here.memory!.governance!.reports.length, 0)
+  await assert.rejects(run(second, { ...edit, cursor: here.cursor }, other), /没有可治理/)
+  await assert.rejects(run(op, { ...edit, cursor: (await run(op)).cursor }), /没有可治理/)
+  await run(owner, edit)
+  await run(owner, edit)
+  await assert.rejects(run(owner, { ...edit, wording: '未经复核的其他内容' }), /提交内容/)
+  const reader = who('operator', 'reader')
+  assert.equal((await listed(reader, a.id))?.guidance, wording)
+  await assert.rejects(reviewEdit(who('reviewer', 'owner'), edit), /不能审核/)
+  const outcomes = await Promise.allSettled([reviewEdit(reviewer, edit), reviewEdit(reviewer, edit)])
+  assert.equal(outcomes.filter((x) => x.status === 'fulfilled').length, 1)
+  const updated = await report(manager, a.id)
+  assert.deepEqual(
+    updated.versions.map((v) => [v.number, v.wording]),
+    [
+      [2, edit.wording],
+      [1, wording],
+    ],
+  )
+  assert.equal((await listed(reader, a.id))?.guidance, edit.wording)
+  await assert.rejects(run(owner, { ...edit, request: randomUUID() }), /已变化/)
+})
+
+test('stale review cannot reactivate expired knowledge, a fresh review can renew it', async () => {
+  const cmd = await publishForReview('换件管理', '换件时必须记录新旧备件标签和批次。')
+  const reader = who('operator', 'warehouse')
+  await db`update enterprise_lessons set valid_until=now()+interval '10 days' where space=${space} and id=${cmd.id}`
+  assert.equal((await report(owner, cmd.id)).findings[0].kind, 'expiring')
+  const change = await startEdit(cmd.id, cmd.guidance)
+  await run(owner, change)
+  await db`update enterprise_lessons set valid_until=now()-interval '1 day' where space=${space} and id=${cmd.id}`
+  assert.equal(await listed(reader, cmd.id), undefined)
+  const late = await report(reviewer, cmd.id)
+  assert.equal(late.findings[0].kind, 'expired')
+  assert.ok(late.change?.stale)
+  await assert.rejects(reviewEdit(reviewer, change), /已变化/)
+  await reviewEdit(reviewer, change, 'reject')
+  assert.ok((await report(owner, cmd.id)).lastReturn)
+  const withdrawn = await startEdit(cmd.id, cmd.guidance)
+  await run(owner, withdrawn)
+  await reviewEdit(owner, withdrawn, 'cancel')
+  await assert.rejects(reviewEdit(reviewer, withdrawn), /不能审核/)
+  const next = await startEdit(cmd.id, cmd.guidance)
+  await run(owner, next)
+  await reviewEdit(reviewer, next)
+  assert.equal((await listed(reader, cmd.id))?.state, 'published')
+  assert.equal((await report(owner, cmd.id)).versions.length, 2)
+})
+
+test('AI triage is scoped, grounded and cannot publish or return stale advice', async () => {
+  const a = await publishForReview('封存生产设备', '封存前先核对机台和入库位置。')
+  await db`update enterprise_lessons set valid_until=now()+interval '5 days' where space=${space} and id=${a.id}`
+  const { token } = await report(owner, a.id)
+  const cmd = { action: 'refineRevision', cursor: (await run(owner)).cursor, tokens: [token] }
+  const env = { ...process.env }
+  try {
+    process.env.STUDIO_AI_PROVIDER = '97api'
+    process.env.API97_GEMINI_KEY = 'test'
+    let calls = 0
+    const send =
+      (priority: string, mutate = false): typeof fetch =>
+      async (_, init) => {
+        calls++
+        const body = String(init?.body)
+        assert.match(body, /即将过期/)
+        for (const privateValue of [
+          a.id,
+          a.title,
+          a.guidance,
+          a.evidence,
+          token,
+          space,
+          cmd.cursor,
+          '私人测试词',
+        ])
+          assert.ok(!body.includes(privateValue))
+        if (mutate)
+          await db`update enterprise_lessons set valid_until=now()-interval '1 day' where space=${space} and id=${a.id}`
+        return Response.json({
+          candidates: [
+            {
+              finishReason: 'STOP',
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({ items: [{ index: 0, priority, advice: '请核实依据的最新日期。' }] }),
+                  },
+                ],
+              },
+            },
+          ],
+        })
+      }
+    await assert.rejects(
+      desk(db, space, op, { ...cmd, cursor: (await run(op)).cursor }, send('即将过期')),
+      /权限已变化/,
+    )
+    assert.equal(calls, 0)
+    const response = await desk(db, space, owner, cmd, send('即将过期'))
+    assert.deepEqual(response.memory?.governance?.advice, [
+      { token, priority: '即将过期', text: '请核实依据的最新日期。' },
+    ])
+    assert.ok(!(await report(owner, a.id)).change)
+    await assert.rejects(desk(db, space, owner, cmd, send('口径冲突')), /未经核实/)
+    await assert.rejects(desk(db, space, owner, cmd, send('即将过期', true)), /权限已变化/)
+  } finally {
+    for (const k of ['STUDIO_AI_PROVIDER', 'API97_GEMINI_KEY'])
+      if (env[k] === undefined) delete process.env[k]
+      else process.env[k] = env[k]
+  }
 })

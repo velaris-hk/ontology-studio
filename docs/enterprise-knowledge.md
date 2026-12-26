@@ -15,7 +15,7 @@ Open **业务工作台 → 企业知识**. Ask “查看经验建议” to see s
 | 常见异常 · Recurring exception | Pair one accepted native case and one Agent case for the same scenario and node. Both need approved supplements, recalculation and current evidence. | Recheck the exact historical references and current model and rule versions. Two samples establish a precedent, not an incidence rate. |
 | 维护习惯 · Maintenance practice | At least three uses of the same lookup or coverage check, most recently within 90 days, by the same eligible member and profile. | Only the person sees the suggestion before submission. The default wording contains no private question or record value. |
 
-A human can also enter a practice with a written source reference. Review that reference directly. Studio cannot validate an arbitrary text citation. Correct an approved article by withdrawing it and submitting a replacement. Approved knowledge expires after the validity period chosen for the proposal, 90 days by default. Expired advice and invalidated sources drop out of retrieval. Where an access policy changes before approval, return the proposal and submit it under the new policy.
+A human can also enter a practice with a written source reference. Review that reference directly. Studio cannot validate an arbitrary text citation. To update the wording or renew a valid source, use [reviewed editions](knowledge-governance.md). To change the audience or source, retire the entry and submit a replacement. Approved knowledge expires after the validity period chosen for the proposal, 90 days by default. Expired advice and invalidated sources drop out of retrieval. Where an access policy changes before approval, return the proposal and submit it under the new policy.
 
 ## Access and memory boundaries
 
@@ -56,7 +56,8 @@ The pilot checked six new cases, 68 rule calls, 26 Agent jobs and 12 recalculati
 | 从已有资料整理 | 问“查看经验建议”，选择一条，核对原文与建议。可让 AI 补充一个容易遗漏的核对点。 |
 | 记录团队做法 | 输入“请记住：设备换班时先核对设备编号和车间”。填写标题和出处，选择岗位与有效期，提交审核。 |
 | 独立审核 | 审核人问“查看待审核企业知识”。核对依据、适用范围和有效期，填写意见，确认共享或退回。 |
-| 维护已共享的经验 | 打开条目，展开「停用这条知识」并说明原因。停用后旧案件保留引用记录，页面不再显示失效内容。 |
+| 修订知识 | 进入[知识治理](knowledge-governance.md#简体中文操作说明)，核对问题与原文，编辑建议并提交独立审核。 |
+| 停用已共享的经验 | 打开条目，展开「停用这条知识」并说明原因。停用后旧案件保留引用记录，页面不再显示失效内容。 |
 | 清除个人习惯 | 在「最近提问」中清除提问记录，当前身份的操作统计也会清空。已提交和已共享的知识不受影响。 |
 
 首次升级时，如果经办人看不到「企业知识」，请在「身份与数据权限」中检查记录查询、资料查询和企业知识三项工具，确认成员映射和数据范围后发布访问策略。受限经办人只能复用自己有权处理的案件经验。人工审核通过的经验可供核对，实际审批和重算仍按已发布的业务规则执行。

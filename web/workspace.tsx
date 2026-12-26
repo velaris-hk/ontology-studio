@@ -75,6 +75,15 @@ export function useDesk(d: Data, changed: () => void, write?: Write) {
       }
       if (body.action === 'propose') tell('已提交建议。管理者核对后会送审。')
       if (body.action === 'forget') tell('已清除当前身份的记录查询历史。')
+      if (body.action === 'proposeRevision') tell('修订已提交，等待另一位审核人确认。')
+      if (body.action === 'reviewRevision')
+        tell(
+          body.step === 'approve'
+            ? '已发布新版。新案件将引用新版本。'
+            : body.step === 'reject'
+              ? '修订已退回，原版本保持不变。'
+              : '修订已撤回。',
+        )
       if (body.action === 'submitKnowledge') tell('建议已提交，等待另一位审核人确认。')
       if (body.action === 'reviewKnowledge')
         tell(
@@ -426,6 +435,7 @@ function Results({ w }: { w: Control }) {
 }
 export function DeskTools({ w, compact = false }: { w: Control; compact?: boolean }) {
   const { tools, board, busy, todo } = w
+  const g = board?.memory?.governance
   const button = (question: string, label: string, icon: ReactNode) => (
     <button type="button" disabled={busy || !board} onClick={() => void w.ask(question)}>
       {icon}
@@ -445,6 +455,13 @@ export function DeskTools({ w, compact = false }: { w: Control; compact?: boolea
           board?.memory?.pending ? '待审核企业知识' : '企业知识',
           '企业知识' + (board?.memory?.pending ? ' · ' + board.memory.pending + ' 待审' : ''),
           <BookOpen size={15} />,
+        )}
+      {g &&
+        !!(g.alerts || g.reviews) &&
+        button(
+          '知识治理',
+          g.reviews ? '知识修订 · ' + g.reviews + ' 待审' : '知识治理 · ' + g.alerts + ' 需核对',
+          <ListChecks size={15} />,
         )}
       {tools.includes('records') && button('查记录', '查记录', <Search size={15} />)}
       {tools.includes('knowledge') && button('查资料', '查依据', <BookOpen size={15} />)}

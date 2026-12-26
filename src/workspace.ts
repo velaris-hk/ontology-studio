@@ -1,3 +1,4 @@
+import { refine, isRevision, selectReports } from './knowledge-governance.ts'
 import { compose, knowledge, knowledgeActions } from './knowledge.ts'
 import { activity } from './knowledge-signals.ts'
 import { z } from 'zod'
@@ -247,7 +248,10 @@ export async function desk(
    order by stage in ('published','returned'),changed_at desc`
       result.requests = inbox.flatMap((r) => inspect(v, r, member, tools) ?? [])
       const command =
-        x.action === 'compose' || x.action === 'submitKnowledge' || x.action === 'reviewKnowledge'
+        isRevision(x) ||
+        x.action === 'compose' ||
+        x.action === 'submitKnowledge' ||
+        x.action === 'reviewKnowledge'
           ? x
           : undefined
       if ((x.action === 'status' || command) && turns.length) {
@@ -267,6 +271,14 @@ export async function desk(
       return result
     })
   const data = await execute()
+  if (x.action === 'refineRevision') {
+    const reports = selectReports(data.memory?.governance, x.tokens)
+    const advice = await refine(reports, send)
+    const fresh = await execute()
+    selectReports(fresh.memory?.governance, x.tokens)
+    fresh.memory!.governance!.advice = advice
+    return fresh
+  }
   if (x.action !== 'compose') return data
   const selected = data.memory?.candidates.find((c) => c.key === x.key)
   ensure(selected, '请选择当前可用的建议')

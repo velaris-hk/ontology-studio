@@ -6,6 +6,8 @@ Start with a question a refund reviewer might ask. **Which return record justifi
 
 ## Locate a task
 
+For [knowledge governance](knowledge-governance.md), the [analytics module](../src/knowledge-analytics.ts) joins versioned references to feedback and business outcomes. [Revision checks](../src/knowledge-governance.ts) enforce scope, independent approval and a current evidence snapshot. [Migration 023](../db/023-governance.sql) preserves the wording of each approved edition. The [governance tab](../web/governance.tsx) keeps model advice separate from operator edits.
+
 For [enterprise knowledge](enterprise-knowledge.md), [signals](../src/knowledge-signals.ts) derive suggestions from approved sources, accepted case pairs, published links and personal counters. [Knowledge governance](../src/knowledge.ts) validates each scope and decision. [Run references](../src/knowledge-runs.ts) pin reviewed guidance at case creation and recheck access at readback. The [migration](../db/022-knowledge.sql) keeps private patterns, shared articles and usage references separate.
 
 For [record and relationship maintenance](enterprise-workspace.md), the [shared conversation](../web/workspace.tsx) calls `POST /api/workspace`. [Profile tools](../examples/workspace.ts) and [scoped data](../src/workspace-data.ts) bound the [answer](../src/workspace-query.ts). The [request handler](../src/workspace.ts) checks identity, policy, revision and impact again before publication. Only the final action adds a Studio link. The existing source review and Helix workflows keep their own records.

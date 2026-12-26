@@ -1,4 +1,4 @@
-import { caseGuidance } from './knowledge-runs.ts'
+import { caseGuidance, recordFeedback } from './knowledge-runs.ts'
 import { desk } from './workspace.ts'
 import { founder } from './founder.ts'
 import { workbench } from './foundry-workbench.ts'
@@ -492,6 +492,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     }
     if (path === '/api/import/preview') {
       send(await previewCsv(db, s, a, x))
+      return
+    }
+    if (path === '/api/knowledge/feedback') {
+      send(await recordFeedback(db, s, user, x))
       return
     }
     if (path === '/api/native/prepare') {

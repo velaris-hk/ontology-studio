@@ -198,11 +198,7 @@ export function Runs({
                 {r.case_id && <CopyKey value={r.case_id} />} · rev {r.external_rev ?? '—'}
               </div>
               {r.guidance?.map((t) => (
-                <details key={t.id} className="ws-run-note">
-                  <summary>办理时引用的企业知识 · {t.title}</summary>
-                  <p>{t.guidance}</p>
-                  <small>依据　{t.evidence}　·　仅供核对，审批与计算按生效规则执行。</small>
-                </details>
+                <Guidance key={r.id + t.id} run={r.id} t={t} write={write} busy={busy} />
               ))}
               {r.state === 'waiting' && (
                 <Approval key={r.id + r.external_rev} r={r} d={d} busy={busy} write={write} />
@@ -354,5 +350,69 @@ export function Runs({
         </section>
       </div>
     </>
+  )
+}
+
+function Guidance({
+  run,
+  t,
+  write,
+  busy,
+}: {
+  run: string
+  t: NonNullable<Run['guidance']>[number]
+  write: Write
+  busy: boolean
+}) {
+  const [reason, edit] = useState('')
+  const [explain, open] = useState(false)
+  const submit = (adopted: boolean) =>
+    write('/api/knowledge/feedback', {
+      id: run,
+      lesson: t.id,
+      revision: t.revision,
+      adopted,
+      reason: adopted ? '' : reason,
+    })
+  return (
+    <details className="ws-run-note">
+      <summary>
+        办理时引用的企业知识 · {t.title} · 第 {t.edition} 版 ·{' '}
+        {t.adopted === null ? (t.canRespond ? '可反馈' : '未反馈') : t.adopted ? '已采纳' : '未采纳'}
+      </summary>
+      <p>{t.guidance}</p>
+      <small>依据　{t.evidence}　·　仅供核对，审批与计算按生效规则执行。</small>
+      {t.canRespond && (
+        <div className="ws-actions">
+          {!explain ? (
+            <>
+              <button disabled={busy} onClick={() => void submit(true)}>
+                本案采纳
+              </button>
+              <button disabled={busy} onClick={() => open(true)}>
+                未采纳
+              </button>
+            </>
+          ) : (
+            <>
+              <input
+                aria-label="未采纳的原因"
+                placeholder="哪些地方不适用？"
+                maxLength={180}
+                value={reason}
+                onChange={(e) => edit(e.target.value)}
+              />
+              <button disabled={busy || reason.trim().length < 3} onClick={() => void submit(false)}>
+                确认未采纳
+              </button>
+              <button disabled={busy} onClick={() => open(false)}>
+                取消
+              </button>
+            </>
+          )}
+          <small>每个案件只能反馈一次，不影响办理。</small>
+        </div>
+      )}
+    </details>
   )
 }

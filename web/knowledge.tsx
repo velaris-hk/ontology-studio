@@ -12,6 +12,8 @@ import { usePage } from './page-list.tsx'
 import { useUnsaved } from './edit-guard.ts'
 import type { Control } from './workspace.tsx'
 import './knowledge.css'
+import { governanceQuestion } from '../examples/governance.ts'
+import { GovernancePanel } from './governance.tsx'
 
 const states = {
   pending: '待审核',
@@ -234,7 +236,7 @@ function Propose({ w, c, close, initial }: { w: Control; c: Candidate; close: ()
     </div>
   )
 }
-type Tab = 'shared' | 'discovery' | 'progress'
+type Tab = 'shared' | 'discovery' | 'progress' | 'governance'
 export function MemoryPane({ w }: { w: Control }) {
   const m = w.board!.memory!
   const q = w.board!.history.at(-1)?.question ?? ''
@@ -242,7 +244,13 @@ export function MemoryPane({ w }: { w: Control }) {
   const manual = m.candidates.find((c) => c.source === 'manual')
   const [selected, choose] = useState(initial ? manual?.key : undefined)
   const [tab, open] = useState<Tab>(
-    /待审核|审核企业知识/.test(q) ? 'progress' : /经验建议|建议沉淀/.test(q) && manual ? 'discovery' : 'shared',
+    governanceQuestion(q) && m.governance
+      ? 'governance'
+      : /待审核|审核企业知识/.test(q)
+        ? 'progress'
+        : /经验建议|建议沉淀/.test(q) && manual
+          ? 'discovery'
+          : 'shared',
   )
   const [category, pick] = useState('')
   const [all, showAll] = useState(false)
@@ -299,6 +307,11 @@ export function MemoryPane({ w }: { w: Control }) {
             {w.tools.includes('curate') ? '待我审核 ' + m.pending : '提交记录'}
           </button>
         )}
+        {m.governance && (
+          <button aria-pressed={tab === 'governance'} onClick={() => open('governance')}>
+            知识治理 {m.governance.alerts || ''}
+          </button>
+        )}
         {manual && (
           <button className="kn-add" onClick={() => choose(manual.key)}>
             <PenLine size={14} />
@@ -306,55 +319,64 @@ export function MemoryPane({ w }: { w: Control }) {
           </button>
         )}
       </div>
-      {tab === 'discovery' && (
-        <small>
-          从有效资料、历史案件和重复操作中归纳。个人提问不会自动共享。清除提问时会同步清空个人习惯统计。
-        </small>
-      )}
-      {tab === 'shared' && specific && (
-        <p>
-          找到 {result.length} 条相关经验。
-          <button className="kn-link" onClick={() => showAll(true)}>
-            查看全部
-          </button>
-        </p>
-      )}
-      {options.length > 3 || category ? (
-        <label className="kn-filter">
-          知识类型
-          <select aria-label="按知识类型筛选" value={category} onChange={(e) => pick(e.target.value)}>
-            <option value="">全部</option>
-            {Object.entries(categories).map(([k, v]) => (
-              <option value={k} key={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-      {page.controls}
-      {page.rows.map((r, i) =>
-        'source' in r ? (
-          <button key={r.key} className="kn-candidate" onClick={() => choose(r.key)}>
-            <span>
-              <small>{categories[r.category]}</small>
-              <b>{r.title}</b>
-              <small>{r.evidence}</small>
-            </span>
-            <ArrowRight size={16} />
-          </button>
-        ) : (
-          <Article key={r.id + r.revision} w={w} item={r} expanded={i === 0 || tab === 'progress'} />
-        ),
-      )}
-      {!options.length && (
-        <p className="kn-empty">
-          {tab === 'progress'
-            ? '暂无需要处理的建议。'
-            : tab === 'discovery'
-              ? '没有新的建议。'
-              : '当前范围内暂无可复用的知识。'}
-        </p>
+      {tab === 'governance' && m.governance ? (
+        <GovernancePanel w={w} />
+      ) : (
+        <>
+          {governanceQuestion(q) && !m.governance && (
+            <p>当前岗位只能查询已授权的经验。治理分析需要完整范围和单独授权。</p>
+          )}
+          {tab === 'discovery' && (
+            <small>
+              从有效资料、历史案件和重复操作中归纳。个人提问不会自动共享。清除提问时会同步清空个人习惯统计。
+            </small>
+          )}
+          {tab === 'shared' && specific && (
+            <p>
+              找到 {result.length} 条相关经验。
+              <button className="kn-link" onClick={() => showAll(true)}>
+                查看全部
+              </button>
+            </p>
+          )}
+          {options.length > 3 || category ? (
+            <label className="kn-filter">
+              知识类型
+              <select aria-label="按知识类型筛选" value={category} onChange={(e) => pick(e.target.value)}>
+                <option value="">全部</option>
+                {Object.entries(categories).map(([k, v]) => (
+                  <option value={k} key={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {page.controls}
+          {page.rows.map((r, i) =>
+            'source' in r ? (
+              <button key={r.key} className="kn-candidate" onClick={() => choose(r.key)}>
+                <span>
+                  <small>{categories[r.category]}</small>
+                  <b>{r.title}</b>
+                  <small>{r.evidence}</small>
+                </span>
+                <ArrowRight size={16} />
+              </button>
+            ) : (
+              <Article key={r.id + r.revision} w={w} item={r} expanded={i === 0 || tab === 'progress'} />
+            ),
+          )}
+          {!options.length && (
+            <p className="kn-empty">
+              {tab === 'progress'
+                ? '暂无需要处理的建议。'
+                : tab === 'discovery'
+                  ? '没有新的建议。'
+                  : '当前范围内暂无可复用的知识。'}
+            </p>
+          )}
+        </>
       )}
     </section>
   )
