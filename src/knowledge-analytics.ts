@@ -26,6 +26,9 @@ export function total(list: Metrics[]) {
   return result
 }
 export type Observation = {
+  trial_id?: string | null
+  arm?: 'control' | 'variant' | null
+  phase?: number | null
   trace?: ImpactTrace
   lesson_id: string
   revision: number
@@ -65,7 +68,7 @@ export function measure(rows: Observation[]) {
 // A citation, an explicit decision and the verified outcome are separate observations.
 export async function observations(tx: DB, who: Identity, ids: string[]) {
   if (!ids.length) return []
-  return tx<Observation[]>`select u.lesson_id,u.revision,r.entry,r.state,
+  return tx<Observation[]>`select u.lesson_id,u.revision,u.trial_id,u.arm,u.phase,r.entry,r.state,
     jsonb_build_object('key',r.id,'elapsedMs',extract(epoch from r.changed_at-r.created_at)*1000,
       'synthetic',r.source_mode='synthetic','ruleMatches',r.rule_rev::text=k.origin->>'rule',
       'contribution',r.summary->'contribution','checks',coalesce((

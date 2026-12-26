@@ -234,6 +234,10 @@ export function replayImpact(
   }
 }
 
+export function observedMeasures(rows: Observation[], fee: number | null) {
+  return estimate(impactRows(rows), { prevention: 0, checkSeconds: 0, unitCostFen: fee }, []).before
+}
+
 export function trackImpact(rows: Observation[], forecast: Impact): FollowUp {
   const cohort = impactRows(rows).filter(
     (r) => !forecast.before.cases || forecast.synthetic === r.trace.synthetic,

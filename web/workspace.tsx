@@ -75,11 +75,22 @@ export function useDesk(d: Data, changed: () => void, write?: Write) {
       }
       if (body.action === 'propose') tell('已提交建议。管理者核对后会送审。')
       if (body.action === 'forget') tell('已清除当前身份的记录查询历史。')
+      if (body.action === 'requestTrial') tell('已提交试用决定，等待另一位审核人确认。')
+      if (body.action === 'decideTrial')
+        tell(
+          body.step === 'approve'
+            ? '试用决定已执行，既有案件保留原版本。'
+            : body.step === 'cancel'
+              ? '已撤回试用决定。'
+              : '已退回试用决定。',
+        )
       if (body.action === 'proposeRevision') tell('修订已提交，等待另一位审核人确认。')
       if (body.action === 'reviewRevision')
         tell(
           body.step === 'approve'
-            ? '已发布新版。新案件将引用新版本。'
+            ? body.rolloutStamp
+              ? '已通过试用审核，按确认范围分配新案件。'
+              : '已发布新版。新案件将引用新版本。'
             : body.step === 'reject'
               ? '修订已退回，原版本保持不变。'
               : '修订已撤回。',

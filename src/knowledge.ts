@@ -1,3 +1,4 @@
+import { defaults } from './knowledge-trials.ts'
 import { analyze, isRevision, revise, revisionActions } from './knowledge-governance.ts'
 import { z } from 'zod'
 import {
@@ -196,8 +197,11 @@ export async function knowledge(
       await tx`insert into lesson_editions
       select space,issuer,id,revision,1,guidance,author,reviewer,note,reviewed_at,valid_until
       from enterprise_lessons where space=${space} and issuer=${issuer} and id=${cmd.id}`
-    if (next === 'withdrawn')
+    if (next === 'withdrawn') {
+      await tx`update lesson_trials set state='withdrawn',ended_at=now() where space=${space} and issuer=${issuer} and lesson_id=${cmd.id} and state='running'`
+      await tx`update trial_decisions set state='cancelled',reviewer=${member},note='原知识已停用',decided_at=now() where space=${space} and issuer=${issuer} and lesson_id=${cmd.id} and state='pending'`
       await tx`update lesson_changes set state='cancelled',reviewer=${member},note='原知识已停用',decided_at=now() where space=${space} and issuer=${issuer} and lesson_id=${cmd.id} and state='pending'`
+    }
     await audit(
       tx,
       space,
@@ -219,7 +223,7 @@ export async function knowledge(
     await revise(tx, context(), cmd)
     stored = await load()
   }
-  const items: Lesson[] = stored.flatMap((r) => {
+  const items: Lesson[] = (await defaults(tx, who, stored)).flatMap((r) => {
     const phase = state(r)
     const mine = r.author === member
     // Review access is not a permanent grant to read a publication outside one's audience.
@@ -252,6 +256,7 @@ export async function knowledge(
         until: r.valid_until?.toISOString(),
         canReview: canReview(r),
         canWithdraw: canWithdraw(r),
+        withdrawalRevision: canWithdraw(r) ? stored.find((item) => item.id === r.id)?.revision : undefined,
         mine,
       },
     ]

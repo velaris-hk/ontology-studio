@@ -1,6 +1,6 @@
 # Knowledge change impact
 
-[Project map](architecture.md) · [Knowledge governance](knowledge-governance.md) · [简体中文操作说明](#简体中文操作说明)
+[Project map](architecture.md) · [Controlled trials](knowledge-trials.md) · [Knowledge governance](knowledge-governance.md) · [简体中文操作说明](#简体中文操作说明)
 
 A refund can reach the correct amount and still take two reviews. Would checking the payment reference before submission have avoided the extra review? Studio replays the cases that actually used the previous guidance. After publication it compares new outcomes with the forecast the reviewer saw.
 

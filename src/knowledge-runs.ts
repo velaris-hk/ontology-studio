@@ -1,3 +1,5 @@
+import { authority } from './org-access.ts'
+import { allocation, included } from './knowledge-trials.ts'
 import { z } from 'zod'
 import { audit, type Pool, type DB } from './db.ts'
 import { lock } from './catalog.ts'
@@ -20,6 +22,8 @@ type Note = {
   edition?: number
   adopted?: boolean | null
   canRespond?: boolean
+  arm?: 'control' | 'variant'
+  phase?: number
 }
 type Ref = { id: string; scenario: string; entry: string; invalid?: boolean; state?: string; actor?: string }
 
@@ -53,8 +57,10 @@ export async function pinKnowledge(tx: DB, s: string, u: Access, run: Ref) {
   )
   for (const row of await available(tx, s, u))
     if (row.scenario === run.scenario) {
-      await tx`insert into run_lessons(space,issuer,run_id,lesson_id,revision)
-   values(${s},${u.identity.issuer},${run.id},${row.id},${row.revision}) on conflict do nothing`
+      const pin = await allocation(tx, s, u, row, run.entry)
+      if (!pin) continue
+      await tx`insert into run_lessons(space,issuer,run_id,lesson_id,revision,trial_id,arm,phase)
+   values(${s},${u.identity.issuer},${run.id},${row.id},${pin.revision},${pin.trial ?? null},${pin.arm ?? null},${pin.phase ?? null}) on conflict do nothing`
     }
 }
 
@@ -62,22 +68,38 @@ export async function caseGuidance(tx: DB, s: string, u: Access, runs: Ref[]) {
   const notes = new Map<string, Note[]>()
   const visible = runs.filter((r) => !r.invalid && inRange(u.view.current, r.scenario, r.entry))
   if (!visible.length || !toolsFor(u.view.current).includes('recall')) return notes
-  const uses = await tx`select u.*,e.edition,e.guidance,f.adopted from run_lessons u
+  const uses = await tx`select u.*,e.edition,e.guidance,f.adopted,c.rollout from run_lessons u
+    left join lesson_changes c on (c.space,c.issuer,c.lesson_id,c.id)=(u.space,u.issuer,u.lesson_id,u.trial_id)
     join lesson_editions e on (e.space,e.issuer,e.lesson_id,e.revision)=(u.space,u.issuer,u.lesson_id,u.revision)
     left join lesson_feedback f on (f.space,f.issuer,f.run_id,f.lesson_id)=(u.space,u.issuer,u.run_id,u.lesson_id)
     where u.space=${s} and u.issuer=${u.identity.issuer} and u.run_id in ${tx(visible.map((r) => r.id))} and e.valid_until>now()`
   if (!uses.length) return notes
   const lessons = await available(tx, s, u)
+  const govern = toolsFor(u.view.current).includes('govern')
+  const org = !govern && uses.some((x) => x.arm === 'variant') ? await authority(tx, s) : undefined
   for (const use of uses) {
     const row = lessons.find((r) => r.id === use.lesson_id)
     const run = visible.find((r) => r.id === use.run_id && r.scenario === row?.scenario)
     if (!row || !run) continue
+    if (use.arm === 'variant' && !govern && (!use.rollout || !included(use.rollout, u, org, run.scenario)))
+      continue
     const { id, title, evidence } = row
     const { revision, guidance, edition, adopted } = use
     const canRespond = adopted === null && canRespondTo(run, u)
     notes.set(use.run_id, [
       ...(notes.get(use.run_id) ?? []),
-      { id, revision, title, guidance, evidence, edition, adopted, canRespond },
+      {
+        id,
+        revision,
+        title,
+        guidance,
+        evidence,
+        edition,
+        adopted,
+        canRespond,
+        arm: use.arm ?? undefined,
+        phase: use.phase ?? undefined,
+      },
     ])
   }
   return notes

@@ -14,7 +14,7 @@ import {
 import './knowledge-impact.css'
 
 type Field = Exclude<keyof Measures, 'cases'>
-const labels: Record<Field, string> = {
+export const labels: Record<Field, string> = {
   reworkPct: '返工率',
   seconds: '处理时长',
   reviews: '审核次数',
@@ -24,7 +24,7 @@ const labels: Record<Field, string> = {
 function number(n: number) {
   return String(Number(n.toFixed(2)))
 }
-function value(field: Field, n: number | null, delta = false) {
+export function value(field: Field, n: number | null, delta = false) {
   if (n === null) return '—'
   const sign = delta && n > 0 ? '+' : ''
   if (field === 'reworkPct') return sign + number(n) + (delta ? ' 点' : '%')

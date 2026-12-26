@@ -1,3 +1,5 @@
+import type { TrialScope } from '../examples/knowledge-trial.ts'
+import { RolloutForm, ScopeNote, TrialView } from './knowledge-trial.tsx'
 import { useState, useEffect, useRef } from 'react'
 import { api } from './data.ts'
 import { ChevronDown, Wand2, History } from 'lucide-react'
@@ -54,12 +56,21 @@ function Summary({ m }: { m: Metrics }) {
 
 function Draft({ w, r, advice, close }: { w: Control; r: Report; advice?: Advice; close: () => void }) {
   const [request] = useState(() => crypto.randomUUID())
-  const [wording, edit] = useState(r.suggestion)
+  const [wording, edit] = useState(r.revisionDraft ?? r.suggestion)
   const [reason, explain] = useState([...new Set(r.findings.map((i) => issueLabels[i.kind]))].join('、'))
   const [added, mark] = useState(false)
   useUnsaved(!w.busy)
   const { panel, advice: optimization, impactStamp, settings } = useReplay(w, r, wording)
-  const base = { id: r.id, token: r.token, impactStamp, settings }
+  const [rollout, set] = useState<TrialScope>()
+  const invalid =
+    rollout &&
+    (!Number.isInteger(rollout.minimum) ||
+      rollout.minimum < 2 ||
+      rollout.minimum > 100000 ||
+      !Number.isInteger(rollout.limit) ||
+      rollout.limit < 1 ||
+      rollout.limit > 100)
+  const base = { id: r.id, token: r.token, impactStamp, settings, rollout }
   const fits = advice && wording.length + 1 + advice.text.length <= 500
   return (
     <div className="kn-edit">
@@ -74,6 +85,7 @@ function Draft({ w, r, advice, close }: { w: Control; r: Report; advice?: Advice
           onChange={(e) => edit(e.target.value)}
         />
       </label>
+      {r.revisionDraft && <small>已带入上次试用内容，请按审核意见修改后重新送审。</small>}
       {advice && (
         <div className="ws-actions">
           <button
@@ -95,6 +107,8 @@ function Draft({ w, r, advice, close }: { w: Control; r: Report; advice?: Advice
           </small>
         </div>
       )}
+      <RolloutForm r={r} scope={rollout} set={set} />
+      {invalid && <small role="alert">每组最低样本为 2 到 100000 的整数，升幅上限为 1 到 100 的整数。</small>}
       {panel}
       {optimization && !reason.includes(optimization) && (
         <div className="ws-actions">
@@ -118,10 +132,17 @@ function Draft({ w, r, advice, close }: { w: Control; r: Report; advice?: Advice
       <div className="ws-actions">
         <button
           className="primary"
-          disabled={w.busy || !impactStamp || wording.trim().length < 6 || reason.trim().length < 3}
+          disabled={
+            w.busy ||
+            invalid ||
+            r.revisionDraft === wording.trim() ||
+            !impactStamp ||
+            wording.trim().length < 6 ||
+            reason.trim().length < 3
+          }
           onClick={() => void w.run({ action: 'proposeRevision', ...base, request, wording, reason })}
         >
-          提交修订审核
+          {rollout ? '提交试用审核' : '提交修订审核'}
         </button>
         <button disabled={w.busy} onClick={close}>
           取消
@@ -141,6 +162,7 @@ function Review({ w, r }: { w: Control; r: Report }) {
       step,
       note,
       impactStamp: c.impact?.stamp,
+      rolloutStamp: c.rolloutStamp,
       request: c.id,
       id: r.id,
       token: r.token,
@@ -156,6 +178,7 @@ function Review({ w, r }: { w: Control; r: Report }) {
           <small>修订原因　{c.reason}</small>
         </div>
       )}
+      {c.rollout && <ScopeNote p={c.rollout} />}
       {c.impact && <Comparison i={c.impact} />}
       {(c.canReview || c.canCancel) && (
         <>
@@ -172,7 +195,7 @@ function Review({ w, r }: { w: Control; r: Report }) {
             {c.canReview && (
               <>
                 <button className="primary" disabled={disabled || c.stale} onClick={() => decide('approve')}>
-                  确认发布新版
+                  {c.rollout ? '确认开始试用' : '确认发布新版'}
                 </button>
                 <button disabled={disabled} onClick={() => decide('reject')}>
                   退回修订
@@ -191,6 +214,23 @@ function Review({ w, r }: { w: Control; r: Report }) {
   )
 }
 
+function articleStatus(r: Report) {
+  if (r.change) return r.change.canReview ? '待我审核' : '修订待审'
+  const trial = r.trial
+  if (trial?.pending) return '试用决定待审核'
+  if (trial) {
+    if (!trial.plan.scenario) return '范围演练'
+    if (trial.result.paused) return '已暂停分组'
+    return '试用中 · ' + trial.percent + '%'
+  }
+  if (r.revisionDraft) return '待修订'
+  const signals = [...new Set(r.findings.map((i) => issueLabels[i.kind]))]
+  const last = r.pastTrials?.[0]
+  if (last?.state === 'rollback' && last.version + 1 === r.versions[0].number)
+    return ['已恢复 V' + last.base + ' 的内容', ...signals].join(' · ')
+  return signals.join(' · ') || '暂无异常'
+}
+
 function RecordView({ w, r, advice }: { w: Control; r: Report; advice?: Advice }) {
   const [editing, toggle] = useState(false)
   const current = r.versions[0]
@@ -200,12 +240,7 @@ function RecordView({ w, r, advice }: { w: Control; r: Report; advice?: Advice }
       <summary>
         <span>
           <small>
-            V{current.number} ·{' '}
-            {r.change
-              ? r.change.canReview
-                ? '待我审核'
-                : '修订待审'
-              : [...new Set(r.findings.map((i) => issueLabels[i.kind]))].join(' · ') || '暂无异常'}
+            V{current.number} · {articleStatus(r)}
           </small>
           <strong>{r.title}</strong>
         </span>
@@ -219,6 +254,7 @@ function RecordView({ w, r, advice }: { w: Control; r: Report; advice?: Advice }
           {m.eligible ? '达标 ' + m.effective + ' / ' + m.eligible : '暂无可评结果'}
         </small>
         {r.findings.map((i, j) => {
+          if (r.trial && ['experiment', 'deviation', 'drift'].includes(i.kind)) return null
           if (i.kind === 'drift' && current.tracking && !editing && !r.change) return null
           const peer = w.board?.memory?.governance?.reports.find((p) => p.id === i.peer)
           return (
@@ -236,11 +272,12 @@ function RecordView({ w, r, advice }: { w: Control; r: Report; advice?: Advice }
         })}
         {advice && (
           <div className="kn-evidence kg-advice">
-            <b>AI 建议先核对{advice.priority}</b>
+            <b>{r.trial ? 'AI 试用建议' : 'AI 建议先核对' + advice.priority}</b>
             <p>{advice.text}</p>
           </div>
         )}
-        {r.guidance && (
+        {r.trial && <TrialView w={w} r={r} t={r.trial} />}
+        {r.guidance && !r.trial && (
           <>
             <p>
               <b>原文 V{current.number}</b>　{r.guidance}
@@ -250,7 +287,13 @@ function RecordView({ w, r, advice }: { w: Control; r: Report; advice?: Advice }
             </small>
           </>
         )}
-        {current.tracking && !editing && !r.change && (
+        {r.trial && current.tracking && (
+          <details className="kg-log">
+            <summary>查看发布前预测</summary>
+            <Comparison i={current.tracking.forecast} follow={current.tracking} />
+          </details>
+        )}
+        {current.tracking && !r.trial && !editing && !r.change && (
           <Comparison i={current.tracking.forecast} follow={current.tracking} />
         )}
         {r.lastReturn && <p>上次退回意见　{r.lastReturn}</p>}
@@ -266,7 +309,7 @@ function RecordView({ w, r, advice }: { w: Control; r: Report; advice?: Advice }
           ) : (
             <div className="ws-actions">
               <button onClick={() => toggle(true)} disabled={w.busy}>
-                {r.findings.length ? '查看修订建议' : '起草修订'}
+                {r.revisionDraft ? '继续修订试用版' : r.findings.length ? '查看修订建议' : '起草修订'}
               </button>
             </div>
           ))
@@ -276,6 +319,19 @@ function RecordView({ w, r, advice }: { w: Control; r: Report; advice?: Advice }
           <summary>
             <History size={14} /> 版本记录 · {r.versions.length}
           </summary>
+          {r.pastTrials?.map((t) => (
+            <details key={t.id}>
+              <summary>
+                V{t.version} 试用 ·{' '}
+                {t.state === 'promote'
+                  ? '已全面发布'
+                  : t.state === 'revise'
+                    ? '已转修订 · 沿用 V' + t.base
+                    : '已回滚至 V' + t.base + ' 的内容'}
+              </summary>
+              <TrialView w={w} r={r} t={t} />
+            </details>
+          ))}
           {r.versions.map((v) => (
             <div key={v.revision}>
               <b>
@@ -317,7 +373,7 @@ export function GovernancePanel({ w }: { w: Control }) {
   const space = w.d.space.id
   const batch = memory?.ai
     ? page.rows
-        .filter((r) => r.canPropose && r.findings.length > 0)
+        .filter((r) => (r.canPropose || r.trial?.canRequest) && r.findings.length > 0)
         .map((r) => r.token)
         .join(',')
     : ''

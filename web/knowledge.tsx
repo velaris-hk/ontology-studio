@@ -29,7 +29,16 @@ function Article({ w, item, expanded = true }: { w: Control; item: Lesson; expan
   const [note, write] = useState('')
   useUnsaved(!!note)
   const change = async (step: string) => {
-    if (await w.run({ action: 'reviewKnowledge', id: item.id, revision: item.revision, step, note })) write('')
+    if (
+      await w.run({
+        action: 'reviewKnowledge',
+        id: item.id,
+        revision: item.withdrawalRevision ?? item.revision,
+        step,
+        note,
+      })
+    )
+      write('')
   }
   const disabled = w.busy || note.trim().length < 3
   return (

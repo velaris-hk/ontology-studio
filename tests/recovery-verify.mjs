@@ -6,6 +6,7 @@ import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
 import {impact,impactPrefix,afterImpact,edition,returnNote,revisedText} from './impact-fixture.mjs'
+import {round,direct,lines} from './trial-fixture.mjs'
 const revised = impact || process.argv.includes('--revised')
 const governance = revised || process.argv.includes('--governance')
 const knowledge = governance || process.argv.includes('--knowledge')
@@ -202,6 +203,7 @@ const getJob = async (t, entry) => {
 if (foundry) assert.ok(plans.foundryRelease && plans.baseline)
 for (const item of items) {
   const { entry, node, id, caseId, before, events, scenario } = item
+  const straight=round && direct(node,item.knowledge.arm)
   const downstream = center && node !== 'R12'
   const finalAttempt = attempt + (downstream ? 1 : 0)
   const r = await findRun(id, caseId)
@@ -221,10 +223,15 @@ for (const item of items) {
     assert.equal(items.find(t => t.scenario === scenario && t.entry !== entry).knowledge.id, hint.id)
     if(governance) {
       assert.equal(hint.adopted,revised||!(entry==='agent'&&node==='R12'))
-      assert.equal(hint.edition,impact ? edition(node) : revised&&node==='R12'?2:1)
+      assert.equal(hint.edition,impact ? edition(node,hint.arm) : revised&&node==='R12'?2:1)
       if(impact){
         assert.equal(hint.guidance.includes(revisedText(node)), afterImpact)
-        assert.equal(r.supplements.find(t=>t.state==='rejected')?.review_note,returnNote(node))
+        if(round) {
+          assert.equal(hint.arm,item.knowledge.arm)
+          assert.ok(['control','variant'].includes(hint.arm)&&hint.phase===1)
+          assert.equal(hint.guidance.includes(lines[node]),hint.arm==='variant')
+        }
+        assert.equal(r.supplements.find(t=>t.state==='rejected')?.review_note,straight?undefined:returnNote(node))
       }
       if(revised&&node==='R12')assert.match(hint.guidance,/跨期分摊先核对/)
       else assert.doesNotMatch(hint.guidance,/跨期分摊先核对/)
@@ -238,11 +245,11 @@ for (const item of items) {
     for (const measure of ['refund', 'gross', 'variable', 'unallocated', 'contribution'])
       assert.equal(r.summary[measure], pinned[measure + '_fen'])
     assert.equal(r.supplements.filter(t => t.state === 'approved').map(t => t.node).join('_'), pinned.approved_steps)
-    assert.equal(r.supplements.filter(t => t.state === 'rejected').length, pinned.returned)
+    assert.equal(r.supplements.filter(t => t.state === 'rejected').length, straight?0:pinned.returned)
   }
   verifyFiles(r)
   if (policy) {
-    assert.equal(r.proofIssues.length, node === 'R12' ? 0 : 1)
+    assert.equal(r.proofIssues.length, straight || node === 'R12' ? 0 : 1)
     for (const issue of r.proofIssues) {
       assert.equal(issue.action, node === 'O04' ? 'hold' : 'track')
       assert.ok(issue.resolved_at && issue.category === 'source' && issue.node === node)
@@ -285,7 +292,7 @@ for (const item of items) {
   }
   assert.deepEqual(
     r.supplements.map((t) => t.state),
-    proof && !downstream ? ['rejected', 'approved'] : ['rejected', 'approved', 'approved'],
+    straight ? ['approved'] : proof && !downstream ? ['rejected', 'approved'] : ['rejected', 'approved', 'approved'],
   )
   assert.ok(
     r.supplements
@@ -300,15 +307,15 @@ for (const item of items) {
           t.node === node,
       ),
   )
-  assert.equal(events.length, finalAttempt + 1)
-  assert.deepEqual(
+  assert.equal(events.length, finalAttempt + (straight ? 0 : 1))
+  if(!straight)assert.deepEqual(
     events.slice(0, attempt).map((t) => [t.state, t.rev, t.attempt, t.calls, t.summary]),
     [
       ['need', before.rev, 0, before.calls.length, null],
       ...(proof ? [] : [['need', before.rev, 1, before.calls.length + (node === 'O04' ? 1 : 2), null]]),
     ],
   )
-  assert.equal(events[attempt].state, node === 'O04' ? 'waiting' : downstream ? 'need' : 'accepted')
+  assert.equal(events[straight?0:attempt].state, node === 'O04' ? 'waiting' : downstream ? 'need' : 'accepted')
   assert.deepEqual(
     r.calls.filter((t) => !t.attempt).map((t) => t.id),
     before.calls,
@@ -397,7 +404,7 @@ for (const item of items) {
     targets[node],
   )
   for (const t of r.recalculations) {
-    if (!downstream) assert.deepEqual(t.triggers, [r.supplements[attempt].id])
+    if (!downstream) assert.deepEqual(t.triggers, [r.supplements[straight?0:attempt].id])
     else
       assert.deepEqual(
         t.triggers.slice().sort(),

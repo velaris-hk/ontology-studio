@@ -33,6 +33,7 @@ export type Lesson = Pick<Candidate, 'category' | 'title' | 'guidance' | 'eviden
   until?: string
   canReview: boolean
   canWithdraw: boolean
+  withdrawalRevision?: number
   mine: boolean
 }
 export type Knowledge = {

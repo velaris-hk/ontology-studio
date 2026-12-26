@@ -380,6 +380,11 @@ function Guidance({
         办理时引用的企业知识 · {t.title} · 第 {t.edition} 版 ·{' '}
         {t.adopted === null ? (t.canRespond ? '可反馈' : '未反馈') : t.adopted ? '已采纳' : '未采纳'}
       </summary>
+      {t.arm && (
+        <small>
+          知识试用 · 第 {t.phase} 阶段 · {t.arm === 'variant' ? '新版组' : '原版组'} · 本案沿用发起时的版本
+        </small>
+      )}
       <p>{t.guidance}</p>
       <small>依据　{t.evidence}　·　仅供核对，审批与计算按生效规则执行。</small>
       {t.canRespond && (

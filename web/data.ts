@@ -46,6 +46,8 @@ export type Report = {
 }
 export type Run = {
   guidance?: {
+    arm?: 'control' | 'variant'
+    phase?: number
     id: string
     revision: number
     title: string

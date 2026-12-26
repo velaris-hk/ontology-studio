@@ -842,3 +842,192 @@ test('impact preview rejects foreign roles and stale settings, freezes a no-data
   assert.equal(published.versions[0].tracking?.actual.cases, 0)
   assert.ok(!(await run(who('operator', 'reader'))).memory?.governance)
 })
+
+import { allocate, evaluatePhase, evaluateTrial, trialSignals } from '../src/trial-evaluation.ts'
+import { initialOrganization } from '../examples/organization.ts'
+import { included, planFor, rolloutSchema, trialOptions } from '../src/knowledge-trials.ts'
+import type { TrialScope } from '../examples/knowledge-trial.ts'
+const plan: TrialScope = {
+  unit: '',
+  post: '',
+  scenario: null,
+  profile: 'operator',
+  orgVersion: 0,
+  minimum: 2,
+  limit: 10,
+  percent: 50,
+}
+test('allocation balances each entry in blocks and only enrolls authorized members of the selected unit and post', () => {
+  for (const percent of [1, 10, 20, 33, 50, 75, 90, 99]) {
+    const assignments = Array.from({ length: 100 }, (_, i) => allocate('phase-1', percent, i))
+    assert.equal(assignments.filter((a) => a === 'variant').length, percent)
+    assert.equal(allocate('phase-1', percent, 0), assignments[0])
+    if (percent === 50) for (let i = 0; i < 100; i += 2) assert.notEqual(assignments[i], assignments[i + 1])
+  }
+  const actor = who('operator', directory.members[0].key)
+  const config = initialOrganization(directory)
+  config.units.push({ id: 'shop', name: '装配车间', parent: '' })
+  config.people[0].unit = 'shop'
+  const auth = { company: actor.identity.issuer, version: 1, directory, config }
+  const options = trialOptions(auth, auth.company, ['operator', 'reviewer'])
+  const scope = {
+    ...plan,
+    scenario: 'approved',
+    unit: 'shop',
+    post: directory.members[0].roles[0],
+    orgVersion: 1,
+  }
+  assert.equal(planFor(scope, options, scope.scenario).unitName, '装配车间')
+  assert.ok(included(scope, actor, auth, 'approved'))
+  assert.ok(!included(scope, actor, auth, 'another'))
+  assert.ok(!included(scope, actor, { ...auth, company: 'foreign' }, 'approved'))
+  assert.ok(!included({ ...scope, unit: 'another' }, actor, auth, 'approved'))
+  assert.ok(!included({ ...scope, profile: 'owner' }, actor, auth, 'approved'))
+  assert.throws(() => planFor({ ...scope, post: 'outside' }, options, 'approved'))
+  assert.throws(() => planFor(scope, options, 'another'))
+  assert.throws(() => planFor(scope, trialOptions(auth, 'foreign', ['operator']), 'approved'))
+  config.people[0].denied.push(scope.post)
+  assert.ok(!included(scope, actor, auth, 'approved'))
+  for (const invalid of [{ percent: 0 }, { percent: 100 }, { minimum: 1 }, { limit: 0 }, { arm: 'variant' }])
+    assert.ok(!rolloutSchema.safeParse({ ...scope, ...invalid }).success)
+})
+test('trial comparison excludes missing receipts, respects both entries, reports risks and redacts model signals', () => {
+  const pair = (entry: 'agent' | 'native'): Observation[] => [
+    { ...impactCase(entry), arm: 'control' },
+    {
+      ...impactCase(entry, {
+        elapsedMs: 25000,
+        checks: [{ at: 0, decisionAt: 18000, rejected: false, reason: '' }],
+      }),
+      arm: 'variant',
+    },
+  ]
+  const rows = [...pair('native'), ...pair('agent')]
+  const report = evaluateTrial(rows, plan, 600)
+  assert.equal(report.advice, 'expand')
+  const justExpanded = evaluatePhase(
+    rows.map((r) => ({ ...r, phase: 1 })),
+    plan,
+    600,
+    2,
+  )
+  assert.equal(justExpanded.advice, 'wait')
+  assert.equal(justExpanded.safeToGrow, false)
+  assert.equal(justExpanded.stage!.all.control.cases, 0)
+  assert.equal(justExpanded.all.variant.cases, 2)
+  assert.equal(trialSignals(justExpanded).variant, 0)
+  assert.equal(report.all.variant.costFen, 600)
+  assert.equal(report.all.control.costFen, 1200)
+  assert.equal(report.all.variant.reworkPct, 0)
+  assert.ok(report.safeToGrow)
+  const signals = JSON.stringify(trialSignals(report))
+  assert.doesNotMatch(signals, /支付流水号|sensitive|600|24500|1200|未核对/)
+  assert.match(signals, /下降/)
+  assert.equal(evaluateTrial([], plan, null).all.variant.costFen, null)
+  assert.equal(evaluateTrial([...pair('agent'), ...pair('agent')], plan, 600).advice, 'wait')
+  assert.equal(evaluateTrial(rows, { ...plan, minimum: 3 }, 600).safeToGrow, false)
+  assert.equal(evaluateTrial(rows, plan, null, '组织过期').paused, true)
+  assert.equal(evaluateTrial([...rows, { ...rows[1], state: 'waiting' }], plan, 600).safeToGrow, false)
+  assert.equal(evaluateTrial([...rows, { ...rows[1], state: 'error' }], plan, 600).advice, 'rollback')
+  assert.equal(evaluateTrial([...rows, { ...rows[1], invalid: true }], plan, 600).paused, true)
+  assert.equal(
+    evaluateTrial(
+      rows.map((x) => ({ ...x, arm: x.arm === 'variant' ? 'control' : 'variant' })),
+      plan,
+      600,
+    ).advice,
+    'rollback',
+  )
+  const worse = rows.map((r) => (r.arm === 'variant' ? { ...r, trace: { ...r.trace!, contribution: 1 } } : r))
+  assert.ok(evaluateTrial(worse, plan, 600).risks.includes('经营贡献下降'))
+  const slower = rows.map((r) => (r.arm === 'variant' ? { ...r, trace: { ...r.trace!, elapsedMs: 99000 } } : r))
+  assert.equal(evaluateTrial(slower, plan, 600).advice, 'revise')
+})
+test('a reviewed trial isolates default guidance, blocks a stale scope and restores the prior wording by a separate decision', async () => {
+  const a = await publishForReview('抽检方案试用', '交接前检查设备清单。')
+  const cmd = { ...(await startEdit(a.id, '提交前核对设备编号与所属车间。')), rollout: plan }
+  await assert.rejects(run(owner, { ...cmd, rollout: { ...plan, unit: 'unknown' } }), /未获授权/)
+  await run(owner, cmd)
+  await run(owner, cmd)
+  await assert.rejects(run(owner, { ...cmd, rollout: { ...plan, percent: 80 } }), /内容已变化/)
+  await assert.rejects(reviewEdit(reviewer, cmd), /灰度范围/)
+  const original = (await report(reviewer, a.id)).change!
+  const launch = {
+    action: 'reviewRevision',
+    id: cmd.id,
+    request: cmd.request,
+    token: cmd.token,
+    step: 'approve',
+    note: '独立核对范围',
+    cursor: (await run(reviewer)).cursor,
+    rolloutStamp: original.rolloutStamp,
+  }
+  await run(reviewer, launch)
+  const r = await report(owner, a.id)
+  const t = r.trial!
+  assert.ok(!r.canPropose && t.canRequest)
+  assert.equal(t.result.all.control.cases, 0)
+  assert.equal(t.result.all.variant.costFen, null)
+  const reader = who('operator', 'reader')
+  assert.equal((await listed(reader, a.id))?.guidance, a.guidance)
+  assert.doesNotMatch(JSON.stringify(await run(reader)), /提交前核对设备编号与所属车间/)
+  await assert.rejects(run(owner, { ...(await startEdit(a.id, '新试用未结束不能覆盖')) }), /已变化/)
+  const ask = {
+    action: 'requestTrial',
+    id: a.id,
+    trial: t.id,
+    request: randomUUID(),
+    stamp: t.stamp,
+    step: 'rollback',
+    cursor: (await run(owner)).cursor,
+    reason: '试用结束后恢复',
+  }
+  await assert.rejects(run(owner, { ...ask, step: 'expand', percent: 70 }), /样本不足/)
+  await assert.rejects(run(owner, { ...ask, step: 'promote' }), /样本不足/)
+  await assert.rejects(run(reader, { ...ask, cursor: (await run(reader)).cursor }), /授权/)
+  const foreign = who('owner', 'owner', {}, other)
+  await assert.rejects(
+    run(foreign, { ...ask, cursor: (await run(foreign, state, other)).cursor }, other),
+    /授权/,
+  )
+  await run(owner, ask)
+  await run(owner, ask)
+  await assert.rejects(run(owner, { ...ask, step: 'revise' }), /重复申请/)
+  const decision = async (u: Access, step = 'approve', stamp = t.stamp, request: string = ask.request) =>
+    run(u, {
+      action: 'decideTrial',
+      id: a.id,
+      trial: t.id,
+      request,
+      stamp,
+      step,
+      cursor: (await run(u)).cursor,
+      note: '再次核对结果',
+    })
+  await assert.rejects(decision(owner), /自行审核/)
+  await assert.rejects(decision(who('reviewer', 'owner')), /自行审核/)
+  await assert.rejects(decision(reviewer, 'approve', '0'.repeat(64)), /已变化/)
+  await decision(reviewer, 'reject')
+  await run(owner, { ...ask, request: randomUUID() })
+  const withdrawal = (await report(owner, a.id)).trial!.pending!.id
+  await decision(owner, 'cancel', t.stamp, withdrawal)
+  const request = randomUUID()
+  await run(owner, { ...ask, request })
+  const results = await Promise.allSettled([
+    decision(reviewer, 'approve', t.stamp, request),
+    decision(reviewer, 'approve', t.stamp, request),
+  ])
+  assert.equal(results.filter((x) => x.status === 'fulfilled').length, 1)
+  const final = await report(owner, a.id)
+  assert.equal(final.trial, undefined)
+  assert.equal(final.pastTrials?.[0].state, 'rollback')
+  assert.deepEqual(
+    final.pastTrials?.[0].history.map((x) => x.state),
+    ['approved', 'cancelled', 'rejected'],
+  )
+  assert.deepEqual(
+    final.versions.map((x) => x.wording),
+    [a.guidance, cmd.wording, a.guidance],
+  )
+  assert.ok(final.canPropose)
+})

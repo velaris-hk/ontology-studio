@@ -1,0 +1,78 @@
+.cc .kt-config,
+.cc .kt-scope,
+.cc .kt-pending {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  border-block: 1px solid #dce5db;
+  padding-block: 14px;
+}
+.cc .kt .kt-call,
+.cc .kt .kt-saving {
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  background: #edf3ea;
+  border-left: 3px solid #427969;
+  color: #183b32;
+}
+.cc .kt .kt-call[data-hold] {
+  color: #7a4718;
+  border-color: #ab6a27;
+  background: #fcf3e4;
+}
+.cc .kt-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  gap: 10px;
+}
+.cc .kt-fields label {
+  min-width: 0;
+}
+.cc .kt-split {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.cc .kt-split div {
+  grid-column: 1/-1;
+  height: 6px;
+  border-radius: 3px;
+  background: #d7e1d5;
+  overflow: hidden;
+}
+.cc .kt-split i {
+  margin-left: auto;
+  display: block;
+  height: 100%;
+  background: #276254;
+}
+.cc .kt-config input[type='range'] {
+  accent-color: #174f42;
+  padding: 0;
+  height: 26px;
+}
+.cc .kt-config summary,
+.cc .kt details summary {
+  font-size: 13px;
+  cursor: pointer;
+}
+.cc .kt table th:first-child {
+  width: 24%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cc .kt-split i {
+    transition: width 0.18s ease-out;
+  }
+  .cc .kt .kt-call {
+    animation: kt-in 0.2s ease-out;
+  }
+  @keyframes kt-in {
+    from {
+      opacity: 0.3;
+      transform: translateY(3px);
+    }
+  }
+}

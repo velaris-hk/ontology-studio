@@ -10,6 +10,7 @@ import { assignment } from './org-fixture.mjs'
 const guided = process.argv.includes('--guided')
 const insights = process.argv.includes('--insights')
 import {impact,impactPrefix,afterImpact,edition,returnNote,revisedText} from './impact-fixture.mjs'
+import {round,direct,lines} from './trial-fixture.mjs'
 const revised = impact || process.argv.includes('--revised')
 const governance = revised || process.argv.includes('--governance')
 const knowledge = governance || process.argv.includes('--knowledge')
@@ -175,9 +176,14 @@ async function start(entry, scenario, node) {
   )
   if (knowledge) {
     const hint = run.guidance?.find(t => t.evidence.includes(scenario))
-    assert.ok(hint && hint.revision === (impact ? edition(node)+1 : revised && node==='R12'?3:2), 'Unexpected reviewed guidance at case start')
+    assert.ok(hint && hint.revision === (impact ? edition(node,hint.arm)+1 : revised && node==='R12'?3:2), 'Unexpected reviewed guidance at case start')
     if(revised&&node==='R12')assert.match(hint.guidance,/跨期分摊先核对/)
-    item.knowledge = { id: hint.id, revision: hint.revision }
+    if(round){
+      assert.ok(['control','variant'].includes(hint.arm)&&hint.phase===1,'Expected an allocated trial arm')
+      assert.equal(hint.guidance.includes(lines[node]),hint.arm==='variant')
+      console.log('PASS allocated',entry,node,hint.arm)
+    }
+    item.knowledge = { id: hint.id, revision: hint.revision,...(round?{arm:hint.arm}:{}) }
   }
   if (item.caseId) assert.equal(item.caseId, run.case_id)
   item.caseId = run.case_id
@@ -540,12 +546,13 @@ async function runProof(entry, scenario, stage) {
       await save()
     }
     await show(item)
+    const straight=round&&direct(node,item.knowledge.arm)
     for (
       let i = r.supplements.filter((t) => t.node === node && t.state === 'rejected').length;
-      i < (chain || n > 0 ? 1 : 2);
+      i < (chain || n > 0 || straight ? 1 : 2);
       i++
     ) {
-      const reject = !chain && n === 0 && i === 0
+      const reject = !straight && !chain && n === 0 && i === 0
       let sub = (await current()).supplements.find((t) => t.state === 'pending')
       if (!sub) {
         const upload = async (from) => {

@@ -41,7 +41,11 @@ try {
     assert.equal(lesson.revision, receipt.knowledge.revision)
     assert.equal(
       lesson.edition,
-      impact ? edition(receipt.node) : process.argv.includes('--revised') && receipt.node === 'R12' ? 2 : 1,
+      impact
+        ? edition(receipt.node, receipt.knowledge.arm)
+        : process.argv.includes('--revised') && receipt.node === 'R12'
+          ? 2
+          : 1,
     )
     if ('adopted' in receipt) assert.equal(lesson.adopted, receipt.adopted)
     await p.goto(origin + '/?case=' + receipt.caseId + '#runs')
@@ -49,6 +53,10 @@ try {
     const card = p.locator('.ws-run-note')
     await card.locator('summary').filter({ hasText: lesson.title }).click()
     await card.getByText(lesson.guidance, { exact: true }).waitFor()
+    if (receipt.knowledge.arm) {
+      assert.equal(lesson.arm, receipt.knowledge.arm)
+      assert.ok((await card.innerText()).includes(lesson.arm === 'control' ? '原版组' : '新版组'))
+    }
     assert.match(await card.innerText(), new RegExp(receipt.scenario))
     console.log('PASS case guidance', receipt.entry, receipt.node, lesson.title)
   }

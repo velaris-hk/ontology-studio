@@ -1,3 +1,13 @@
+import {
+  trialOptions,
+  rolloutSchema,
+  trialReports,
+  decisionActions,
+  planFor,
+  handleDecision,
+} from './knowledge-trials.ts'
+import { trialSignals } from './trial-evaluation.ts'
+import { authority } from './org-access.ts'
 import { defaultAssumptions, type Impact, type Assumptions } from '../examples/knowledge-impact.ts'
 import { settingsSchema, replayImpact, trackImpact, recurringCheck } from './knowledge-impact.ts'
 import { z } from 'zod'
@@ -17,6 +27,7 @@ const target = { cursor, id: z.uuid(), token: cursor }
 const wording = z.string().trim().min(6).max(500)
 type Draft = { id: string; token: string; wording: string; settings?: Assumptions }
 export const revisionActions = [
+  ...decisionActions,
   z.strictObject({
     action: z.literal('previewImpact'),
     ...target,
@@ -39,6 +50,7 @@ export const revisionActions = [
     request: z.uuid(),
     wording,
     settings: settingsSchema.optional(),
+    rollout: rolloutSchema.optional(),
     impactStamp: cursor.optional(),
     reason: z.string().trim().min(3).max(240),
   }),
@@ -47,13 +59,21 @@ export const revisionActions = [
     ...target,
     request: z.uuid(),
     impactStamp: cursor.optional(),
+    rolloutStamp: cursor.optional(),
     step: z.enum(['approve', 'reject', 'cancel']),
     note: z.string().trim().min(3).max(240),
   }),
 ] as const
 type Command = z.infer<(typeof revisionActions)[number]>
 export function isRevision(c: { action: string }): c is Command {
-  return ['previewImpact', 'proposeRevision', 'reviewRevision', 'refineRevision'].includes(c.action)
+  return [
+    'requestTrial',
+    'decideTrial',
+    'previewImpact',
+    'proposeRevision',
+    'reviewRevision',
+    'refineRevision',
+  ].includes(c.action)
 }
 type Context = { who: Identity; profile: Profile; rows: Row[]; valid: (r: Row) => boolean; actor: string }
 
@@ -67,6 +87,16 @@ export async function analyze(tx: DB, ctx: Context, draft?: Draft): Promise<Gove
   )
   const ids = rows.map((r) => r.id)
   const samples = await observations(tx, who, ids)
+  const org = await authority(tx, space)
+  const trials = await trialReports(
+    tx,
+    who,
+    ids,
+    samples,
+    trialOptions(org, issuer, []),
+    tools.includes('share'),
+    tools.includes('curate'),
+  )
   const editions = ids.length
     ? await tx`select e.*,c.impact from lesson_editions e left join lesson_changes c
       on (e.space,e.issuer,e.lesson_id,e.revision)=(c.space,c.issuer,c.lesson_id,c.base_revision+1) and c.state='approved'
@@ -81,6 +111,14 @@ export async function analyze(tx: DB, ctx: Context, draft?: Draft): Promise<Gove
     const allowed = valid(r),
       history = editions.filter((v) => v.lesson_id === r.id)
     const cohort = samples.filter((t) => t.lesson_id === r.id)
+    const options = trialOptions(org, issuer, r.audience)
+    const historyOfTrials = allowed ? trials.filter((x) => x.lesson === r.id).map((x) => x.trial) : []
+    const trial = historyOfTrials.find((t) => t.state === 'running')
+    const pastTrials = historyOfTrials.filter((t) => t.state !== 'running')
+    const revisionDraft =
+      !trial && pastTrials[0]?.state === 'revise' && pastTrials[0].version + 1 === history[0]?.edition
+        ? pastTrials[0].wording
+        : undefined
     const current = cohort.filter((t) => t.revision === r.revision)
     const versions = history.map((v) => ({
       number: v.edition as number,
@@ -119,6 +157,7 @@ export async function analyze(tx: DB, ctx: Context, draft?: Draft): Promise<Gove
       if (follow?.alerts.length)
         findings.push({ kind: 'drift', detail: follow.alerts.join('、') + '。' + follow.next })
     }
+    if (trial) findings.unshift({ kind: 'experiment', detail: trial.result.summary })
     const old = changes.find((c) => c.lesson_id === r.id)
     const pending = old?.state === 'pending' ? old : undefined
     const replaced = ctx.rows.some(
@@ -141,6 +180,7 @@ export async function analyze(tx: DB, ctx: Context, draft?: Draft): Promise<Gove
       findings,
       findings.flatMap((i) => (i.peer ? [rows.find((p) => p.id === i.peer)?.revision] : [])),
       versions[0].metrics,
+      ...(trial ? [trial.stamp, !!trial.pending] : []),
       ...(versions[0].tracking ? [versions[0].tracking.actual] : []),
     ])
     const makeImpact = (text: string, settings: Assumptions) =>
@@ -154,12 +194,21 @@ export async function analyze(tx: DB, ctx: Context, draft?: Draft): Promise<Gove
       (pending.snapshot !== token ||
         pending.base_revision !== r.revision ||
         pending.policy !== policy ||
+        (pending.rollout &&
+          (r.expired ||
+            options.version !== pending.rollout.orgVersion ||
+            (pending.rollout.post && !options.posts.some((p) => p.id === pending.rollout.post)))) ||
         !allowed ||
         replaced ||
         !saved ||
         fingerprint(saved) !== fingerprint(makeImpact(pending.guidance, saved.settings)))
     return {
       id: r.id,
+      trial,
+      pastTrials,
+      revisionDraft,
+      options:
+        allowed && !r.expired && tools.includes('share') && options.profiles.length ? options : undefined,
       revision: r.revision,
       title: r.title,
       days: r.lifetime,
@@ -175,10 +224,13 @@ export async function analyze(tx: DB, ctx: Context, draft?: Draft): Promise<Gove
       suggestion: allowed
         ? recommend(r.guidance, findings, versions[0].metrics, recurringCheck(current, r.guidance)).trim()
         : '',
-      canPropose: reviewable && tools.includes('share') && allowed && !replaced && !pending,
+      canPropose: !trial && reviewable && tools.includes('share') && allowed && !replaced && !pending,
       change: pending
         ? {
             id: pending.id,
+            rollout: allowed ? (pending.rollout ?? undefined) : undefined,
+            rolloutStamp:
+              allowed && pending.rollout ? fingerprint([pending.id, pending.rollout, saved?.stamp]) : undefined,
             impact: allowed ? saved : undefined,
             wording: allowed ? pending.guidance : '',
             reason: allowed ? pending.rationale : '',
@@ -192,7 +244,8 @@ export async function analyze(tx: DB, ctx: Context, draft?: Draft): Promise<Gove
   })
   reports.sort(
     (a, b) =>
-      Number(!!b.change) - Number(!!a.change) ||
+      Number(!!(b.change || b.trial?.pending)) - Number(!!(a.change || a.trial?.pending)) ||
+      Number(!!b.trial?.result.paused) - Number(!!a.trial?.result.paused) ||
       b.findings.length - a.findings.length ||
       a.title.localeCompare(b.title, 'zh'),
   )
@@ -200,7 +253,7 @@ export async function analyze(tx: DB, ctx: Context, draft?: Draft): Promise<Gove
     reports,
     preview,
     alerts: reports.filter((r) => r.findings.length).length,
-    reviews: reports.filter((r) => r.change?.canReview).length,
+    reviews: reports.filter((r) => r.change?.canReview || r.trial?.pending?.canReview).length,
     metrics: total(reports.map((r) => r.metrics)),
   }
 }
@@ -210,13 +263,19 @@ export async function revise(tx: DB, ctx: Context, cmd: Command) {
   const { who, actor } = ctx,
     { space, issuer, member, policy } = who
   // Receipt writers may finalize a run independently of the workspace lock.
-  if (cmd.action === 'reviewRevision' && cmd.step === 'approve' && toolsFor(ctx.profile).includes('curate')) {
+  if (
+    (cmd.action === 'reviewRevision' || cmd.action === 'decideTrial') &&
+    cmd.step === 'approve' &&
+    toolsFor(ctx.profile).includes('curate')
+  ) {
     await tx`select r.id from runs r join run_lessons u on (r.space,r.id)=(u.space,u.run_id)
      where u.space=${space} and u.issuer=${issuer} and u.lesson_id=${cmd.id} order by r.id for share of r`
   }
   const view = await analyze(tx, ctx, cmd.action === 'proposeRevision' ? cmd : undefined)
   const report = view?.reports.find((r) => r.id === cmd.id)
   ensure(report, '没有可治理的知识，请检查岗位和授权范围', 403)
+  if (cmd.action === 'requestTrial' || cmd.action === 'decideTrial')
+    return handleDecision(tx, who, actor, report, cmd)
   if (cmd.action === 'reviewRevision') {
     const change = report.change
     ensure(
@@ -231,6 +290,7 @@ export async function revise(tx: DB, ctx: Context, cmd: Command) {
         change.impact && (!(report.scenario || cmd.impactStamp) || cmd.impactStamp === change.impact.stamp),
         '请重新核对送审时的回放结果',
       )
+      ensure(cmd.rolloutStamp === change.rolloutStamp, '请重新核对灰度范围')
       const [fresh] =
         await tx`update enterprise_lessons set guidance=${change.wording}, revision=revision+1,valid_until=now()+lifetime*interval '1 day'
      where space=${space} and issuer=${issuer} and id=${report.id} and revision=${report.revision} and state='published' returning revision,valid_until`
@@ -240,6 +300,9 @@ export async function revise(tx: DB, ctx: Context, cmd: Command) {
      select space,issuer,lesson_id,${fresh.revision},${report.versions[0].number + 1},guidance,author,${member},${cmd.note},now(),${fresh.valid_until}
      from lesson_changes where space=${space} and issuer=${issuer} and id=${cmd.request} and state='pending' and author<>${member} and snapshot=${cmd.token} returning edition`
       ensure(edition, '请重新核对送审版本')
+      if (change.rollout)
+        await tx`insert into lesson_trials(space,issuer,lesson_id,id,original,candidate,percent)
+        values(${space},${issuer},${report.id},${cmd.request},${report.revision},${fresh.revision},${change.rollout.percent})`
     }
     const [done] =
       await tx`update lesson_changes set state=${next},reviewer=${member},decided_at=now(),note=${cmd.note}
@@ -256,6 +319,9 @@ export async function revise(tx: DB, ctx: Context, cmd: Command) {
     return
   }
   ensure(toolsFor(ctx.profile).includes('share'), '当前岗位不能提交修订', 403)
+  const rollout =
+    cmd.rollout && report.options ? planFor(cmd.rollout, report.options, report.scenario ?? null) : null
+  ensure(!cmd.rollout || rollout, '当前知识不能试用', 403)
   const [prior] =
     await tx`select * from lesson_changes where space=${space} and issuer=${issuer} and id=${cmd.request}`
   if (prior) {
@@ -265,6 +331,7 @@ export async function revise(tx: DB, ctx: Context, cmd: Command) {
         prior.lesson_id === cmd.id &&
         prior.guidance === cmd.wording &&
         prior.rationale === cmd.reason &&
+        fingerprint(prior.rollout) === fingerprint(rollout) &&
         fingerprint(prior.impact?.settings ?? null) === fingerprint(cmd.settings ?? defaultAssumptions) &&
         (!(report.scenario || cmd.impactStamp) || prior.impact?.stamp === cmd.impactStamp),
       '提交内容已变化',
@@ -276,14 +343,15 @@ export async function revise(tx: DB, ctx: Context, cmd: Command) {
     cmd.wording !== report.guidance || report.findings.some((i) => ['expired', 'expiring'].includes(i.kind)),
     '请先修订知识内容',
   )
+  ensure(!report.revisionDraft || cmd.wording !== report.revisionDraft, '请先调整上次试用的内容')
   const impact = view?.preview?.impact
   ensure(
     impact && (!(report.scenario || cmd.impactStamp) || impact.stamp === cmd.impactStamp),
     '回放缺失或案件、修订内容和估算条件已变化，请重新回放',
   )
   const [insert] =
-    await tx`insert into lesson_changes(space,issuer,id,lesson_id,base_revision,policy,finding,snapshot,guidance,rationale,author,impact)
-  values(${space},${issuer},${cmd.request},${cmd.id},${report.revision},${policy},${report.findings.map((i) => i.kind).join(',')},${cmd.token},${cmd.wording},${cmd.reason},${member},${tx.json(impact)})
+    await tx`insert into lesson_changes(space,issuer,id,lesson_id,base_revision,policy,finding,snapshot,guidance,rationale,author,impact,rollout)
+  values(${space},${issuer},${cmd.request},${cmd.id},${report.revision},${policy},${report.findings.map((i) => i.kind).join(',')},${cmd.token},${cmd.wording},${cmd.reason},${member},${tx.json(impact)},${rollout ? tx.json(rollout) : null})
   on conflict do nothing returning id`
   ensure(insert, '已有修订正在审核')
   await audit(tx, space, actor, '提交知识修订', cmd.id, { change: cmd.request, base: report.revision })
@@ -292,7 +360,11 @@ export async function revise(tx: DB, ctx: Context, cmd: Command) {
 export function selectReports(view: Governance | undefined, tokens: string[]) {
   return tokens.map((token) => {
     const r = view?.reports.find((item) => item.token === token)
-    ensure(r && r.canPropose && r.findings.length, '知识依据、反馈或权限已变化，请刷新后再试', 403)
+    ensure(
+      r && (r.canPropose || r.trial?.canRequest) && r.findings.length,
+      '知识依据、反馈或权限已变化，请刷新后再试',
+      403,
+    )
     return r
   })
 }
@@ -316,15 +388,17 @@ function features(r: Report, index: number) {
   return {
     index,
     topic,
-    signals: [...new Set(r.findings.map((i) => issueLabels[i.kind]))],
-    outcomes: m,
-    afterRelease: follow?.alerts.length ? { samples: follow.actual.cases, gaps: follow.alerts } : undefined,
+    signals: r.trial ? [issueLabels.experiment] : [...new Set(r.findings.map((i) => issueLabels[i.kind]))],
+    outcomes: r.trial ? undefined : m,
+    experiment: r.trial ? trialSignals(r.trial.result) : undefined,
+    afterRelease:
+      !r.trial && follow?.alerts.length ? { samples: follow.actual.cases, gaps: follow.alerts } : undefined,
   }
 }
 export async function refine(reports: Report[], send: typeof fetch) {
   const rows = reports.map(features)
   const { value } = await askModel(
-    '为每条企业知识判断最值得优先处理的风险，并给出一句可加入操作规范的具体复核建议。优先处理冲突和过期，结合未采纳和返工次数判断执行偏差，区分最终达标和中途退回。出现发布后偏差时结合 gaps 提出下一次核对步骤，样本少时提示观察。不可臆测原因、阈值或权限。只返回 JSON {"items":[{"index":0,"priority":"原样选取一项 signals","advice":"中文建议，100 字以内"}]}。所有 index 各返回一次。',
+    '为每条企业知识判断最值得优先处理的风险，并给出一句可加入操作规范的具体复核建议。优先处理冲突和过期，结合未采纳和返工次数判断执行偏差，区分最终达标和中途退回。出现发布后偏差时结合 gaps 提出下一次核对步骤，样本少时提示观察。如有 experiment，优先给出新版试用建议，priority 必须为“新版试用”，只用 experiment 的同期结果，避免因果推断。严格按照 recommendation 选择继续观察(wait)、小幅扩大(expand)、修订(revise)或回滚(rollback)，用两组指标变化说明理由，强调独立审核。不可臆测原因、阈值或权限。只返回 JSON {"items":[{"index":0,"priority":"原样选取一项 signals","advice":"中文建议，100 字以内"}]}。所有 index 各返回一次。',
     JSON.stringify(rows),
     z.strictObject({
       items: z
