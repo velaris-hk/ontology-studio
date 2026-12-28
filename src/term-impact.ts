@@ -100,14 +100,16 @@ export function report(tx: DB, who: Identity) {
       const phrase = ['records', 'memory', 'knowledge'].includes(turn.intent.type)
         ? topic(turn.question)
         : undefined
+      const language =
+        phrase && /\p{Script=Han}/u.test(phrase) ? 'zh' : phrase && /[a-z]/i.test(phrase) ? 'en' : 'other'
       const hash = phrase ? topicHash(who, phrase) : null
       const [recent] = hash
         ? await tx`select id from term_observations where ${scope} and topic_hash=${hash}
         and observed_at>=now()-interval '30 minutes' limit 1`
         : []
       const searched = turn.intent.type === 'memory'
-      await tx`insert into term_observations(space,issuer,member,profile,policy,id,predicted,ambiguous,recalled,topic_hash,followup,searched,trial,arm,alternative,edition)
-        values(${space},${issuer},${member},${profile},${policy},${id},${r.predicted},${r.ambiguous},${r.recalled},${hash},${!!recent},${searched},
+      await tx`insert into term_observations(space,issuer,member,profile,policy,id,predicted,ambiguous,recalled,language,topic_hash,followup,searched,trial,arm,alternative,edition)
+        values(${space},${issuer},${member},${profile},${policy},${id},${r.predicted},${r.ambiguous},${r.recalled},${language},${hash},${!!recent},${searched},
         ${exposure?.trial ?? null},${exposure?.arm ?? null},${exposure ? tx.json(exposure.alternative) : null},
         (select count(*) from studio_terms where space=${space} and issuer=${issuer} and state='published'))`
       await tx`delete from term_observations where space=${space} and issuer=${issuer} and observed_at<now()-interval '30 days'`

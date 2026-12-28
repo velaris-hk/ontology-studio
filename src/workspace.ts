@@ -5,6 +5,8 @@ import { topic } from '../examples/semantic-trial.ts'
 import { learningCommand, feedbackAction, permissions } from './term-learning.ts'
 import { analyzeTerms } from './term-discovery.ts'
 import { tuningActions, tuningCommand, tune } from './semantic-tuning.ts'
+import { followAction, pinOutcome, semanticMember, tracking } from './semantic-outcomes.ts'
+import { configurePatrol } from './semantic-health.ts'
 import { routeQuery } from './semantic-experiment.ts'
 import { recommend } from './semantic-advice.ts'
 import { entry, report, catalogStamp } from './term-impact.ts'
@@ -36,6 +38,7 @@ const draft = z.strictObject({
 })
 const input = z.discriminatedUnion('action', [
   ...knowledgeActions,
+  followAction,
   feedbackAction,
   ...tuningActions,
   ...termActions,
@@ -145,10 +148,7 @@ export async function desk(
       : undefined
   const issuer = u.identity.issuer
   // The local sandbox simulates different people. On SSO a profile switch never changes the principal.
-  const member =
-    u.identity.user.local && (u.view.mode === 'demo' || u.view.mode === 'local_implicit')
-      ? u.actor.id
-      : u.identity.user.key
+  const member = semanticMember(u)
   const version = u.view.version
   const guard = (t: Tool) => ensure(tools.includes(t), '当前身份未获此操作权限', 403)
   await verifyAccess(db, s, u)
@@ -231,6 +231,7 @@ export async function desk(
        values(${s},${issuer},${x.id},${member},${p.key},${d.fromId},${d.toId},${d.relation},${d.basis},${v.rev},${a.stamp},${a.impact},'proposed')
        on conflict do nothing returning id`
             ensure(created, '这个关联已有建议正在办理')
+            await pinOutcome(tx, s, u, { kind: 'link', draft: d, id: x.id, scope: v })
             await audit(tx, s, u.actor.id, '提交关联建议', x.id)
           }
         }
@@ -285,6 +286,7 @@ export async function desk(
           x.action === 'planExperiments' ||
           x.action === 'dismissExperiment' ||
           termCommand ||
+          x.action === 'trackSemantic' ||
           x.action === 'rateLookup' ||
           command) &&
         turns.length
@@ -329,7 +331,12 @@ export async function desk(
           '修订或案件已变化，请重新回放',
         )
       }
-      if (tools.includes('records') || termCommand || x.action === 'rateLookup') {
+      if (
+        tools.includes('records') ||
+        termCommand ||
+        x.action === 'trackSemantic' ||
+        x.action === 'rateLookup'
+      ) {
         guard('records')
         if (scan)
           ensure((await report(tx, who).latest())?.id === scan.prior, '候选批次已变化，请重新打开术语治理')
@@ -346,6 +353,7 @@ export async function desk(
           scan?.batch,
         )
         if (scan) ensure(catalogStamp(terms.assets) === scan.stamp, '业务定义或术语版本已变化，请刷新')
+        if (tuning?.action === 'semanticPatrol') await configurePatrol(tx, who, u, tuning)
         if (terms.learning)
           terms.learning.tuning = await tune(
             tx,
@@ -358,6 +366,8 @@ export async function desk(
             turns,
             terms.learning,
             tuning,
+            undefined,
+            u.view.mode === 'demo',
           )
         result.terms = terms
         const turn = turns.at(-1)
@@ -417,6 +427,18 @@ export async function desk(
           const [sample] = await report(tx, who).samples([turn], terms.assets)
           if (sample?.eligible)
             terms.feedback = { sample, shareable: tools.includes('share') ? topic(turn.question) : undefined }
+        }
+        if (x.action === 'trackSemantic') ensure(turn?.observation === x.id, '提问已不在当前对话中，请刷新')
+        if (turn?.observation && ['ask', 'status', 'rateLookup', 'trackSemantic'].includes(x.action)) {
+          terms.tracking = await tracking(
+            tx,
+            who,
+            p,
+            v,
+            terms.assets,
+            turn.observation,
+            x.action === 'trackSemantic' ? x : undefined,
+          )
         }
         if (termCommand) terms.open = true
       }

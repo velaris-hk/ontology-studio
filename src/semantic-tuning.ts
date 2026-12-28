@@ -6,7 +6,9 @@ import type { Profile } from '../examples/access.ts'
 import type { Knowledge } from '../examples/knowledge.ts'
 import type { Learning } from '../examples/learning.ts'
 import { audit, type DB } from './db.ts'
-import { contributions, ideasFor, signalCounts } from './semantic-signals.ts'
+import { operations, patrolAction } from './semantic-health.ts'
+import { effects, reach } from './semantic-outcomes.ts'
+import { contributions, ideasFor } from './semantic-signals.ts'
 import { basis, measurement, references, type TrialRow } from './semantic-experiment.ts'
 import { permissions } from './term-learning.ts'
 import { replay } from './term-impact.ts'
@@ -25,6 +27,7 @@ const proposal = {
   minimum: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(10)]),
 }
 export const tuningActions = [
+  patrolAction,
   z.strictObject({ action: z.literal('optimization'), cursor }),
   z.strictObject({ action: z.literal('suggestOptimization'), cursor }),
   z.strictObject({ action: z.literal('previewOptimization'), ...proposal }),
@@ -44,10 +47,20 @@ type Command = z.infer<(typeof tuningActions)[number]>
 export function tuningCommand(x: { action: string }): x is Command {
   return tuningActions.some((s) => s.shape.action.value === x.action)
 }
-type Decision = { step: TrialStep; note: string; outcome: Comparison & { monitor?: Comparison } }
+type Decision = {
+  step: TrialStep
+  note: string
+  outcome: Comparison & { monitor?: Comparison; business?: Experiment['effects'] }
+}
 const ended = (r: TrialRow) => r.state !== 'pending' && r.state !== 'running'
 const permitted = (r: TrialRow, assets: Asset[]) =>
   references(r.plan).every((id) => assets.some((a) => a.id === id))
+
+async function assessment(tx: DB, w: Identity, r: TrialRow, rehearsal: boolean) {
+  const stats = await measurement(tx, w, r, rehearsal)
+  const business = await effects(tx, w, r.id)
+  return { ...stats, business, check: fingerprint([stats.check, business]) }
+}
 
 export async function tune(
   tx: DB,
@@ -60,6 +73,8 @@ export async function tune(
   turns: Recall[],
   view: Learning,
   cmd?: Command,
+  automatic?: { origin: 'model' | 'signals'; key: string },
+  rehearsal = false,
 ): Promise<Tuning> {
   const { editor, reviewer, canLearn } = permissions(p)
   ensure(canLearn, '当前身份未获此操作权限', 403)
@@ -68,13 +83,15 @@ export async function tune(
   const shared = editor ? await contributions(tx, who, assets) : { turns: [], samples: [] }
   const samples = [...shared.samples, ...view.samples]
   const ideas = editor ? ideasFor(samples, assets, who) : []
-  const data: Tuning = { ideas, counts: await signalCounts(tx, who), trials: [] }
+  const ops = await operations(tx, who)
+  const data: Tuning = { rehearsal, ideas, counts: ops.quality.signals, trials: [], operations: ops }
   const live = () =>
     tx<TrialRow[]>`select * from semantic_trials where ${scope} and state in ('running','promoted','pending')`
   const requestHash = cmd ? fingerprint({ ...cmd, cursor: undefined }) : ''
   if (cmd?.action === 'suggestOptimization') ensure(editor, '当前身份未获此操作权限', 403)
   if (cmd?.action === 'previewOptimization' || cmd?.action === 'submitOptimization') {
     ensure(editor, '当前身份未获此操作权限', 403)
+    ensure(cmd.minimum !== 1 || rehearsal, '单人样本只适合演练。')
     const [existing] =
       cmd.action === 'submitOptimization'
         ? await tx<TrialRow[]>`select * from semantic_trials where ${scope} and id=${cmd.id}`
@@ -103,7 +120,7 @@ export async function tune(
       })
       const phrases = selected.map((s) => s.phrase)
       const current = await live()
-      ensure(!current.some((r) => r.state !== 'promoted'), '已有待审核或运行中的语义实验')
+      ensure(current.filter((r) => r.state === 'pending').length < 3, '已有三项待审核的语义实验')
       ensure(
         !current.some((r) => r.plan.phrases.some((n) => phrases.some((s) => normalize(n) === normalize(s)))),
         '该表达已有生效的优化方案，请先复核原方案',
@@ -137,7 +154,7 @@ export async function tune(
         undefined,
         plan,
         current
-          .filter((r) => basis(assets, r.plan) === r.plan.basis)
+          .filter((r) => r.state === 'promoted' && basis(assets, r.plan) === r.plan.basis)
           .map((r) => r.plan)
           .sort((a, b) => a.basis.localeCompare(b.basis)),
       ).preview
@@ -153,8 +170,8 @@ export async function tune(
             evidence.after.retrieved >= evidence.before.retrieved,
           '回放出现退步，请修订后再提交',
         )
-        await tx`insert into semantic_trials(space,issuer,policy,id,author,seed,percent,state,plan,evidence,request_hash)
-          values(${space},${issuer},${policy},${cmd.id},${member},${randomUUID()},${cmd.percent},'pending',${tx.json(plan)},${tx.json(evidence)},${requestHash})`
+        await tx`insert into semantic_trials(space,issuer,policy,id,author,seed,percent,state,plan,evidence,request_hash,origin,patrol_key)
+          values(${space},${issuer},${policy},${cmd.id},${member},${randomUUID()},${cmd.percent},'pending',${tx.json(plan)},${tx.json(evidence)},${requestHash},${automatic?.origin ?? 'manual'},${automatic?.key ?? null})`
         await audit(tx, space, actor, '提交语义实验', cmd.id, {
           percent: cmd.percent,
           queries: evidence.before.total,
@@ -183,9 +200,11 @@ export async function tune(
           : cmd.step === 'promote'
             ? r.state === 'running'
             : r.state === 'pending'
-      const { results, check, monitor } = await measurement(tx, who, r)
+      const { results, check, monitor, business } = await assessment(tx, who, r, rehearsal)
       ensure(valid && cmd.revision === r.revision && cmd.check === check, '实验或评估结果已变化，请刷新')
       if (!stop) {
+        if (cmd.step === 'start')
+          ensure(!(await live()).some((x) => x.state === 'running'), '请先结束正在运行的语义实验')
         ensure(basis(assets, r.plan) === r.plan.basis, '业务定义或术语版本已变化，请刷新')
         ensure(!assets.some((a) => references(r.plan).includes(a.id) && a.pending), '该术语已有待审核的修改')
         if (cmd.step === 'promote')
@@ -199,7 +218,7 @@ export async function tune(
         withdraw: 'withdrawn',
       }[cmd.step]
       await tx`insert into semantic_decisions(space,issuer,trial,request,reviewer,decision,note,revision,outcome,request_hash)
-       values(${space},${issuer},${r.id},${cmd.request},${member},${cmd.step},${cmd.note},${r.revision},${tx.json({ ...results, monitor })},${requestHash})`
+       values(${space},${issuer},${r.id},${cmd.request},${member},${cmd.step},${cmd.note},${r.revision},${tx.json({ ...results, monitor, business })},${requestHash})`
       const [saved] = await tx`update semantic_trials set state=${next},revision=revision+1,changed_at=now()
        where ${scope} and id=${r.id} and revision=${r.revision} returning id`
       ensure(saved, '实验或评估结果已变化，请刷新')
@@ -207,7 +226,7 @@ export async function tune(
     }
   }
   const rows = await tx<TrialRow[]>`select * from semantic_trials where ${scope}
- order by state in ('running','pending') desc,state='promoted' desc,changed_at desc,id`
+ order by state='running' desc,state='pending' desc,state='promoted' desc,changed_at desc,id`
   let archive = 0
   for (const row of rows) {
     const visible = permitted(row, assets)
@@ -215,9 +234,12 @@ export async function tune(
     if (ended(row) && row.state !== 'promoted' && ++archive > 8) continue
     const log = await tx<Decision[]>`select decision as step,note,outcome from semantic_decisions
      where space=${space} and issuer=${issuer} and trial=${row.id} order by revision`
-    const liveScores = await measurement(tx, who, row)
+    const liveScores = await assessment(tx, who, row, rehearsal)
     const approval = log.find((d) => d.step === 'promote')
-    const results = approval?.outcome ?? (ended(row) && log.length ? log.at(-1)!.outcome : liveScores.results)
+    // Only expose the comparison. Linked outcomes are scoped separately below.
+    const snapshot: Decision['outcome'] =
+      approval?.outcome ?? (ended(row) && log.length ? log.at(-1)!.outcome : liveScores.results)
+    const { business: _business, monitor: _monitor, ...results } = snapshot
     const monitor = liveScores.monitor ?? log.at(-1)?.outcome.monitor
     const stale = basis(assets, row.plan) !== row.plan.basis
     // A reviewer must still be able to stop a trial when its knowledge is no longer visible.
@@ -225,6 +247,10 @@ export async function tune(
       ? row.plan
       : { ...row.plan, target: '', phrases: [], articles: [], expected: [], basis: '' }
     const item: Experiment = {
+      origin: row.origin,
+      effects: visible ? liveScores.business : [],
+      footprint: visible ? await reach(tx, who, p, v, plan) : [],
+      waiting: row.state === 'pending' && rows.some((x) => x.state === 'running'),
       id: row.id,
       state: row.state,
       revision: row.revision,

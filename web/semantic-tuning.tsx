@@ -13,6 +13,7 @@ import type { Assessment } from '../examples/learning.ts'
 import type { Control } from './workspace.tsx'
 import { language, t } from './i18n/locale.ts'
 import { usePage } from './page-list.tsx'
+import { ConfidenceNote, Outcomes } from './semantic-operations.tsx'
 import './semantic-tuning.css'
 
 const states = {
@@ -52,7 +53,7 @@ function Proposal({ w, impact, data, ideas }: { ideas: Idea[] } & Props) {
   const options = assets.filter((a) => a.editable && !a.stale && !a.pending)
   const [draft, set] = useState<{ keys: string[]; target: string }>()
   const [percent, split] = useState(25),
-    [minimum, limit] = useState(3)
+    [minimum, limit] = useState(5)
   const [proof, save] = useState<{ key: string; report: Assessment }>()
   const page = usePage(ideas, '建议调整的表达', (i) => i.phrase, 5)
   const first = ideas.find((i) => !i.conflict && i.target) ?? ideas.find((i) => !i.conflict)
@@ -171,7 +172,7 @@ function Proposal({ w, impact, data, ideas }: { ideas: Idea[] } & Props) {
             <label>
               每组最少标注人数
               <select disabled={w.busy} value={minimum} onChange={(e) => limit(+e.target.value)}>
-                {[1, 3, 5, 10].map((n) => (
+                {(data.rehearsal ? [1, 5, 10] : [5, 10]).map((n) => (
                   <option value={n} key={n}>
                     {n}
                   </option>
@@ -289,7 +290,9 @@ function Results({ trial: r }: { trial: Experiment }) {
           {m.recommendation === 'rollback'
             ? '出现退步，建议回滚。'
             : m.recommendation === 'promote'
-              ? '已达到试用条件，建议审核后推广。'
+              ? r.plan.minimum === 1
+                ? '已达到演练条件，仅供验证操作流程。'
+                : '已达到试用条件，建议审核后推广。'
               : '建议继续观察。请在「识别与召回」标注试用期间的查询。'}
         </strong>
       )}
@@ -297,7 +300,7 @@ function Results({ trial: r }: { trial: Experiment }) {
   )
 }
 
-function Review({ w, trial: r, impact }: { w: Control; trial: Experiment; impact: RenderImpact }) {
+export function Review({ w, trial: r, impact }: { w: Control; trial: Experiment; impact: RenderImpact }) {
   const { assets } = w.board!.terms!
   const [note, type] = useState('')
   const pending = r.state === 'pending'
@@ -336,12 +339,14 @@ function Review({ w, trial: r, impact }: { w: Control; trial: Experiment; impact
           同时召回知识 · <Targets ids={r.plan.articles.map((k) => 'knowledge:' + k)} assets={assets} />
         </small>
       )}
+      {r.waiting && <small>请先结束正在运行的语义实验</small>}
       {r.stale && <p role="alert">资产版本或可见范围已变化，当前查询沿用原匹配。</p>}
       {pending ? (
         impact(r.replay)
       ) : (
         <>
           <Results trial={r} />
+          <ConfidenceNote trial={r} />
           {r.monitor && (
             <>
               <div className="learn-counts">
@@ -373,6 +378,7 @@ function Review({ w, trial: r, impact }: { w: Control; trial: Experiment; impact
           </details>
         </>
       )}
+      <Outcomes trial={r} />
       {!!choices.length && (
         <>
           <label>
@@ -395,7 +401,7 @@ function Review({ w, trial: r, impact }: { w: Control; trial: Experiment; impact
                   w.busy ||
                   note.trim().length < 3 ||
                   (step === 'promote' && (r.stale || r.results.recommendation !== 'promote')) ||
-                  (step === 'start' && r.stale)
+                  (step === 'start' && (r.stale || r.waiting))
                 }
                 onClick={() =>
                   void w.run({

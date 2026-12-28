@@ -1,3 +1,4 @@
+import { pinOutcome } from './semantic-outcomes.ts'
 import { authority } from './org-access.ts'
 import { allocation, included } from './knowledge-trials.ts'
 import { z } from 'zod'
@@ -55,6 +56,7 @@ export async function pinKnowledge(tx: DB, s: string, u: Access, run: Ref) {
     '办理身份或数据范围已变化',
     403,
   )
+  await pinOutcome(tx, s, u, { kind: 'run', id: run.id, entry: run.entry, scenario: run.scenario })
   for (const row of await available(tx, s, u))
     if (row.scenario === run.scenario) {
       const pin = await allocation(tx, s, u, row, run.entry)

@@ -1,3 +1,5 @@
+import type { Confidence } from '../examples/semantic-operations.ts'
+import { reworkInterval } from './optimization.ts'
 import { allocate } from './trial-evaluation.ts'
 import { fingerprint } from './implementation.ts'
 import { empty, queryTerms, score } from './term-impact.ts'
@@ -17,6 +19,8 @@ import type { Knowledge } from '../examples/knowledge.ts'
 import type { Sample, Assessment } from '../examples/learning.ts'
 
 export type TrialRow = {
+  origin: Experiment['origin']
+  patrol_key?: string
   id: string
   author: string
   seed: string
@@ -101,7 +105,44 @@ function quality(outcome: Exposure['alternative'], truth: Observed) {
       truth.expected.some((id) => !outcome.predicted.includes(id)))
   return { missed, incorrect: Number(incorrect) }
 }
-export function compareExposure(rows: Observed[], required: number, size: number) {
+// Assignment is per member. Keep only that member's first labeled lookup for
+// the interval, even if a later query is in another language or role.
+export function confidence(
+  rows: Pick<Observed, 'member' | 'arm' | 'expected' | 'predicted' | 'ambiguous'>[],
+): Confidence {
+  const seen = new Set<string>()
+  let a = 0,
+    b = 0,
+    n = 0,
+    m = 0
+  for (const row of rows) {
+    if (row.expected == null || seen.has(row.member)) continue
+    seen.add(row.member)
+    const correct = Number(
+      !row.ambiguous &&
+        row.expected.length === row.predicted.length &&
+        row.expected.every((id) => row.predicted.includes(id)),
+    )
+    if (row.arm === 'control') {
+      a += correct
+      n++
+    } else {
+      b += correct
+      m++
+    }
+  }
+  const delta = reworkInterval(a, n, b, m)
+  const verdict =
+    !delta || Math.min(n, m) < 5
+      ? 'insufficient'
+      : delta.interval[0] > 0
+        ? 'better'
+        : delta.interval[1] < 0
+          ? 'worse'
+          : 'uncertain'
+  return { control: n, variant: m, controlCorrect: a, variantCorrect: b, ...delta, verdict }
+}
+export function compareExposure(rows: Observed[], required: number, size: number, rehearsal = false) {
   const result: Comparison = {
     control: empty(),
     variant: empty(),
@@ -128,12 +169,14 @@ export function compareExposure(rows: Observed[], required: number, size: number
     if (next.missed > base.missed || next.incorrect > base.incorrect) result.losses++
     else if (next.missed < base.missed || next.incorrect < base.incorrect) result.wins++
   }
+  result.confidence = confidence(rows)
   result.covered = covered.size
   result.controlMembers = members.control.size
   result.variantMembers = members.variant.size
-  if (result.losses) result.recommendation = 'rollback'
+  if (result.losses || result.confidence.verdict === 'worse') result.recommendation = 'rollback'
   else if (
     result.wins &&
+    ((rehearsal && required === 1) || result.confidence.verdict === 'better') &&
     result.covered === size &&
     Math.min(result.controlMembers, result.variantMembers) >= required
   )
@@ -141,14 +184,15 @@ export function compareExposure(rows: Observed[], required: number, size: number
   return result
 }
 
-export async function measurement(tx: DB, who: Identity, row: TrialRow) {
+export async function measurement(tx: DB, who: Identity, row: TrialRow, rehearsal = false) {
   const { space, issuer, policy } = who
   const records = await tx<
     Observed[]
   >`select id,member,predicted,ambiguous,recalled,expected,relevant,arm,alternative
  from term_observations where space=${space} and issuer=${issuer} and policy=${policy} and trial=${row.id}
  and observed_at>=now()-interval '30 days' order by observed_at,id`
-  const resolve = (rows: Observed[]) => compareExposure(rows, row.plan.minimum, row.plan.phrases.length)
+  const resolve = (rows: Observed[]) =>
+    compareExposure(rows, row.plan.minimum, row.plan.phrases.length, rehearsal)
   const results = resolve(records.filter((r) => !r.alternative.rollout))
   const monitor = row.state === 'promoted' ? resolve(records.filter((r) => r.alternative.rollout)) : undefined
   const check = fingerprint([

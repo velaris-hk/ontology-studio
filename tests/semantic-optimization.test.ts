@@ -1,119 +1,33 @@
-import { topic } from '../examples/semantic-trial.ts'
-import { test, before, after } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { migrate, pool } from '../src/db.ts'
-import { saveModel } from '../src/catalog.ts'
-import { demoDirectory } from '../examples/organization.ts'
-import { firstPolicy, type Profile } from '../examples/access.ts'
-import { desk } from '../src/workspace.ts'
 import type { Access } from '../src/access.ts'
-import { definition as retail } from '../solutions/haohu/index.ts'
-import { withLanguage } from '../src/response-language.ts'
-assert.equal(new URL(process.env.DATABASE_URL!).pathname, '/studio_test')
-const db = pool(),
-  space = randomUUID(),
-  other = randomUUID()
-const directory = demoDirectory()
-const policy = firstPolicy(directory, directory.members[0], true)
-function who(key: string, member = key, s: string = space, overrides: Partial<Profile> = {}): Access {
-  const current = { ...policy.profiles.find((p) => p.key === key)!, ...overrides }
-  const user = { ...directory.members[0], key: member, local: false }
-  return {
-    identity: { directory, user, issuer: 'org', mode: 'session' },
-    policy,
-    actor: { id: member, role: current.role },
-    spaces: [{ id: s, title: s }],
-    session: {
-      subject: member,
-      issuer: 'org',
-      selected: new Map([[s, key]]),
-      confirmed: true,
-      last: Date.now(),
-    },
-    view: { version: 1, current, choices: [], subject: member, label: member, mode: 'session' },
-  }
-}
-const owner = who('owner'),
-  reviewer = who('reviewer'),
-  op = who('operator')
-const state = (a = owner) => desk(db, a.spaces[0].id, a, { action: 'status' })
-const call = async (a: Access, body: object, lang = 'en') => {
-  const { cursor } = await state(a)
-  return withLanguage(lang, () =>
-    desk(db, a.spaces[0].id, a, { cursor, ...body }, async () => {
-      throw Error('Local only')
-    }),
-  )
-}
-const ask = (question: string, a = owner, lang = 'en') => call(a, { action: 'ask', question }, lang)
-import { concept, wordingFor, type Candidate } from '../examples/learning.ts'
-import type { Experiment, TrialStep } from '../examples/semantic-trial.ts'
-import { changqing } from '../solutions/changqing/index.ts'
-const blank = randomUUID()
-const factory = who('owner', 'owner', other),
-  fresh = who('owner', 'owner', blank)
-const learn = async (a = owner) => (await call(a, { action: 'learning' })).terms!.learning!
-const file = (name: string, value: string) => ({ name, data: Buffer.from(value).toString('base64') })
-const scan = async (a: Access, files: { name: string; data: string }[], history = false, model = false) =>
-  (await call(a, { action: 'discoverTerms', files, history, model })).terms!.learning!.batch!
-const prepare = async (a: Access, c: Candidate, id = c.targets[0]) => {
-  const target = id
-    ? (await state(a)).terms!.assets.find((t) => t.id === id)!
-    : concept('concept:' + c.id, c.words[0], c.newStamp!, true)
-  return {
-    target: target.id,
-    version: target.version,
-    stamp: target.stamp,
-    candidate: c.id,
-    text: wordingFor(target, c),
-  }
-}
-const preview = async (a: Access, proposal: object) =>
-  (await call(a, { action: 'previewTerm', ...proposal })).terms!.learning!.preview!
-const decideTerm = (a: Access, id: string, decision = 'published') =>
-  call(a, { action: 'decideTerm', id, decision, note: 'Independent check' })
-const approve = async (a: Access, proposal: object) => {
-  const impact = (await preview(a, proposal)).digest
-  const id = randomUUID()
-  await call(a, { action: 'submitTerm', id, ...proposal, impact })
-  await decideTerm(who('reviewer', 'check', a.spaces[0].id), id)
-}
-before(async () => {
-  await migrate(db)
-  await db.begin(async (tx) => {
-    for (const [s, title, definition] of [
-      [space, 'Haohu Retail', retail],
-      [other, 'Changqing Manufacturing', changqing.blueprint.definition],
-      [blank, 'Blank', undefined],
-    ] as const) {
-      await tx`insert into spaces(id,title) values(${s},${title})`
-      await tx`insert into access_versions(space,version,issuer,policy,author,reason) values(${s},1,'org',${tx.json(policy)},'owner','test')`
-      if (definition) await saveModel(tx, s, owner.actor, { definition, seq: 0, note: 'Fixture' }, true)
-    }
-  })
-})
-after(() => db.end())
+import { topic, type Experiment } from '../examples/semantic-trial.ts'
+import {
+  who,
+  db,
+  owner,
+  label,
+  other,
+  space,
+  blank,
+  factory,
+  ask,
+  scan,
+  file,
+  fresh,
+  prepare,
+  reviewer,
+  approve,
+  op,
+  state,
+  call,
+  tuning,
+  learn,
+  decision,
+  trial,
+} from './semantic-fixture.ts'
 
-const tuning = async (a = owner) => (await call(a, { action: 'optimization' })).terms!.learning!.tuning!
-const label = async (a: Access, target: string, articles: string[] = []) => {
-  const row = (await learn(a)).samples.at(-1)!
-  await call(a, { action: 'labelQuery', id: row.id, expected: [target], relevant: articles })
-}
-const decision = (trial: Experiment, step: TrialStep) => ({
-  action: 'decideOptimization',
-  step,
-  id: trial.id,
-  revision: trial.revision,
-  check: trial.check,
-  request: randomUUID(),
-  note: 'Independent review of the paired outcomes',
-})
-async function trial(a: Access, id: string) {
-  const t = (await tuning(a)).trials.find((x) => x.id === id)
-  assert.ok(t)
-  return t
-}
 async function proposal(a: Access, target: string, names: string[], articles: string[] = []) {
   const id = randomUUID()
   for (const [i, name] of names.entries()) {
@@ -127,7 +41,8 @@ async function proposal(a: Access, target: string, names: string[], articles: st
     assert.equal(idea?.target, target, JSON.stringify(ideas))
     return idea!.key
   })
-  const payload = { keys, target, percent: 50, minimum: 1 }
+  const payload = { keys, target, percent: 50, minimum: 5 }
+  await assert.rejects(call(a, { action: 'previewOptimization', ...payload, minimum: 1 }))
   const preview = (await call(a, { action: 'previewOptimization', ...payload })).terms!.learning!.tuning!
     .preview!
   assert.ok(preview.replay.changed >= names.length)
@@ -153,7 +68,8 @@ async function exercise(a: Access, target: string, names: string[], articles: st
   assert.equal(active.state, 'running')
   await assert.rejects(call(check, decision(active, 'promote')))
   const arms = []
-  for (const u of [who('owner', 'first', s), who('reviewer', 'second', s)]) {
+  for (let i = 0; i < 10; i++) {
+    const u = who(i % 2 ? 'reviewer' : 'owner', 'labeler-' + i, s)
     const one = await ask('Define ' + names[0], u)
     const variant = !!one.terms?.optimized
     arms.push(variant)
@@ -166,7 +82,7 @@ async function exercise(a: Access, target: string, names: string[], articles: st
     }
     await label(u, target, articles)
   }
-  assert.deepEqual(arms.sort(), [false, true])
+  assert.equal(arms.filter(Boolean).length, 5)
   await assert.rejects(call(check, decision(active, 'promote')))
   const scored = await trial(check, pending.id)
   assert.deepEqual(
@@ -176,11 +92,11 @@ async function exercise(a: Access, target: string, names: string[], articles: st
       scored.results.wins,
       scored.results.losses,
     ],
-    [0, 2, 4, 0],
+    [0, 10, 20, 0],
   )
   assert.equal(scored.results.recommendation, 'promote')
-  assert.equal(scored.results.control.retrieved, articles.length)
-  assert.equal(scored.results.variant.retrieved, articles.length * 2)
+  assert.equal(scored.results.control.retrieved, articles.length * 5)
+  assert.equal(scored.results.variant.retrieved, articles.length * 10)
   await call(check, decision(scored, 'promote'))
   const approved = await trial(check, pending.id)
   assert.equal(approved.state, 'promoted')
@@ -190,7 +106,7 @@ async function exercise(a: Access, target: string, names: string[], articles: st
   await label(reader, target, articles)
   const after = await trial(check, pending.id)
   assert.equal(after.monitor?.wins, 1)
-  assert.equal(after.results.scored, 4)
+  assert.equal(after.results.scored, 20)
   if (!leave) await undo(check, reader, approved, names[0], target)
   return approved
 }
@@ -292,7 +208,7 @@ test('A wrong match requires a correction. Harm blocks promotion and the reviewe
     call(a, {
       action: 'previewOptimization',
       keys: [view.ideas[0].key],
-      minimum: 1,
+      minimum: 5,
       percent: 50,
       target: 'type:Device',
     }),

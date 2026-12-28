@@ -154,7 +154,7 @@ async function publications(db: DB, space: string, issuer: string, assets: Asset
   }
 }
 
-async function currentCatalog(
+export async function currentCatalog(
   tx: DB,
   space: string,
   issuer: string,

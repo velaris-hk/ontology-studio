@@ -2,6 +2,7 @@ import {displayTerms} from './semantics.ts'
 import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { caseGuidance, recordFeedback } from './knowledge-runs.ts'
 import { assignments } from './objectives.ts'
+import { startSemanticPatrol } from './semantic-worker.ts'
 import { startPatrol } from './objective-worker.ts'
 import { desk } from './workspace.ts'
 import { founder } from './founder.ts'
@@ -100,6 +101,7 @@ const stopInspections = startInspections(db, c)
 const stopFlowTasks = startFlowTasks(db, c, process.env.STUDIO_WORKER_SPACE)
 const stopJobs = startWorker(db, c)
 const stopPatrol = startPatrol(db, c)
+const stopSemanticPatrol = startSemanticPatrol(db, c)
 const taskBot = await startBot(db, c)
 const stopDelivery = startDelivery(db, c, taskBot)
 const token = randomUUID()
@@ -736,6 +738,7 @@ process.once('SIGTERM', () => {
   draining = stopFlowTasks()
   stopJobs()
   stopPatrol()
+  stopSemanticPatrol()
   stopDelivery()
   taskBot?.close()
   streams.close()

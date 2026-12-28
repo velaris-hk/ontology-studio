@@ -9,7 +9,9 @@ import {
   type Sample,
   type Source,
 } from '../examples/learning.ts'
-import { TuningDesk } from './semantic-tuning.tsx'
+import { semanticOperationsQuestion } from '../examples/semantic-operations.ts'
+import { OperationsDesk } from './semantic-operations.tsx'
+import { TuningDesk, Review } from './semantic-tuning.tsx'
 import {
   optimizeQuestion,
   governanceQuestion,
@@ -431,11 +433,13 @@ export function Governance({
     view = learning!,
     batch = view.batch
   const [tab, open] = useState(
-    optimizeQuestion(w.board!.history.at(-1)?.question ?? '')
-      ? 'optimize'
-      : view.editor
-        ? 'discover'
-        : 'quality',
+    semanticOperationsQuestion(w.board!.history.at(-1)?.question ?? '')
+      ? 'operations'
+      : optimizeQuestion(w.board!.history.at(-1)?.question ?? '')
+        ? 'optimize'
+        : view.editor
+          ? 'discover'
+          : 'quality',
   )
   const [editing, choose] = useState('')
   const selected = batch?.items.find((c) => c.id === editing)
@@ -476,8 +480,24 @@ export function Governance({
             <button disabled={w.busy} aria-pressed={tab === 'optimize'} onClick={() => open('optimize')}>
               持续优化
             </button>
+            <button disabled={w.busy} aria-pressed={tab === 'operations'} onClick={() => open('operations')}>
+              语义运营
+            </button>
           </div>
-          {tab === 'optimize' && view.tuning ? (
+          {tab === 'operations' && view.tuning?.operations ? (
+            <OperationsDesk
+              w={w}
+              data={view.tuning}
+              review={(r) => (
+                <Review
+                  w={w}
+                  trial={r}
+                  key={r.id + r.revision}
+                  impact={(report) => <Impact report={report} />}
+                />
+              )}
+            />
+          ) : tab === 'optimize' && view.tuning ? (
             <TuningDesk w={w} data={view.tuning} impact={(report) => <Impact report={report} />} />
           ) : tab === 'quality' ? (
             <ReviewSamples w={w} view={view} assets={assets} />

@@ -210,3 +210,53 @@
     justify-content: center;
   }
 }
+
+/* Keep the full reading margin when the panel is shared as a standalone image. */
+.ws-panel section.gl.learn {
+  margin-block: 6px;
+  padding: 28px 32px 32px;
+  gap: 20px;
+  background: #fff;
+  border: 1px solid #d9e2ef;
+  border-radius: 18px;
+}
+.ws-panel section.gl.learn > .gl-top h3 {
+  font-size: 22px;
+  line-height: 1.35;
+}
+.ws-panel section.gl.learn .opt {
+  gap: 18px;
+}
+.ws-panel section.gl.learn .opt-trial {
+  gap: 12px;
+}
+.ws-panel section.gl.learn .opt-metrics {
+  padding: 20px;
+  gap: 12px;
+}
+.ws-panel section.gl.learn .opt-trial textarea {
+  min-height: 84px;
+  height: 84px;
+  color: #152039;
+}
+.ws-panel section.gl.learn .opt-trial textarea::placeholder {
+  color: #566785;
+}
+@media (max-width: 760px) {
+  .ws-panel section.gl.learn {
+    padding: 20px 16px;
+    gap: 16px;
+    border-radius: 14px;
+  }
+  .ws-panel section.gl.learn .learn-tabs:has(> button:nth-child(4):last-child) {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+  }
+  .ws-panel section.gl.learn .opt-metrics {
+    padding: 14px 12px;
+  }
+  .ws-panel section.gl.learn .learn-line {
+    grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+}

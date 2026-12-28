@@ -1,14 +1,14 @@
 # Ontology Studio · 本体工作室
 
-[English](README.md) · **简体中文** · [快速上手](#在本机运行) · [项目导读](docs/项目导读.md) · [版本说明](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.42.0)
+[English](README.md) · **简体中文** · [快速上手](#在本机运行) · [项目导读](docs/项目导读.md) · [版本说明](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.43.0)
 
 本体工作室把文档和表格里的业务对象、关系和规则整理成可维护的模型。你可以追溯一条记录来自哪份资料，在画布上试跑改动，再交给另一位同事审核发布。
 
-**v0.42.0 新增[语义持续优化](docs/semantic-optimization.zh-CN.md)**。在工作台输入「语义优化」，核对漏识别、反复提问、知识漏召回和错误匹配。先用历史查询验证建议，再由独立审核人决定试用、推广或回滚。
+**v0.43.0 新增[企业语义运营中心](docs/semantic-operations.zh-CN.md)**。在工作台输入「语义运营中心」，查看中英文查询质量，安排后台巡检，集中审核实验。成员可主动关联后续案件或关系变更，跟踪试用和推广后的业务结果。
 
-![长青制造语义试用的对照结果与审核入口](docs/v0.42/trial-zh-CN.png)
+![长青制造的中英文查询质量和待审核实验](docs/v0.43/operations-zh-CN.png)
 
-*长青制造的两人演练。试用组识别出英文原始提问中的设备，对照组未命中。[查看英文界面](docs/v0.42/trial-en.png)或[皓湖术语候选](docs/v0.41/governance-zh-CN.png)。*
+*长青制造演练中，四次提问有三次标注，一项实验等待审核。[查看试用结果与决策面板](docs/v0.43/trial-zh-CN.png) · [查看英文界面](docs/v0.43/operations-en.png)*
 
 ## 在本机运行
 
@@ -104,6 +104,8 @@ pnpm start
 ```sh
 pnpm check
 pnpm build
+pnpm test:semantic-operations
+pnpm test:semantic-operations:ui
 pnpm test:semantic-optimization
 pnpm test:semantic-optimization:ui
 pnpm test:learning

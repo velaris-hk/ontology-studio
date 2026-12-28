@@ -1,4 +1,5 @@
 // Real application, PostgreSQL and Chromium. No provider or host connection.
+import { ask, capture } from './semantic-capture.mjs'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import {
@@ -11,12 +12,10 @@ import {
   launch,
   click,
   see,
-  state,
   send,
   toggle,
   check,
   role,
-  snap,
   plant,
   blank,
   setup,
@@ -24,25 +23,7 @@ import {
 } from './studio-browser.mjs'
 
 const panel = cc.locator('.gl')
-const subject = (key) => panel.locator('[data-asset="' + key + '"]')
 const board = (space) => send(space, 'workspace', { action: 'status' })
-async function ask(q) {
-  const input = cc.locator('.cc-compose textarea:visible').last()
-  await input.fill(q)
-  const sent = p.waitForResponse(
-    (res) => res.url().includes('/api/workspace?') && res.request().postDataJSON()?.question === q,
-  )
-  await input.locator('xpath=ancestor::form').locator('button[type=submit], button.primary').last().click()
-  const response = await sent
-  assert.equal(response.status(), 200, (await response.text()).slice(0, 100))
-  await cc
-    .locator('.ws-user')
-    .getByText(q, { exact: true })
-    .or(cc.locator('.ws-user').filter({ hasText: q }))
-    .first()
-    .waitFor()
-  return response.json()
-}
 
 const opt = panel.locator('.opt')
 async function open() {
@@ -105,7 +86,7 @@ try {
   await click('Replay queries', opt)
   await see('Request trial review', opt)
   await check(panel)
-  await panel.screenshot({ path: '.local/screens/optimization.png', animations: 'disabled' })
+  await capture(panel, 'optimization')
   await click('Request trial review', opt)
   await see('Awaiting trial approval', opt)
   assert.equal(await opt.getByText('Approve trial').count(), 0)
@@ -123,16 +104,16 @@ try {
     await label()
   }
   assert.deepEqual(trial.sort(), [false, true])
-  await see('The trial meets its criteria', opt)
+  await see('The rehearsal meets its criteria', opt)
   await check(panel)
-  await panel.screenshot({ path: '.local/screens/optimization-trial.png', animations: 'disabled' })
+  await capture(panel, 'optimization-trial')
   await toggle('zh-CN')
   await see('灰度试用中', opt)
-  await panel.screenshot({ path: '.local/screens/optimization-trial-zh.png', animations: 'disabled' })
+  await capture(panel, 'optimization-trial-zh')
   await toggle('en')
   await p.setViewportSize({ width: 390, height: 844 })
   await check(opt)
-  await opt.screenshot({ path: '.local/screens/optimization-mobile.png', animations: 'disabled' })
+  await capture(panel, 'optimization-mobile')
   assert.ok(await panel.evaluate((n) => n.scrollWidth <= n.clientWidth + 1))
   await p.setViewportSize({ width: 1440, height: 1000 })
   await decide('Approve rollout', 'Rolled out')

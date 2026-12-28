@@ -1,3 +1,4 @@
+import { TrackOutcome } from './semantic-operations.tsx'
 import { LabelSample } from './term-governance.tsx'
 import { TermPane } from './terminology.tsx'
 import { localizedName } from '../examples/semantics.ts'
@@ -717,6 +718,9 @@ export function DeskPanel({
         </div>
       )}
       {(board?.result || board?.terms?.open) && <Results w={w} />}
+      {board?.terms?.tracking && (
+        <TrackOutcome w={w} key={board.terms.tracking.id} offer={board.terms.tracking} />
+      )}
       {board?.terms?.feedback && <QueryFeedback key={board.terms.feedback.sample.id} w={w} />}
       {board?.result && ['records', 'knowledge', 'suggest'].includes(board.result.type) && <Related w={w} />}
       {showingQueue && <Queue w={w} />}

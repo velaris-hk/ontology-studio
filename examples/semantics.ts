@@ -1,3 +1,4 @@
+import { semanticOperationsQuestion } from './semantic-operations.ts'
 // Shared by the conversational router and the server. Terms are lookup data, never executable identifiers.
 export type Wording = { name: string; definition: string; aliases: string[]; terms: string[] }
 export type Translation = { zh: Wording; en: Wording }
@@ -34,6 +35,7 @@ export type Asset = {
 }
 export type Resolution = { ids: string[]; ambiguous: boolean }
 export type Terms = {
+  tracking?: import('./semantic-operations.ts').Tracking
   feedback?: { sample: import('./learning.ts').Sample; shareable?: string }
   prompt?: import('./semantic-trial.ts').Signal[]
   optimized?: boolean
@@ -142,6 +144,7 @@ export function aliasRequest(text: string) {
 export const optimizeQuestion = (q: string) =>
   /^(?:(?:打开|查看|进入)?(?:企业)?语义(?:持续)?优化(?:中心)?|(?:open )?semantic optimization)$/i.test(q.trim())
 export const governanceQuestion = (q: string) =>
+  semanticOperationsQuestion(q) ||
   optimizeQuestion(q) ||
   /^(?:(?:打开|进入|查看)?(?:企业)?术语治理(?:中心)?|(?:open )?term governance)$/i.test(q.trim())
 export function glossaryQuestion(q: string) {

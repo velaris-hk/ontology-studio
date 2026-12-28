@@ -27,17 +27,6 @@ export function signals(r: Evidence) {
 export function topicHash(who: Identity, phrase: string) {
   return fingerprint([who.space, who.issuer, who.policy, normalize(phrase)])
 }
-export async function signalCounts(tx: DB, who: Identity) {
-  const rows = await tx<
-    Evidence[]
-  >`select predicted,ambiguous,recalled,expected,relevant,searched,followup from term_observations
- where space=${who.space} and issuer=${who.issuer} and policy=${who.policy} and topic_hash is not null
- and observed_at>=now()-interval '30 days' order by observed_at desc,id limit 1000`
-  const counts = { unknown: 0, repeat: 0, wrong: 0, miss: 0 }
-  for (const row of rows) for (const flag of signals(row)) counts[flag]++
-  return counts
-}
-
 // A contribution includes a phrase and labels. Never retrieve another member's
 // conversation, author, order, focus or timestamps. Replay as a normalized lookup.
 export async function contributions(tx: DB, who: Identity, assets: Asset[]) {

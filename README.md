@@ -4,11 +4,11 @@
 
 Ontology Studio turns documents and tables into a model of business objects, relationships and rules. Trace a record back to its source, test a proposed change in a visual workflow and ask a second person to review it before publication.
 
-**[New in v0.42.0](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.42.0)** · [Semantic optimization](docs/semantic-optimization.md) flags missed expressions, repeat queries, knowledge gaps and incorrect matches. Replay a suggested change, test it with a small group and ask a second person to approve a rollout or rollback.
+**[New in v0.43.0](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.43.0)** · Ask for **Semantic operations** to see where queries miss, schedule background checks and review proposed trials. Compare English and Chinese lookups, then follow the cases and link changes that members choose to track. [How monitoring works](docs/semantic-operations.md)
 
-![A reviewer comparing the original and proposed matches in Changqing Manufacturing](docs/v0.42/trial-en.png)
+![Changqing Manufacturing dashboard with query quality by language and a trial awaiting review](docs/v0.43/operations-en.png)
 
-*Two-person dry run. The trial identified a machine where the control found no match. [See the same trial in Simplified Chinese](docs/v0.42/trial-zh-CN.png) or [explore candidate terms in Haohu Retail](docs/v0.41/governance-en.png).*
+*Four example queries, three labeled results and one proposed trial. [Compare trial groups](docs/v0.43/trial-en.png) · [View in Simplified Chinese](docs/v0.43/operations-zh-CN.png)*
 
 ## Try it locally
 
@@ -104,6 +104,8 @@ See the [code map](docs/architecture.md), [workspace navigation](docs/workspace.
 ```sh
 pnpm check
 pnpm build
+pnpm test:semantic-operations
+pnpm test:semantic-operations:ui
 pnpm test:semantic-optimization
 pnpm test:semantic-optimization:ui
 pnpm test:learning

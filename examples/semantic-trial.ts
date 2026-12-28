@@ -40,6 +40,7 @@ export type Exposure = {
   }
 }
 export type Comparison = {
+  confidence?: import('./semantic-operations.ts').Confidence
   control: Counts
   variant: Counts
   controlMembers: number
@@ -53,6 +54,10 @@ export type Comparison = {
 }
 export type TrialStep = 'start' | 'promote' | 'rollback' | 'return' | 'withdraw'
 export type Experiment = {
+  origin: 'manual' | 'model' | 'signals'
+  effects: import('./semantic-operations.ts').Effect[]
+  footprint: string[]
+  waiting: boolean
   id: string
   revision: number
   percent: number
@@ -68,6 +73,8 @@ export type Experiment = {
   decisions: { step: TrialStep; note: string }[]
 }
 export type Tuning = {
+  rehearsal: boolean
+  operations?: import('./semantic-operations.ts').Operations
   counts: Record<Signal, number>
   ideas: Idea[]
   trials: Experiment[]
