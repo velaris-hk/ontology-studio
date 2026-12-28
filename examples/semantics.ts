@@ -2,6 +2,7 @@
 export type Wording = { name: string; definition: string; aliases: string[]; terms: string[] }
 export type Translation = { zh: Wording; en: Wording }
 export const assetKinds = {
+  concept: '独立术语',
   type: '本体对象',
   field: '对象属性',
   link: '对象关系',
@@ -21,11 +22,24 @@ export type Asset = {
   text?: Translation
   stale?: boolean
   editable: boolean
-  pending?: { id: string; text: Translation; canReview: boolean; mine: boolean; stale: boolean }
+  pending?: {
+    assessment?: import('./learning.ts').Assessment
+    id: string
+    text: Translation
+    canReview: boolean
+    mine: boolean
+    stale: boolean
+  }
   returned?: string
 }
 export type Resolution = { ids: string[]; ambiguous: boolean }
-export type Terms = { assets: Asset[]; match?: Resolution; open?: boolean }
+export type Terms = {
+  canLearn?: boolean
+  learning?: import('./learning.ts').Learning
+  assets: Asset[]
+  match?: Resolution
+  open?: boolean
+}
 export function localizedName(a: Asset, lang: string) {
   return a.text?.[lang === 'en' ? 'en' : 'zh'].name ?? a.label
 }
@@ -65,13 +79,16 @@ export function mentions(text: string, words: string[]) {
   return words.some((w) => variants(w).some((form) => locate(query, form) >= 0))
 }
 export function resolveTerms(assets: Asset[], question: string): Resolution {
+  assets = assets.filter((a) => a.kind !== 'concept' || !!a.text)
   const q = normalize(question)
   const explicit = assets.filter((a) => locate(q, normalize(a.id)) >= 0)
   if (explicit.length) return { ids: explicit.map((a) => a.id), ambiguous: false }
   const spans = new Map<string, { start: number; end: number; refs: Asset[] }>()
   for (const a of assets) {
     const keys =
-      a.kind === 'knowledge' ? [] : [normalize(a.key), normalize(a.key.replace(/([a-z])([A-Z])/g, '$1 $2'))]
+      a.kind === 'knowledge' || a.kind === 'concept'
+        ? []
+        : [normalize(a.key), normalize(a.key.replace(/([a-z])([A-Z])/g, '$1 $2'))]
     for (const word of new Set([...keys, ...phrases(a)].flatMap(variants))) {
       const start = locate(q, word)
       if (start < 0) continue
@@ -119,8 +136,11 @@ export function aliasRequest(text: string) {
   if (name && subject)
     return { name, subject, lang: /\p{Script=Han}/u.test(name) ? ('zh' as const) : ('en' as const) }
 }
+export const governanceQuestion = (q: string) =>
+  /^(?:(?:打开|进入|查看)?(?:企业)?术语治理(?:中心)?|(?:open )?term governance)$/i.test(q.trim())
 export function glossaryQuestion(q: string) {
   return (
+    governanceQuestion(q) ||
     !!aliasRequest(q) ||
     /术语表|业务词典|业务术语|别名|是什么含义|什么叫|怎么定义|的定义|是什么意思|\b(?:glossary|business terms?|aliases|define|definition of|what does .+ mean)\b/i.test(
       q,

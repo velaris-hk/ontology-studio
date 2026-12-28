@@ -41,8 +41,9 @@ type Input = { name: string; bytes: Buffer }
 export async function parseFiles(
   files: Input[],
   deep: boolean,
-  worker: 'extract' | 'implementation' | 'bootstrap',
+  worker: 'extract' | 'implementation' | 'bootstrap' | 'terminology',
   orchestrate = false,
+  questions?: string[],
 ) {
   const root = resolve('.local/intake')
   await mkdir(root, { mode: 0o700, recursive: true })
@@ -82,7 +83,7 @@ export async function parseFiles(
         },
       )
       sub.stdin?.on('error', () => {})
-      sub.stdin?.end(JSON.stringify({ files: manifest, deep, orchestrate }))
+      sub.stdin?.end(JSON.stringify({ files: manifest, deep, orchestrate, questions }))
     })
     const parsed = JSON.parse(output)
     if (typeof parsed.error === 'string') throw new Problem(422, parsed.error.slice(0, 180))

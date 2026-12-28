@@ -1,8 +1,11 @@
 import { z } from 'zod'
+import { learningDesk, learningActions, learningCommand, newConcept, permissions } from './term-learning.ts'
+import { collisions } from './term-impact.ts'
+import type { Assessment, Batch } from '../examples/learning.ts'
+import type { Recall } from './workspace-query.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { can, restricted, type Profile } from '../examples/access.ts'
 import {
-  mentions,
   normalize,
   phrases,
   resolveTerms,
@@ -47,16 +50,18 @@ const wording = z
 const text = z
   .strictObject({ zh: wording, en: wording })
   .refine((t) => !/\p{Script=Han}/u.test(JSON.stringify(t.en)))
+const proposed = {
+  cursor: stamp,
+  target: z.string().max(160),
+  stamp,
+  version: z.number().int().nonnegative(),
+  text,
+  candidate: z.uuid().optional(),
+}
 export const termActions = [
-  z.strictObject({
-    action: z.literal('submitTerm'),
-    cursor: stamp,
-    id: z.uuid(),
-    target: z.string().max(160),
-    stamp,
-    version: z.number().int().nonnegative(),
-    text,
-  }),
+  ...learningActions,
+  z.strictObject({ action: z.literal('previewTerm'), ...proposed }),
+  z.strictObject({ action: z.literal('submitTerm'), ...proposed, id: z.uuid(), impact: stamp.optional() }),
   z.strictObject({
     action: z.literal('decideTerm'),
     cursor: stamp,
@@ -73,6 +78,7 @@ type Row = {
   base: number
   policy: number
   wording: Translation
+  assessment: Assessment | null
   author: string
   state: string
   note: string
@@ -127,10 +133,15 @@ function catalog(p: Profile, model: Model, program: Spec[], memory?: Knowledge, 
   return assets
 }
 
-async function publications(db: DB, space: string, issuer: string, assets: Asset[]) {
+async function publications(db: DB, space: string, issuer: string, assets: Asset[], p?: Profile) {
   const records = await db<Row[]>`select distinct on(target) * from studio_terms
     where space=${space} and issuer=${issuer} and state='published' order by target,base desc`
   const byId = new Map(records.map((r) => [r.target, r]))
+  if (p && !restricted(p) && toolsFor(p).includes('records'))
+    for (const r of records) {
+      if (r.target.startsWith('concept:'))
+        assets.push(newConcept(r.target, r.wording.zh.name, permissions(p).editor))
+    }
   for (const a of assets) {
     const row = byId.get(a.id)
     if (!row) continue
@@ -163,7 +174,7 @@ async function currentCatalog(
     memory,
     restricted(p) ? new Set(v.rows.map((r) => r.kind)) : undefined,
   )
-  await publications(tx, space, issuer, assets)
+  await publications(tx, space, issuer, assets, p)
   return { assets, revision: rule?.rev as number | undefined }
 }
 
@@ -194,42 +205,64 @@ export async function terminology(
   actor: string,
   memory?: Knowledge,
   cmd?: Command,
+  turns: Recall[] = [],
+  scan?: Batch,
 ): Promise<Terms> {
   const { space, issuer, member, policy } = who
   const { assets } = await currentCatalog(tx, space, issuer, p, v, memory)
-  const review = p.key === 'reviewer' && !restricted(p) && can(p, 'check') && toolsFor(p).includes('review')
+  const { editor, reviewer: review, canLearn } = permissions(p)
+  const board = learningDesk(tx, who, p, assets, turns, v, memory)
+  const terms: Terms = { assets, canLearn }
+  if (cmd && learningCommand(cmd)) {
+    terms.learning = await board.open(cmd, scan)
+  }
+  if (cmd?.action === 'previewTerm') {
+    const { preview, collisions } = await board.assess(cmd)
+    terms.learning = { ...(await board.open()), preview, collisions }
+  }
   const byId = new Map(assets.map((a) => [a.id, a]))
   function current(r: Row, a: Asset) {
     return r.stamp === a.stamp && r.base === a.version && r.policy === policy
   }
-  if (cmd) {
+  if (cmd && (cmd.action === 'submitTerm' || cmd.action === 'decideTerm')) {
     const [row] = await tx<
       Row[]
     >`select * from studio_terms where space=${space} and issuer=${issuer} and id=${cmd.id} for update`
     if (cmd.action === 'submitTerm') {
-      const a = byId.get(cmd.target)
-      ensure(a?.editable, '当前身份无法维护这个术语', 403)
-      if (row)
+      if (row) {
+        ensure(
+          editor && (byId.get(cmd.target)?.editable || row.target.startsWith('concept:')),
+          '当前身份无法维护这个术语',
+          403,
+        )
         ensure(
           row.author === member &&
             row.target === cmd.target &&
             row.stamp === cmd.stamp &&
             row.base === cmd.version &&
+            row.assessment?.candidate === cmd.candidate &&
+            (!cmd.impact || cmd.impact === row.assessment?.digest) &&
             isDeepStrictEqual(row.wording, cmd.text),
           '同一请求不能更换术语内容',
         )
-      else {
-        ensure(cmd.stamp === a.stamp && cmd.version === a.version, '业务定义或术语版本已变化，请刷新')
+      } else {
+        const { a, preview } = await board.assess(cmd)
+        if (cmd.candidate || cmd.impact) ensure(cmd.impact === preview.digest, '回放依据已变化，请重新回放')
+        if (cmd.candidate) ensure(!preview.collisions, '新增词义和现有资产冲突，请调整后重试')
         ensure(!isDeepStrictEqual(a.text, cmd.text), '请先修改术语内容')
         const [created] =
-          await tx`insert into studio_terms(space,issuer,id,target,base,stamp,policy,wording,author)
-          values(${space},${issuer},${cmd.id},${a.id},${a.version},${a.stamp},${policy},${tx.json(cmd.text)},${member})
+          await tx`insert into studio_terms(space,issuer,id,target,base,stamp,policy,wording,author,assessment)
+          values(${space},${issuer},${cmd.id},${a.id},${a.version},${a.stamp},${policy},${tx.json(cmd.text)},${member},${tx.json(preview)})
           on conflict do nothing returning id`
         ensure(created, '该术语已有待审核的修改')
         await audit(tx, space, actor, '术语送审', a.id, { request: cmd.id, from: a.version })
       }
     } else {
-      const a = row && byId.get(row.target)
+      let a = row && byId.get(row.target)
+      if (row && !a && row.target.startsWith('concept:') && (review || (editor && row.author === member))) {
+        a = newConcept(row.target, row.wording.zh.name, editor)
+        if (cmd.decision === 'published') assets.push(a)
+      }
       ensure(row && a, '当前工作区没有这条可见的术语申请', 404)
       ensure(
         cmd.decision === 'withdrawn' ? row.author === member && a.editable : review && row.author !== member,
@@ -242,7 +275,13 @@ export async function terminology(
           '术语审核已经结束',
         )
       else {
-        if (cmd.decision === 'published') ensure(current(row, a), '业务定义、权限或术语版本已变化，请退回重提')
+        if (cmd.decision === 'published') {
+          ensure(current(row, a), '业务定义、权限或术语版本已变化，请退回重提')
+          if (row.assessment?.candidate) {
+            ensure(canLearn, '当前身份未获此操作权限', 403)
+            ensure(!collisions(assets, a, row.wording).length, '新增词义和现有资产冲突，请调整后重试')
+          }
+        }
         const [done] =
           await tx`update studio_terms set state=${cmd.decision},decided_by=${member},note=${cmd.note},decided_at=now()
           where space=${space} and issuer=${issuer} and id=${cmd.id} and state='pending' returning id`
@@ -250,19 +289,24 @@ export async function terminology(
         await audit(tx, space, actor, '术语审核', a.id, { request: cmd.id, decision: cmd.decision })
         if (cmd.decision === 'published') {
           a.text = row.wording
+          if (a.kind === 'concept') a.label = row.wording.zh.name
           a.version++
           a.stale = false
         }
       }
     }
   }
-  if (review || assets.some((a) => a.editable)) {
+  if (review || editor) {
     const recent = await tx<
       Row[]
     >`select distinct on(target) * from studio_terms where space=${space} and issuer=${issuer}
       order by target,created_at desc,id`
     for (const r of recent) {
-      const a = byId.get(r.target)
+      let a = byId.get(r.target)
+      if (!a && r.state === 'pending' && r.target.startsWith('concept:') && (review || r.author === member)) {
+        a = newConcept(r.target, r.wording.zh.name, editor)
+        assets.push(a)
+      }
       if (!a) continue
       const mine = r.author === member && a.editable
       if (r.state === 'returned' && mine) a.returned = r.note
@@ -270,31 +314,16 @@ export async function terminology(
         a.pending = {
           id: r.id,
           text: r.wording,
+          assessment: canLearn ? (r.assessment ?? undefined) : undefined,
           mine,
           canReview: review && r.author !== member,
-          stale: !current(r, a),
+          stale:
+            !current(r, a) ||
+            !!(r.assessment?.candidate && (!canLearn || collisions(assets, a, r.wording).length)),
         }
     }
   }
-  return { assets }
-}
-
-// One semantic match can surface an approved article written in the other language.
-// Scope and source validity were checked by knowledge() before reaching this step.
-export function recallTerms(memory: Knowledge, assets: Asset[], ids: string[], primary: boolean) {
-  const targets = assets.filter((a) => ids.includes(a.id))
-  const vocabulary = targets
-    .filter((a) => a.kind !== 'knowledge')
-    .flatMap((a) => phrases(a).filter((w) => w.length >= 2))
-  const matches = memory.items
-    .filter(
-      (i) =>
-        i.state === 'published' &&
-        (ids.includes('knowledge:' + i.id) ||
-          mentions([i.title, i.guidance, i.evidence].join(' '), vocabulary)),
-    )
-    .map((i) => i.id)
-  memory.matched = [...new Set([...matches, ...(primary ? [] : memory.matched)])]
+  return terms
 }
 
 // Pass only canonical references for terms the user actually mentioned. No source data,
@@ -329,7 +358,7 @@ export async function verifyNewNames(
 ) {
   if (!input.types.length && !input.links.length && !input.rules.length) return
   const assets = catalog(p, model, program)
-  await publications(tx, space, issuer, assets)
+  await publications(tx, space, issuer, assets, p)
   const conflict = (
     kind: AssetKind,
     key: string,

@@ -23,7 +23,7 @@ const plan = z.strictObject({
   term: z.string().trim().max(80).optional(),
 })
 type Intent = z.infer<typeof plan>
-export type Recall = { question: string; when: string; intent: Intent; focus?: string }
+export type Recall = { observation?: string; question: string; when: string; intent: Intent; focus?: string }
 export async function interpret(q: string, send: typeof fetch): Promise<Intent> {
   if (glossaryQuestion(q)) return { type: 'records' }
   if (knowledgeQuestion(q)) return { type: 'memory' }

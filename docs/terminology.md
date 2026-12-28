@@ -24,12 +24,13 @@ Package checks used to simulate an installation are separate from a published ex
 3. Select **Submit terms for review**. The current version remains active. Another authorized reviewer opens **Business glossary**, selects **Terms under review**, checks the proposed wording and adds a comment. They can publish or return the proposal. The author can withdraw it.
 4. Ask the same question in either language. The published names also appear in record results, the graph inspector and the current rule list. A reviewer can compare languages without changing the business data.
 
-An empty workspace needs a published model or shared knowledge before there is anything to name. Custom assets begin with the original name. Studio does not invent a translation for a customer-defined name. A term may have different meanings in different organizations.
+An empty workspace can publish its first standalone concept through [Term governance](term-governance.md). Naming a model asset or knowledge article still requires the published source. Custom assets begin with the original name. Studio does not invent a translation for a customer-defined name. A term may have different meanings in different organizations.
 
 ## Identity, scope and review
 
 | Kind | Reference within the workspace | What stays unchanged |
 | --- | --- | --- |
+| Standalone term | `concept:<id>` | Model, business records and rules |
 | Object type | `type:Device` | Object IDs, values and source names |
 | Property | `field:Device.hours` | Owning type, field key, units and values |
 | Relationship | `link:in_room` | Key, direction, evidence and endpoints |

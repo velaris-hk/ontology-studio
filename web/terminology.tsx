@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { Governance, Impact } from './term-governance.tsx'
+import { wordingFor, type Candidate, type Assessment } from '../examples/learning.ts'
 import { ArrowLeft, ArrowRight, BookOpen, Check, Languages, PencilLine, Search } from 'lucide-react'
 import {
   aliasRequest,
@@ -29,9 +31,10 @@ const list = (text: string) =>
     .split(/[,，、;；|]/u)
     .map((s) => s.trim())
     .filter(Boolean)
-function draft(a: Asset, request?: ReturnType<typeof aliasRequest>) {
+function draft(a: Asset, request?: ReturnType<typeof aliasRequest>, candidate?: Candidate) {
+  const seed = candidate ? wordingFor(a, candidate) : undefined
   const wording = (lang: 'zh' | 'en') => {
-    const data = initial(a, lang)
+    const data = seed?.[lang] ?? initial(a, lang)
     const items = [...data.aliases]
     if (request?.lang === lang && !phrases(a).includes(normalize(request.name))) items.push(request.name)
     return { ...data, aliases: items.join(', '), terms: data.terms.join(', ') }
@@ -42,14 +45,17 @@ function Editor({
   w,
   a,
   request,
+  candidate,
   close,
 }: {
   w: Control
   a: Asset
   request?: ReturnType<typeof aliasRequest>
-  close: () => void
+  candidate?: Candidate
+  close: (submitted?: boolean) => void
 }) {
-  const [values, set] = useState(() => draft(a, request))
+  const [values, set] = useState(() => draft(a, request, candidate))
+  const [report, save] = useState<Assessment>()
   const [id, reset] = useState(() => crypto.randomUUID())
   const [sent, attempt] = useState(false)
   useUnsaved(JSON.stringify(values) !== JSON.stringify(draft(a)))
@@ -85,11 +91,15 @@ function Editor({
       onSubmit={async (e) => {
         e.preventDefault()
         attempt(true)
-        if (
-          !warn &&
-          (await w.run({ action: 'submitTerm', id, target: a.id, stamp: a.stamp, version: a.version, text }))
-        )
-          close()
+        if (warn) return
+        const body = { target: a.id, stamp: a.stamp, version: a.version, text, candidate: candidate?.id }
+        if (candidate && !report) {
+          const result = await w.run({ action: 'previewTerm', ...body })
+          save(result?.terms?.learning?.preview)
+          return
+        }
+        if (await w.run({ action: 'submitTerm', id, ...body, impact: report?.digest })) close(true)
+        else save(undefined)
       }}
     >
       <p>用逗号分隔多个词。发布后，两种语言都能查到同一项资产。</p>
@@ -97,6 +107,7 @@ function Editor({
         {languages.map((l) => {
           const edit = (k: string, s: string) => {
             reset(crypto.randomUUID())
+            save(undefined)
             set({ ...values, [l]: { ...values[l], [k]: s } })
           }
           return (
@@ -142,11 +153,12 @@ function Editor({
           <code translate="no">{collisions.map((c) => c.key).join(' / ')}</code>
         </p>
       )}
+      {report && <Impact report={report} />}
       <div className="ws-actions">
-        <button disabled={w.busy} className="primary" type="submit">
-          提交术语审核
+        <button disabled={w.busy || !!report?.collisions} className="primary" type="submit">
+          {candidate && !report ? '回放历史查询' : '提交术语审核'}
         </button>
-        <button type="button" onClick={close} disabled={w.busy}>
+        <button type="button" onClick={() => close()} disabled={w.busy}>
           取消
         </button>
       </div>
@@ -251,6 +263,7 @@ function Item({ a, w, back }: { a: Asset; w: Control; back: () => void }) {
             <>
               <h4>待审核的术语</h4>
               <Copy text={pending.text} />
+              {pending.assessment && <Impact report={pending.assessment} />}
               {pending.stale && <p>业务定义、权限或术语版本已变化，请退回重提</p>}
               {(pending.canReview || pending.mine) && (
                 <fieldset disabled={w.busy}>
@@ -325,6 +338,7 @@ function Item({ a, w, back }: { a: Asset; w: Control; back: () => void }) {
 export function TermPane({ w }: { w: Control }) {
   const { assets, match } = w.board!.terms!
   const ids = match?.ids ?? []
+  const [study, change] = useState(!!w.board?.terms?.learning)
   const [selected, choose] = useState(ids.length === 1 ? ids[0] : '')
   const [onlyHits, limit] = useState(!!ids.length)
   const [query, search] = useState('')
@@ -348,6 +362,34 @@ export function TermPane({ w }: { w: Control }) {
     filter('')
     search('')
   }
+  if (study && w.board!.terms!.learning)
+    return (
+      <Governance
+        w={w}
+        inspect={(id) => {
+          change(false)
+          choose(id)
+        }}
+        back={() => {
+          change(false)
+          back()
+        }}
+        editor={(asset, c, done) => (
+          <Editor
+            w={w}
+            key={c.id + asset.id}
+            a={asset}
+            candidate={c}
+            close={(sent) => {
+              if (sent) {
+                change(false)
+                choose(asset.id)
+              } else done()
+            }}
+          />
+        )}
+      />
+    )
   return (
     <section className="gl" aria-label="业务术语">
       {current ? (
@@ -357,6 +399,17 @@ export function TermPane({ w }: { w: Control }) {
           <div className="gl-top">
             <Languages size={18} />
             <h3>业务术语</h3>
+            {w.board?.terms?.canLearn && (
+              <button
+                className="gl-compare"
+                disabled={w.busy}
+                onClick={async () => {
+                  if (await w.run({ action: 'learning' })) change(true)
+                }}
+              >
+                术语治理
+              </button>
+            )}
             {onlyHits && <button onClick={back}>全部术语</button>}
           </div>
           {onlyHits && match?.ambiguous && <p role="status">这个词有多种含义，请选择要查看或维护的资产。</p>}

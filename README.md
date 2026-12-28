@@ -4,11 +4,11 @@
 
 Ontology Studio turns documents and tables into a model of business objects, relationships and rules. Trace a record back to its source, test a proposed change in a visual workflow and ask a second person to review it before publication.
 
-**[New in v0.40.0](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.40.0)** · Ask about a refund settlement or a payment confirmation. The [business glossary](docs/terminology.md) can take you to the same record type in English and Simplified Chinese.
+**[New in v0.41.0](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.41.0)** · [Term governance](docs/term-governance.md) finds new expressions in documents, spreadsheets and your recent questions. Replay the same queries with a proposed alias, check lost matches and ask a colleague to review the change.
 
-![A refund receipt with its definition, aliases and industry terms in the English workspace](docs/v0.40/glossary-en.png)
+![Candidate terms for refund receipts, return parcels and cost allocation](docs/v0.41/governance-en.png)
 
-*Haohu Retail with sample data. [See the same lookup in Simplified Chinese](docs/v0.40/glossary-zh-CN.png) or [compare both languages for a machine](docs/v0.40/compare.png).*
+*Haohu Retail with an [example CSV](docs/examples/term-governance.csv). [See the same view in Simplified Chinese](docs/v0.41/governance-zh-CN.png) or [open a refund receipt](docs/v0.40/glossary-en.png).*
 
 ## Try it locally
 
@@ -24,6 +24,10 @@ pnpm start
 Open the [English workspace](http://127.0.0.1:39850/?lang=en#center). On a fresh install, the [default address](http://127.0.0.1:39850/) opens an empty workspace in Simplified Chinese. Select **EN** in the header for English or **ZH** for Simplified Chinese. Studio remembers your choice in this browser.
 
 Try asking **Which records are missing links?** The answer counts only records you can access. In a blank workspace, try **Machine has ID, name and hours. Machine belongs to Workshop. Workshop has name.** Select **Generate preview** to inspect the [proposed model](docs/v0.39/preview-en.png) before submitting anything for review.
+
+### Teach the glossary a new expression
+
+Type **Term governance** in the workspace. A model administrator can link a candidate to an existing asset or create a standalone term in an empty company. Optional local AI drafts bilingual definitions. Reviewers see the proposed wording and aggregate replay results. **Quality** shows recognition coverage, accuracy on labeled queries and recall of expected articles by release. See [setup, privacy and measurement](docs/term-governance.md).
 
 ### Look up and maintain a business term
 
@@ -91,11 +95,13 @@ A connected lab needs a compatible host and workflow catalog. Set `PAPERCLIP_DIR
 
 ## Development
 
-See the [code map](docs/architecture.md), [workspace navigation](docs/workspace.md) and [contributor guide](AGENTS.md) for the relevant tests. Run database suites sequentially against the dedicated `studio_test` database. Browser tests require Chrome and accept `CHROME_BIN`.
+See the [code map](docs/architecture.md), [workspace navigation](docs/workspace.md) and [contributor guide](AGENTS.md) for the relevant tests. Run database suites sequentially against the dedicated `studio_test` database. Browser tests require Chrome and accept `CHROME_BIN`. The learning suites also need the [local file readers](docs/term-governance.md#what-the-scanner-reads).
 
 ```sh
 pnpm check
 pnpm build
+pnpm test:learning
+pnpm test:learning:ui
 pnpm test:semantics
 pnpm test:semantics:ui
 pnpm test:language

@@ -72,7 +72,7 @@ function visible(p: Profile, r: Row) {
 }
 
 // Rank only the verified subset. Answers quote stored guidance, never model-authored alternatives.
-function matches(items: Lesson[], query: string, scope: Scope, focus?: string) {
+export function matches(items: Lesson[], query: string, scope: Scope, focus?: string) {
   const q = query
     .toLowerCase()
     .replace(

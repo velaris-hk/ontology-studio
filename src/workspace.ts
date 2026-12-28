@@ -1,5 +1,10 @@
-import { aliasRequest, resolveTerms, termLookup } from '../examples/semantics.ts'
-import { terminology, termActions, recallTerms } from './semantics.ts'
+import { randomUUID } from 'node:crypto'
+import { governanceQuestion } from '../examples/semantics.ts'
+import { terminology, termActions } from './semantics.ts'
+import { learningCommand, permissions } from './term-learning.ts'
+import { analyzeTerms } from './term-discovery.ts'
+import { queryTerms, entry, report, catalogStamp } from './term-impact.ts'
+import type { Batch } from '../examples/learning.ts'
 import { goalActions, isGoal, objectives } from './objectives.ts'
 import { planningActions, planExperiments, recordPlans, dismiss } from './experiment-planner.ts'
 import { impactAdvice } from './knowledge-impact.ts'
@@ -125,8 +130,11 @@ export async function desk(
     403,
   )
   const x = input.parse(body)
-  assertSafe(x)
-  const termCommand = x.action === 'submitTerm' || x.action === 'decideTerm' ? x : undefined
+  assertSafe(x.action === 'discoverTerms' ? x.files.map((f) => f.name) : x)
+  const termCommand =
+    x.action === 'submitTerm' || x.action === 'decideTerm' || x.action === 'previewTerm' || learningCommand(x)
+      ? x
+      : undefined
   const issuer = u.identity.issuer
   // The local sandbox simulates different people. On SSO a profile switch never changes the principal.
   const member =
@@ -138,7 +146,10 @@ export async function desk(
   await verifyAccess(db, s, u)
   const intent = x.action === 'ask' ? await interpret(x.question, send) : null
   const who = { space: s, member, issuer, profile: p.key, policy: version }
-  const execute = (plans?: Awaited<ReturnType<typeof planExperiments>>) =>
+  const execute = (
+    plans?: Awaited<ReturnType<typeof planExperiments>>,
+    scan?: { stamp: string; batch: Batch; prior?: string },
+  ) =>
     db.begin(async (tx) => {
       if (x.action === 'status') await tx`select id from spaces where id=${s} for share`
       else await lock(tx, s)
@@ -166,6 +177,7 @@ export async function desk(
           await activity(tx, who, x.action === 'forget' ? 'forget' : intent!.type)
         if (x.action === 'forget') {
           turns = []
+          await report(tx, who).forget()
           await tx`delete from workspace_recall where space=${s} and issuer=${issuer} and member=${member}
            and profile=${p.key} and policy<${version}`
         } else {
@@ -310,16 +322,27 @@ export async function desk(
       }
       if (tools.includes('records') || termCommand) {
         guard('records')
-        const terms = await terminology(tx, who, p, v, u.actor.id, result.memory, termCommand)
+        if (scan)
+          ensure((await report(tx, who).latest())?.id === scan.prior, '候选批次已变化，请重新打开术语治理')
+        const navigate = x.action === 'ask' && governanceQuestion(x.question) && permissions(p).canLearn
+        const terms = await terminology(
+          tx,
+          who,
+          p,
+          v,
+          u.actor.id,
+          result.memory,
+          navigate ? { action: 'learning', cursor: mark() } : termCommand,
+          turns,
+          scan?.batch,
+        )
+        if (scan) ensure(catalogStamp(terms.assets) === scan.stamp, '业务定义或术语版本已变化，请刷新')
         result.terms = terms
         const turn = turns.at(-1)
         if (turn && result.result) {
           const q = turn.question
-          const match = resolveTerms(terms.assets, aliasRequest(q)?.subject ?? q)
+          const { match, open } = queryTerms(terms.assets, turn, result.memory)
           terms.match = match
-          const open =
-            termLookup(terms.assets, q) ||
-            (match.ambiguous && ['suggest', 'knowledge', 'records', 'memory'].includes(turn.intent.type))
           terms.open = open || !!termCommand
           if (open) {
             result.result = { type: 'records', title: '业务术语', summary: '', lines: [] }
@@ -328,10 +351,12 @@ export async function desk(
             result.result = answer(v, tools, turn.intent, q, prior, match.ids)
             if (x.action === 'ask') turn.focus = result.result.focus
           }
-          if (result.memory && match.ids.length) {
-            if (match.ambiguous) result.memory.matched = []
-            else recallTerms(result.memory, terms.assets, match.ids, turn.intent.type === 'memory' || open)
-          }
+          if (x.action === 'ask')
+            await report(tx, who).observe(turn, {
+              predicted: match.ids,
+              ambiguous: match.ambiguous,
+              recalled: result.memory?.matched ?? [],
+            })
         }
         if (termCommand) terms.open = true
       }
@@ -349,6 +374,29 @@ export async function desk(
       return result
     })
   const data = await execute()
+  if (x.action === 'enrichTerm') {
+    const { assets, learning } = data.terms!
+    const batch = learning!.batch!
+    const term = batch.items.find((c) => c.id === x.candidate)!
+    const evidence = [term.words[0], Object.values(term.definitions).join(' ')].filter(Boolean).join('：')
+    const generated = await analyzeTerms([], [evidence], true, [])
+    const hint = generated.items.find((c) => c.ai && c.words.includes(term.words[0]))
+    ensure(hint?.suggested, '本机模型未返回可核对的定义')
+    term.ai = true
+    term.suggested = hint.suggested
+    return execute(undefined, {
+      stamp: catalogStamp(assets),
+      prior: batch.id,
+      batch: { ...batch, id: randomUUID(), model: 'used' },
+    })
+  }
+  if (x.action === 'discoverTerms') {
+    const questions = x.history ? data.history.map((t) => t.question).filter((q) => !entry(q)) : []
+    const { assets, learning } = data.terms!
+    // File parsing and optional offline inference never hold a workspace lock.
+    const batch = await analyzeTerms(x.files, questions, x.model, assets)
+    return execute(undefined, { stamp: catalogStamp(assets), batch, prior: learning?.batch?.id })
+  }
   if (x.action === 'planExperiments') {
     const plans = await planExperiments(data.memory?.governance, x.keys, send)
     return plans.length ? execute(plans) : data

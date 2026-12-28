@@ -1,14 +1,14 @@
 # Ontology Studio · 本体工作室
 
-[English](README.md) · **简体中文** · [快速上手](#在本机运行) · [项目导读](docs/项目导读.md) · [版本说明](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.40.0)
+[English](README.md) · **简体中文** · [快速上手](#在本机运行) · [项目导读](docs/项目导读.md) · [版本说明](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.41.0)
 
 本体工作室把文档和表格里的业务对象、关系和规则整理成可维护的模型。你可以追溯一条记录来自哪份资料，在画布上试跑改动，再交给另一位同事审核发布。
 
-**v0.40.0 新增企业业务术语表**。用「退款到账」或「refund settlement」提问，工作室会找到同一个渠道回执对象。中英文名称、定义、别名和行业术语都可以在对话中维护。
+**v0.41.0 新增[企业术语治理](docs/term-governance.zh-CN.md)**。从制度、Excel 和自己的近期提问中发现新词与同义词。提交审核前，用同一批提问对比新旧口径，找出会新增或丢失的命中。
 
-![皓湖电商中文术语查询，展示渠道回执定义、别名和行业术语](docs/v0.40/glossary-zh-CN.png)
+![皓湖电商退款到账、退货物流和成本分摊三个场景的术语候选](docs/v0.41/governance-zh-CN.png)
 
-*上图使用皓湖电商合成数据。[查看英文界面](docs/v0.40/glossary-en.png)或[长青制造中英文对照](docs/v0.40/compare.png)。*
+*上图使用皓湖电商[英文示例表](docs/examples/term-governance.csv)，保留了原表中的别名。[查看英文界面](docs/v0.41/governance-en.png)或[渠道回执定义](docs/v0.40/glossary-zh-CN.png)。*
 
 ## 在本机运行
 
@@ -24,6 +24,10 @@ pnpm start
 打开[中文工作台](http://127.0.0.1:39850/?lang=zh-CN#center)或[英文工作台](http://127.0.0.1:39850/?lang=en#center)。首次访问默认使用简体中文。点右上角 **EN** 切到英文，点 **ZH** 切回中文。浏览器会记住上次选择。
 
 试着问「哪些记录缺少关联？」。系统只统计你有权查看的记录。在空白企业输入「设备包含编号、名称、工时，设备属于车间，车间包含名称」，点「生成预览」，可以在送审前核对对象和关联。
+
+### 发现和审核新术语
+
+在工作台输入「打开术语治理」。建模管理员可以将候选关联到已有资产，或在空白企业先创建独立术语。本机 AI 可辅助起草中英文定义。另一位审核人查看变更和回放汇总后决定是否发布。在「识别与召回」中标注提问，按发布批次观察识别覆盖率、准确率和知识召回率。文件测试需要先[安装本机解析组件](docs/term-governance.zh-CN.md)。
 
 ### 查询和维护企业术语
 
@@ -96,6 +100,8 @@ pnpm start
 ```sh
 pnpm check
 pnpm build
+pnpm test:learning
+pnpm test:learning:ui
 pnpm test:semantics
 pnpm test:semantics:ui
 pnpm test:dialogue

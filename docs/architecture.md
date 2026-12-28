@@ -2,6 +2,8 @@
 
 [English introduction](../README.md) · [Simplified Chinese](%E9%A1%B9%E7%9B%AE%E5%AF%BC%E8%AF%BB.md) · [Checks for contributors and AI assistants](../AGENTS.md)
 
+[Term governance](term-governance.md) adds a private candidate batch and query observations in [migration 037](../db/037-term-learning.sql). The [reader](../integrations/modeling/terminology.py) and [discovery service](../src/term-discovery.ts) run outside the workspace lock. The [governance service](../src/term-learning.ts) and [replay logic](../src/term-impact.ts) reuse the live resolver. The [panel](../web/term-governance.tsx) routes approved changes through the existing glossary.
+
 The [business glossary](terminology.md) connects the [resolver](../examples/semantics.ts) and [scoped catalog](../src/semantics.ts) to the existing conversation and [review panel](../web/terminology.tsx). [Migration 036](../db/036-terminology.sql) stores proposed and approved terms separately from records, rule programs and knowledge editions.
 
 The [language switch](language.md) updates React views in place. The [catalog and rendering layer](../web/i18n/) run in the browser. API operations, stored identifiers and authorization do not depend on the interface language.

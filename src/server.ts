@@ -402,6 +402,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
               '/api/developer',
               '/api/modules',
               '/api/modeling/extract',
+              '/api/workspace',
               '/api/center/discover',
               '/api/center/foundry',
             ].includes(path) && a?.role === 'owner'
