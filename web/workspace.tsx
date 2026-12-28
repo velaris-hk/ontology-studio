@@ -1,3 +1,4 @@
+import { LabelSample } from './term-governance.tsx'
 import { TermPane } from './terminology.tsx'
 import { localizedName } from '../examples/semantics.ts'
 import { language, searchText } from './i18n/locale.ts'
@@ -611,6 +612,21 @@ export function DeskTools({ w, compact = false }: { w: Control; compact?: boolea
     </div>
   )
 }
+function QueryFeedback({ w }: { w: Control }) {
+  const [open, toggle] = useState(false)
+  const { assets, feedback } = w.board!.terms!
+  return (
+    <details onToggle={(e) => toggle(e.currentTarget.open)}>
+      <summary>反馈这次查询</summary>
+      {open && feedback && (
+        <div className="gl learn">
+          <LabelSample w={w} assets={assets} sample={feedback.sample} feedback />
+        </div>
+      )}
+    </details>
+  )
+}
+
 export function DeskPanel({
   w,
   children,
@@ -682,7 +698,26 @@ export function DeskPanel({
             {board.history.at(-1)?.question}
           </p>
         )}
+      {board?.terms?.optimized && !board.terms.learning && <small>已使用审核通过的匹配方案</small>}
+      {board?.terms?.prompt?.length && (
+        <div className="ws-actions">
+          <small>
+            {board.terms.prompt.includes('miss')
+              ? '没有找到相关知识'
+              : board.terms.prompt.includes('unknown')
+                ? '未识别这条表达'
+                : '你最近多次查询了这条表达'}
+          </small>
+          <button
+            disabled={w.busy}
+            onClick={() => void w.ask(language() === 'en' ? 'Semantic optimization' : '语义优化')}
+          >
+            查看优化建议
+          </button>
+        </div>
+      )}
       {(board?.result || board?.terms?.open) && <Results w={w} />}
+      {board?.terms?.feedback && <QueryFeedback key={board.terms.feedback.sample.id} w={w} />}
       {board?.result && ['records', 'knowledge', 'suggest'].includes(board.result.type) && <Related w={w} />}
       {showingQueue && <Queue w={w} />}
       {children}

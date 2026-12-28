@@ -1,3 +1,5 @@
+import { covers, topic, type Change, type Exposure } from '../examples/semantic-trial.ts'
+import { signals, topicHash } from './semantic-signals.ts'
 import { randomUUID } from 'node:crypto'
 import {
   governanceQuestion,
@@ -20,15 +22,29 @@ import type { Scope } from './workspace-data.ts'
 import type { Recall } from './workspace-query.ts'
 
 export const entry = (q: string) => governanceQuestion(q) || /^(业务术语表|Business glossary)$/i.test(q.trim())
-export function queryTerms(assets: Asset[], turn: Recall, memory?: Knowledge) {
+export function queryTerms(assets: Asset[], turn: Recall, memory?: Knowledge, route?: Change) {
   const q = turn.question
-  const match = resolveTerms(assets, aliasRequest(q)?.subject ?? q)
+  const override =
+    route &&
+    ['records', 'memory', 'knowledge'].includes(turn.intent.type) &&
+    covers(route, q) &&
+    assets.some((a) => a.id === route.target)
+  const match = override
+    ? { ids: [route.target], ambiguous: false }
+    : resolveTerms(assets, aliasRequest(q)?.subject ?? q)
   const open =
+    (!!override && turn.intent.type === 'records' && !/records?|记录|清单/i.test(q)) ||
     termLookup(assets, q) ||
     (match.ambiguous && ['suggest', 'knowledge', 'records', 'memory'].includes(turn.intent.type))
   if (memory && match.ids.length) {
     if (match.ambiguous) memory.matched = []
     else recallTerms(memory, assets, match.ids, turn.intent.type === 'memory' || open)
+  }
+  if (override && memory) {
+    const visible = route.articles.filter((id) =>
+      memory.items.some((i) => i.id === id && i.state === 'published'),
+    )
+    memory.matched = [...new Set([...visible, ...memory.matched])]
   }
   return { match, open }
 }
@@ -49,11 +65,11 @@ export function recallTerms(memory: Knowledge, assets: Asset[], ids: string[], p
   memory.matched = [...new Set([...matches, ...(primary ? [] : memory.matched)])]
 }
 
-function empty(): Counts {
+export function empty(): Counts {
   return { total: 0, resolved: 0, ambiguous: 0, labeled: 0, correct: 0, relevant: 0, retrieved: 0 }
 }
 type Outcome = Omit<Sample, 'id' | 'question'>
-function score(c: Counts, r: Outcome) {
+export function score(c: Counts, r: Outcome) {
   c.total++
   if (r.ambiguous) c.ambiguous++
   else if (r.predicted.length) c.resolved++
@@ -77,14 +93,25 @@ export function report(tx: DB, who: Identity) {
   const principal = tx`space=${space} and issuer=${issuer} and member=${member} and profile=${profile}`
   const scope = tx`${principal} and policy=${policy}`
   return {
-    async observe(turn: Recall, r: Outcome) {
+    async observe(turn: Recall, r: Outcome, exposure?: Exposure) {
       if (entry(turn.question)) return
       const id = randomUUID()
       turn.observation = id
-      await tx`insert into term_observations(space,issuer,member,profile,policy,id,predicted,ambiguous,recalled,edition)
-        values(${space},${issuer},${member},${profile},${policy},${id},${r.predicted},${r.ambiguous},${r.recalled},
+      const phrase = ['records', 'memory', 'knowledge'].includes(turn.intent.type)
+        ? topic(turn.question)
+        : undefined
+      const hash = phrase ? topicHash(who, phrase) : null
+      const [recent] = hash
+        ? await tx`select id from term_observations where ${scope} and topic_hash=${hash}
+        and observed_at>=now()-interval '30 minutes' limit 1`
+        : []
+      const searched = turn.intent.type === 'memory'
+      await tx`insert into term_observations(space,issuer,member,profile,policy,id,predicted,ambiguous,recalled,topic_hash,followup,searched,trial,arm,alternative,edition)
+        values(${space},${issuer},${member},${profile},${policy},${id},${r.predicted},${r.ambiguous},${r.recalled},${hash},${!!recent},${searched},
+        ${exposure?.trial ?? null},${exposure?.arm ?? null},${exposure ? tx.json(exposure.alternative) : null},
         (select count(*) from studio_terms where space=${space} and issuer=${issuer} and state='published'))`
       await tx`delete from term_observations where space=${space} and issuer=${issuer} and observed_at<now()-interval '30 days'`
+      return phrase ? signals({ ...r, followup: !!recent, searched }) : []
     },
     async forget() {
       await tx`delete from term_observations where ${principal}`
@@ -102,7 +129,14 @@ export function report(tx: DB, who: Identity) {
       const [row] = await tx`select batch from term_discovery where ${scope}`
       return row?.batch
     },
-    async label(turns: Recall[], assets: Asset[], id: string, expected: string[], relevant: string[]) {
+    async label(
+      turns: Recall[],
+      assets: Asset[],
+      id: string,
+      expected: string[],
+      relevant: string[],
+      contribution?: string,
+    ) {
       ensure(
         turns.some((t) => t.observation === id),
         '提问已不在当前对话中，请刷新',
@@ -115,7 +149,7 @@ export function report(tx: DB, who: Identity) {
         403,
       )
       const [row] =
-        await tx`update term_observations set expected=${[...new Set(expected)]},relevant=${[...new Set(relevant)]}
+        await tx`update term_observations set expected=${[...new Set(expected)]},relevant=${[...new Set(relevant)]},contributed_phrase=${contribution ?? null}
         where ${scope} and id=${id} and observed_at>=now()-interval '30 days' returning id`
       ensure(row, '提问已不在当前对话中，请刷新', 404)
     },
@@ -124,7 +158,7 @@ export function report(tx: DB, who: Identity) {
       if (!ids.length) return []
       const rows = await tx<
         (Outcome & { id: string })[]
-      >`select id,predicted,ambiguous,recalled,expected,relevant from term_observations
+      >`select id,predicted,ambiguous,recalled,expected,relevant,followup,searched,topic_hash is not null as eligible,contributed_phrase is not null as contributed from term_observations
         where ${scope} and id=any(${ids}::uuid[]) and observed_at>=now()-interval '30 days'`
       const visible = new Set(assets.map((a) => a.id))
       return turns.flatMap((t) => {
@@ -195,18 +229,20 @@ export function catalogStamp(assets: Asset[]) {
 export function replay(
   assets: Asset[],
   a: Asset,
-  text: Translation,
+  text: Translation | undefined,
   v: Scope,
   memory: Knowledge | undefined,
   turns: Recall[],
   samples: Sample[],
   candidate?: Candidate,
+  adjustment?: Change,
+  active: Change[] = [],
 ) {
   const next = [
     ...assets.filter((x) => x.id !== a.id),
-    { ...a, text, label: a.kind === 'concept' ? text.zh.name : a.label },
+    { ...a, text, label: a.kind === 'concept' && text ? text.zh.name : a.label },
   ]
-  const conflicts = collisions(assets, a, text)
+  const conflicts = adjustment || !text ? [] : collisions(assets, a, text)
   const result: Assessment = {
     before: empty(),
     after: empty(),
@@ -224,9 +260,9 @@ export function replay(
   }
   for (const turn of turns.filter((t) => !entry(t.question))) {
     const truth = samples.find((s) => s.id === turn.observation)
-    const run = (catalog: Asset[], c: Counts) => {
+    const run = (catalog: Asset[], c: Counts, route?: Change) => {
       const view = memory && { ...memory, matched: matches(memory.items, turn.question, v, turn.focus) }
-      const { match } = queryTerms(catalog, turn, view)
+      const { match } = queryTerms(catalog, turn, view, route)
       const recalled = view?.matched ?? []
       score(c, {
         predicted: match.ids,
@@ -237,8 +273,18 @@ export function replay(
       })
       return { ids: match.ids.sort(), ambiguous: match.ambiguous, knowledge: recalled.toSorted() }
     }
-    const before = run(assets, result.before),
-      after = run(next, result.after)
+    const current = active.find((plan) => covers(plan, turn.question))
+    const before = run(assets, result.before, current),
+      after = run(adjustment ? assets : next, result.after, current ?? adjustment)
+    if (adjustment && truth) {
+      const right = (o: typeof before) =>
+        truth.expected &&
+        !o.ambiguous &&
+        truth.expected.length === o.ids.length &&
+        truth.expected.every((id) => o.ids.includes(id))
+      const lost = truth.relevant?.some((id) => before.knowledge.includes(id) && !after.knowledge.includes(id))
+      if ((right(before) && !right(after)) || lost) result.regressions = (result.regressions ?? 0) + 1
+    }
     if (fingerprint(before) !== fingerprint(after)) result.changed++
     result.addedArticles += after.knowledge.filter((id) => !before.knowledge.includes(id)).length
     result.lostArticles += before.knowledge.filter((id) => !after.knowledge.includes(id)).length
@@ -254,6 +300,8 @@ export function replay(
     a.version,
     text,
     catalogStamp(assets),
+    adjustment,
+    active,
     turns.map((t) => [t.observation, t.when]),
     samples.map((s) => [s.id, s.expected, s.relevant]),
     result,

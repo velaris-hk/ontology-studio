@@ -31,6 +31,8 @@ export type Counts = {
   retrieved: number
 }
 export type Assessment = {
+  regressions?: number
+  contributed?: number
   before: Counts
   after: Counts
   changed: number
@@ -46,6 +48,10 @@ export type Assessment = {
   candidate?: string
 }
 export type Sample = {
+  contributed?: boolean
+  eligible?: boolean
+  followup?: boolean
+  searched?: boolean
   id: string
   question: string
   predicted: string[]
@@ -56,6 +62,7 @@ export type Sample = {
 }
 export type Issue = { kind: 'duplicate' | 'shared' | 'shape'; ids: string[]; word?: string }
 export type Learning = {
+  tuning?: import('./semantic-trial.ts').Tuning
   batch?: Batch
   issues: Issue[]
   metrics: Counts

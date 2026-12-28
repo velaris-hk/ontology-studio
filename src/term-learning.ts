@@ -15,6 +15,17 @@ import type { Recall } from './workspace-query.ts'
 import { fingerprint } from './implementation.ts'
 
 const cursor = z.string().regex(/^[a-f0-9]{64}$/)
+const labels = {
+  cursor,
+  id: z.uuid(),
+  expected: z.array(z.string().max(160)).max(32),
+  relevant: z.array(z.uuid()).max(32),
+}
+export const feedbackAction = z.strictObject({
+  action: z.literal('rateLookup'),
+  ...labels,
+  contribute: z.boolean(),
+})
 export const learningActions = [
   z.strictObject({ action: z.literal('learning'), cursor }),
   z.strictObject({
@@ -28,10 +39,7 @@ export const learningActions = [
   z.strictObject({ action: z.literal('enrichTerm'), cursor, candidate: z.uuid() }),
   z.strictObject({
     action: z.literal('labelQuery'),
-    cursor,
-    id: z.uuid(),
-    expected: z.array(z.string().max(160)).max(32),
-    relevant: z.array(z.uuid()).max(32),
+    ...labels,
   }),
 ] as const
 type Command = z.infer<(typeof learningActions)[number]>

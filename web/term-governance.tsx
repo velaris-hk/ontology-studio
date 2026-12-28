@@ -9,7 +9,15 @@ import {
   type Sample,
   type Source,
 } from '../examples/learning.ts'
-import { governanceQuestion, localizedName, normalize, phrases, type Asset } from '../examples/semantics.ts'
+import { TuningDesk } from './semantic-tuning.tsx'
+import {
+  optimizeQuestion,
+  governanceQuestion,
+  localizedName,
+  normalize,
+  phrases,
+  type Asset,
+} from '../examples/semantics.ts'
 import { language, t } from './i18n/locale.ts'
 import { asFile } from './material-file.ts'
 import { usePage } from './page-list.tsx'
@@ -49,6 +57,7 @@ export function Impact({ report: r }: { report: Assessment }) {
         <h4>查询回放结果</h4>
         <Origins items={r.sources} />
       </div>
+      {!!r.contributed && <small>含主动分享的短语回放 · {r.contributed}</small>}
       {r.ai && <small>含本机模型建议，请核对业务含义。</small>}
       {r.conflicting && <p>来源中存在不同口径，请对照原定义核实。</p>}
       {r.collisions > 0 && (
@@ -92,7 +101,11 @@ export function Impact({ report: r }: { report: Assessment }) {
               <b>{rate(r.after[n], r.after[d])}</b>
             </div>
           ))}
-          <small>同一批个人提问在当前授权知识上回放。破折号表示没有可评分样本。</small>
+          <small>
+            {r.contributed
+              ? '用个人提问和分享的短语回放。破折号表示没有可评分样本。'
+              : '同一批个人提问在当前授权知识上回放。破折号表示没有可评分样本。'}
+          </small>
         </>
       ) : (
         <p>还没有可回放的历史提问，暂时无法估算影响。</p>
@@ -143,7 +156,19 @@ function ReviewSamples({ w, view, assets }: { w: Control; view: Learning; assets
     </>
   )
 }
-function LabelSample({ w, assets, sample: s }: { w: Control; assets: Asset[]; sample: Sample }) {
+export function LabelSample({
+  w,
+  assets,
+  sample: s,
+  feedback,
+}: {
+  w: Control
+  assets: Asset[]
+  sample: Sample
+  feedback?: boolean
+}) {
+  const phrase = feedback ? w.board?.terms?.feedback?.shareable : undefined
+  const [share, consent] = useState(!!s.contributed)
   const [expected, set] = useState(s.expected ?? [])
   const [relevant, add] = useState(s.relevant ?? [])
   const [none, mark] = useState(s.expected?.length === 0)
@@ -211,11 +236,28 @@ function LabelSample({ w, assets, sample: s }: { w: Control; assets: Asset[]; sa
         />
         这次不应识别到资产
       </label>
+      {phrase && (
+        <label className="learn-check">
+          <input type="checkbox" checked={share} onChange={(e) => consent(e.target.checked)} />
+          <span>
+            向术语管理员分享这条短语和标注 · <b translate="no">{phrase}</b>
+          </span>
+        </label>
+      )}
       <div className="ws-actions">
         <button
           className="primary"
           disabled={w.busy || (!expected.length && !none)}
-          onClick={() => void w.run({ action: 'labelQuery', id: s.id, expected, relevant })}
+          onClick={() =>
+            void w.run({
+              ...(feedback
+                ? { action: 'rateLookup', contribute: !!phrase && share }
+                : { action: 'labelQuery' }),
+              id: s.id,
+              expected,
+              relevant,
+            })
+          }
         >
           保存标注
         </button>
@@ -388,7 +430,13 @@ export function Governance({
   const { assets, learning } = w.board!.terms!,
     view = learning!,
     batch = view.batch
-  const [tab, open] = useState(view.editor ? 'discover' : 'quality')
+  const [tab, open] = useState(
+    optimizeQuestion(w.board!.history.at(-1)?.question ?? '')
+      ? 'optimize'
+      : view.editor
+        ? 'discover'
+        : 'quality',
+  )
   const [editing, choose] = useState('')
   const selected = batch?.items.find((c) => c.id === editing)
   const [rerun, upload] = useState(false)
@@ -425,8 +473,13 @@ export function Governance({
             <button disabled={w.busy} aria-pressed={tab === 'quality'} onClick={() => open('quality')}>
               识别与召回
             </button>
+            <button disabled={w.busy} aria-pressed={tab === 'optimize'} onClick={() => open('optimize')}>
+              持续优化
+            </button>
           </div>
-          {tab === 'quality' ? (
+          {tab === 'optimize' && view.tuning ? (
+            <TuningDesk w={w} data={view.tuning} impact={(report) => <Impact report={report} />} />
+          ) : tab === 'quality' ? (
             <ReviewSamples w={w} view={view} assets={assets} />
           ) : tab === 'issues' ? (
             <>

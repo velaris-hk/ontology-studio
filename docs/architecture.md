@@ -2,6 +2,8 @@
 
 [English introduction](../README.md) · [Simplified Chinese](%E9%A1%B9%E7%9B%AE%E5%AF%BC%E8%AF%BB.md) · [Checks for contributors and AI assistants](../AGENTS.md)
 
+[Semantic optimization](semantic-optimization.md) reads [query signals](../src/semantic-signals.ts) and optional [local recommendations](../src/semantic-advice.ts). The [trial service](../src/semantic-tuning.ts) replays proposals, checks evidence and records independent decisions. The [query router](../src/semantic-experiment.ts) evaluates the assigned answer and the alternative under the same permissions. The [panel](../web/semantic-tuning.tsx) separates trial results from post-rollout monitoring. See [trial storage](../db/038-semantic-trials.sql) and [optional contributions](../db/039-semantic-feedback.sql).
+
 [Term governance](term-governance.md) adds a private candidate batch and query observations in [migration 037](../db/037-term-learning.sql). The [reader](../integrations/modeling/terminology.py) and [discovery service](../src/term-discovery.ts) run outside the workspace lock. The [governance service](../src/term-learning.ts) and [replay logic](../src/term-impact.ts) reuse the live resolver. The [panel](../web/term-governance.tsx) routes approved changes through the existing glossary.
 
 The [business glossary](terminology.md) connects the [resolver](../examples/semantics.ts) and [scoped catalog](../src/semantics.ts) to the existing conversation and [review panel](../web/terminology.tsx). [Migration 036](../db/036-terminology.sql) stores proposed and approved terms separately from records, rule programs and knowledge editions.

@@ -1,0 +1,102 @@
+.opt,
+.opt-block,
+.opt .opt-metrics {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.opt .opt-counts,
+.opt .opt-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.opt .opt-counts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-block: 1px solid var(--rule);
+  padding: 14px 0;
+  align-items: start;
+}
+.opt .opt-counts b {
+  display: block;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  color: var(--accent);
+}
+.opt .opt-list {
+  display: grid;
+  gap: 6px;
+}
+.cc .ws-panel .gl .opt-idea {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 18px minmax(0, 1fr);
+  align-items: center;
+  cursor: pointer;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 12px;
+  gap: 10px;
+  color: #213754;
+  font-size: 14px;
+}
+.cc .ws-panel .gl .opt-idea:has(:checked) {
+  background: #f0f5ff;
+  border-color: #97b3e9;
+}
+.cc .ws-panel .gl .opt-idea input {
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  accent-color: var(--accent);
+}
+.opt-idea small {
+  display: block;
+  margin-top: 4px;
+}
+.opt-block {
+  padding-block: 6px;
+}
+.opt .opt-trial + .opt-trial {
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+.opt .opt-metrics {
+  background: #f2f6fc;
+  font-size: 14px;
+  border-radius: 12px;
+  padding: 14px;
+  gap: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.opt .opt-metrics .learn-line > * {
+  text-align: left;
+}
+.opt .opt-fields {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+.opt summary {
+  padding-block: 6px;
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 14px;
+}
+.opt .opt-fields select,
+.opt textarea {
+  min-width: 0;
+  width: 100%;
+}
+@media (max-width: 750px) {
+  .opt .opt-counts,
+  .opt .opt-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .opt .opt-fields label:first-child {
+    grid-column: 1/-1;
+  }
+  .cc .ws-panel .gl .opt-idea {
+    gap: 6px;
+    padding: 10px;
+  }
+}

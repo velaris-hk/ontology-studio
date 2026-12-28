@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { governanceQuestion } from '../examples/semantics.ts'
 import { terminology, termActions } from './semantics.ts'
-import { learningCommand, permissions } from './term-learning.ts'
+import { topic } from '../examples/semantic-trial.ts'
+import { learningCommand, feedbackAction, permissions } from './term-learning.ts'
 import { analyzeTerms } from './term-discovery.ts'
-import { queryTerms, entry, report, catalogStamp } from './term-impact.ts'
+import { tuningActions, tuningCommand, tune } from './semantic-tuning.ts'
+import { routeQuery } from './semantic-experiment.ts'
+import { recommend } from './semantic-advice.ts'
+import { entry, report, catalogStamp } from './term-impact.ts'
 import type { Batch } from '../examples/learning.ts'
 import { goalActions, isGoal, objectives } from './objectives.ts'
 import { planningActions, planExperiments, recordPlans, dismiss } from './experiment-planner.ts'
@@ -32,6 +36,8 @@ const draft = z.strictObject({
 })
 const input = z.discriminatedUnion('action', [
   ...knowledgeActions,
+  feedbackAction,
+  ...tuningActions,
   ...termActions,
   ...planningActions,
   ...goalActions,
@@ -131,8 +137,10 @@ export async function desk(
   )
   const x = input.parse(body)
   assertSafe(x.action === 'discoverTerms' ? x.files.map((f) => f.name) : x)
-  const termCommand =
-    x.action === 'submitTerm' || x.action === 'decideTerm' || x.action === 'previewTerm' || learningCommand(x)
+  const tuning = tuningCommand(x) ? x : undefined
+  const termCommand = tuning
+    ? { action: 'learning' as const, cursor: tuning.cursor }
+    : x.action === 'submitTerm' || x.action === 'decideTerm' || x.action === 'previewTerm' || learningCommand(x)
       ? x
       : undefined
   const issuer = u.identity.issuer
@@ -277,6 +285,7 @@ export async function desk(
           x.action === 'planExperiments' ||
           x.action === 'dismissExperiment' ||
           termCommand ||
+          x.action === 'rateLookup' ||
           command) &&
         turns.length
       ) {
@@ -320,7 +329,7 @@ export async function desk(
           '修订或案件已变化，请重新回放',
         )
       }
-      if (tools.includes('records') || termCommand) {
+      if (tools.includes('records') || termCommand || x.action === 'rateLookup') {
         guard('records')
         if (scan)
           ensure((await report(tx, who).latest())?.id === scan.prior, '候选批次已变化，请重新打开术语治理')
@@ -337,11 +346,46 @@ export async function desk(
           scan?.batch,
         )
         if (scan) ensure(catalogStamp(terms.assets) === scan.stamp, '业务定义或术语版本已变化，请刷新')
+        if (terms.learning)
+          terms.learning.tuning = await tune(
+            tx,
+            who,
+            p,
+            u.actor.id,
+            terms.assets,
+            v,
+            result.memory,
+            turns,
+            terms.learning,
+            tuning,
+          )
         result.terms = terms
         const turn = turns.at(-1)
+        if (x.action === 'rateLookup') {
+          ensure(
+            !terms.canLearn &&
+              turn?.observation === x.id &&
+              !!topic(turn.question) &&
+              ['records', 'memory', 'knowledge'].includes(turn.intent.type),
+            '提问已不在当前对话中，请刷新',
+            404,
+          )
+          ensure(!x.contribute || tools.includes('share'), '当前身份未获此操作权限', 403)
+          const phrase = x.contribute ? topic(turn.question) : undefined
+          if (phrase) assertSafe(phrase)
+          await report(tx, who).label([turn], terms.assets, x.id, x.expected, x.relevant, phrase)
+        }
         if (turn && result.result) {
           const q = turn.question
-          const { match, open } = queryTerms(terms.assets, turn, result.memory)
+          const { match, open, optimized, exposure } = await routeQuery(
+            tx,
+            who,
+            terms.assets,
+            turn,
+            result.memory,
+            x.action === 'ask',
+          )
+          terms.optimized = optimized || undefined
           terms.match = match
           terms.open = open || !!termCommand
           if (open) {
@@ -351,12 +395,28 @@ export async function desk(
             result.result = answer(v, tools, turn.intent, q, prior, match.ids)
             if (x.action === 'ask') turn.focus = result.result.focus
           }
-          if (x.action === 'ask')
-            await report(tx, who).observe(turn, {
-              predicted: match.ids,
-              ambiguous: match.ambiguous,
-              recalled: result.memory?.matched ?? [],
-            })
+          if (x.action === 'ask') {
+            const flags = await report(tx, who).observe(
+              turn,
+              {
+                predicted: match.ids,
+                ambiguous: match.ambiguous,
+                recalled: result.memory?.matched ?? [],
+              },
+              exposure,
+            )
+            if (terms.canLearn && flags?.length) terms.prompt = flags
+          }
+        }
+        if (
+          !terms.canLearn &&
+          turn?.observation &&
+          terms.assets.length &&
+          ['ask', 'rateLookup', 'status'].includes(x.action)
+        ) {
+          const [sample] = await report(tx, who).samples([turn], terms.assets)
+          if (sample?.eligible)
+            terms.feedback = { sample, shareable: tools.includes('share') ? topic(turn.question) : undefined }
         }
         if (termCommand) terms.open = true
       }
@@ -374,6 +434,23 @@ export async function desk(
       return result
     })
   const data = await execute()
+  if (x.action === 'suggestOptimization') {
+    const { assets, learning } = data.terms!
+    const advice = await recommend(assets, learning!.tuning!.ideas)
+    const fresh = await execute()
+    ensure(catalogStamp(fresh.terms!.assets) === catalogStamp(assets), '业务定义或术语版本已变化，请刷新')
+    const current = fresh.terms!.learning!.tuning!
+    current.model = advice ? 'unresolved' : 'unavailable'
+    for (const i of current.ideas) {
+      const hint = advice?.get(i.key)
+      if (hint && !i.target && !i.conflict && fresh.terms!.assets.some((a) => a.editable && a.id === hint)) {
+        i.target = hint
+        i.why = 'model'
+        current.model = 'used'
+      }
+    }
+    return fresh
+  }
   if (x.action === 'enrichTerm') {
     const { assets, learning } = data.terms!
     const batch = learning!.batch!

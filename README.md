@@ -4,11 +4,11 @@
 
 Ontology Studio turns documents and tables into a model of business objects, relationships and rules. Trace a record back to its source, test a proposed change in a visual workflow and ask a second person to review it before publication.
 
-**[New in v0.41.0](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.41.0)** · [Term governance](docs/term-governance.md) finds new expressions in documents, spreadsheets and your recent questions. Replay the same queries with a proposed alias, check lost matches and ask a colleague to review the change.
+**[New in v0.42.0](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.42.0)** · [Semantic optimization](docs/semantic-optimization.md) flags missed expressions, repeat queries, knowledge gaps and incorrect matches. Replay a suggested change, test it with a small group and ask a second person to approve a rollout or rollback.
 
-![Candidate terms for refund receipts, return parcels and cost allocation](docs/v0.41/governance-en.png)
+![A reviewer comparing the original and proposed matches in Changqing Manufacturing](docs/v0.42/trial-en.png)
 
-*Haohu Retail with an [example CSV](docs/examples/term-governance.csv). [See the same view in Simplified Chinese](docs/v0.41/governance-zh-CN.png) or [open a refund receipt](docs/v0.40/glossary-en.png).*
+*Two-person dry run. The trial identified a machine where the control found no match. [See the same trial in Simplified Chinese](docs/v0.42/trial-zh-CN.png) or [explore candidate terms in Haohu Retail](docs/v0.41/governance-en.png).*
 
 ## Try it locally
 
@@ -24,6 +24,10 @@ pnpm start
 Open the [English workspace](http://127.0.0.1:39850/?lang=en#center). On a fresh install, the [default address](http://127.0.0.1:39850/) opens an empty workspace in Simplified Chinese. Select **EN** in the header for English or **ZH** for Simplified Chinese. Studio remembers your choice in this browser.
 
 Try asking **Which records are missing links?** The answer counts only records you can access. In a blank workspace, try **Machine has ID, name and hours. Machine belongs to Workshop. Workshop has name.** Select **Generate preview** to inspect the [proposed model](docs/v0.39/preview-en.png) before submitting anything for review.
+
+### Test a new expression with a small group
+
+After installing Changqing Manufacturing, ask **Define industrial machinery**. Open **View suggestions** or enter **Semantic optimization**. A model administrator can group synonyms, replay previous questions and submit a trial. Members can label their own results. Reviewers compare recognition and knowledge recall across both groups and track regressions after rollout. See the [trial guide and sample requirements](docs/semantic-optimization.md).
 
 ### Teach the glossary a new expression
 
@@ -100,6 +104,8 @@ See the [code map](docs/architecture.md), [workspace navigation](docs/workspace.
 ```sh
 pnpm check
 pnpm build
+pnpm test:semantic-optimization
+pnpm test:semantic-optimization:ui
 pnpm test:learning
 pnpm test:learning:ui
 pnpm test:semantics

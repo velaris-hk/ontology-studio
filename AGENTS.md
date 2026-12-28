@@ -8,6 +8,7 @@ Run from the repository root with Node 24+, pnpm 9.15.4, Python 3.10+ and Postgr
 
 | Change | Start reading | Run |
 | --- | --- | --- |
+| [Semantic optimization](docs/semantic-optimization.md) | `src/semantic-*.ts`, `examples/semantic-trial.ts`, `web/semantic-tuning.tsx` and migrations 038 and 039 | Run `pnpm test:semantic-optimization` and `pnpm test:semantic-optimization:ui` before the glossary checks. Keep membership stable across languages, preserve personal history boundaries and test both serving paths, approval and rollback. |
 | [Term governance](docs/term-governance.md) | `src/term-*.ts`, `integrations/modeling/terminology.py`, `web/term-governance.tsx` and migration 037 | Install local readers, run `pnpm test:learning` and `pnpm test:learning:ui`, then the glossary checks. Use synthetic sources. Keep individual queries private and distinguish coverage from labeled accuracy. |
 | [Business glossary](docs/terminology.md) | `examples/semantics.ts`, `src/semantics.ts`, `web/terminology.tsx`, `solutions/terminology.ts` and migration 036 | Run `pnpm test:semantics` and `pnpm test:semantics:ui`, then enterprise, center, dialogue and language suites. Preserve the original source, scope, stable reference and independent decision. |
 | [Interface and assistant languages](docs/language.md) | `web/i18n/`, `src/response-language.ts`, `src/config-center.ts` and `src/studio-worker.ts` | Run `pnpm test:language`, `pnpm test:dialogue` and their `:ui` suites. Keep display text out of executable proposals and verify original inputs, evidence and decisions. |

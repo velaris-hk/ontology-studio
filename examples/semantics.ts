@@ -34,6 +34,9 @@ export type Asset = {
 }
 export type Resolution = { ids: string[]; ambiguous: boolean }
 export type Terms = {
+  feedback?: { sample: import('./learning.ts').Sample; shareable?: string }
+  prompt?: import('./semantic-trial.ts').Signal[]
+  optimized?: boolean
   canLearn?: boolean
   learning?: import('./learning.ts').Learning
   assets: Asset[]
@@ -136,7 +139,10 @@ export function aliasRequest(text: string) {
   if (name && subject)
     return { name, subject, lang: /\p{Script=Han}/u.test(name) ? ('zh' as const) : ('en' as const) }
 }
+export const optimizeQuestion = (q: string) =>
+  /^(?:(?:打开|查看|进入)?(?:企业)?语义(?:持续)?优化(?:中心)?|(?:open )?semantic optimization)$/i.test(q.trim())
 export const governanceQuestion = (q: string) =>
+  optimizeQuestion(q) ||
   /^(?:(?:打开|进入|查看)?(?:企业)?术语治理(?:中心)?|(?:open )?term governance)$/i.test(q.trim())
 export function glossaryQuestion(q: string) {
   return (
