@@ -255,6 +255,9 @@ export function trackImpact(rows: Observation[], forecast: Impact): FollowUp {
 
 // Only coarse, fixed signals and counts leave the tenant. The model cannot set any numeric estimate.
 export async function recommendImpact(i: Impact, send: typeof fetch) {
+  return (await impactAdvice(i, send)).advice
+}
+export async function impactAdvice(i: Impact, send: typeof fetch) {
   const { before: b, projected: p } = i
   ensure(b.cases, '暂无历史样本')
   const direction = (a: number | null, c: number | null) =>
@@ -272,12 +275,13 @@ export async function recommendImpact(i: Impact, send: typeof fetch) {
     contribution: '保持原案签收值',
     smallSample: b.cases < 10,
   }
-  const { value } = await askModel(
-    '你是业务审核助手。根据历史案件回放的覆盖情况和指标变化方向，提出一条发布前优化建议和一个发布后观察点。只是情景假设，不得推断因果、编造数据、金额或业务字段，不得代替审核。用简体中文，只返回 JSON {"advice":"建议"}，限 100 字。',
+  const { value, display } = await askModel(
+    '你是业务审核助手。根据历史案件回放的覆盖情况和指标变化方向，提出一条发布前优化建议和一个发布后观察点。只是情景假设，不得推断因果、编造数据、金额或业务字段，不得代替审核。只返回 JSON {"advice":"建议"}，限 100 字。',
     JSON.stringify(body),
     z.strictObject({ advice: z.string().trim().min(6).max(120) }),
     send,
+    'dialogue',
   )
-  assertSafe(value)
-  return value.advice
+  assertSafe({ value, display })
+  return { advice: value.advice, ...(display?.advice ? { display: display.advice } : {}) }
 }

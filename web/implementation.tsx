@@ -1,3 +1,4 @@
+import { count, language, t } from './i18n/locale.ts'
 import { useRef, useState } from 'react'
 import { feedKinds } from '../examples/feeds.ts'
 import { FolderUp, ScanSearch, History, Search, ChevronRight, X } from 'lucide-react'
@@ -281,14 +282,14 @@ export function Evidence({ data: x, compact = false }: { data: Discovery; compac
           <summary>资料出处 · {x.files.length} 个文件</summary>
           {x.files.map((f, i) => (
             <div key={f.name}>
-              <b>
+              <b translate="no">
                 {i + 1}　{f.name}
               </b>
               {x.clauses
                 .filter((t) => t.file === i)
                 .map((t, j) => (
                   <p key={j}>
-                    <strong>{t.at}</strong>　{t.text}
+                    <strong translate="no">{t.at}</strong>　<span translate="no">{t.text}</span>
                   </p>
                 ))}
             </div>
@@ -349,26 +350,34 @@ function Batch({ batch: b, title, reference }: { batch: Replay['history']; title
     (t) =>
       filter === 'all' || (filter === 'skipped' ? !!t.issue : !t.issue && t.before.join() !== t.after.join()),
   )
+  const en = language() === 'en'
   const max = Math.max(1, ...b.byNode.flatMap((t) => [t.before, t.after]))
   return (
     <details className="impl-batch" name="history-batch">
       <summary>
         <span>
-          {title} · {b.total} 份
+          {title} · {en ? count(b.total, 'case') : b.total + ' 份'}
         </span>
         <b>
-          {b.before} → {b.after} 次
+          {b.before} → {b.after}
+          {en ? '' : ' 次'}
         </b>
-        <strong>{b.changed} 份变化</strong>
-        {!!b.skipped && <span className="impl-skip">{b.skipped} 份跳过</span>}
+        <strong>{en ? `${b.changed} changed` : `${b.changed} 份变化`}</strong>
+        {!!b.skipped && (
+          <span className="impl-skip">{en ? `${b.skipped} skipped` : `${b.skipped} 份跳过`}</span>
+        )}
       </summary>
       <small>
-        可比 {b.compared} / {b.total} · 原生 {b.native} · Agent {b.agent} · 跳过 {b.skipped}
+        {en
+          ? `Comparable cases ${b.compared} / ${b.total} · Native workflow ${b.native} · Agent ${b.agent} · Skipped ${b.skipped}`
+          : `可比 ${b.compared} / ${b.total} · 原生 ${b.native} · Agent ${b.agent} · 跳过 ${b.skipped}`}
       </small>
       <p>
-        {reference}，补证触发共{' '}
+        {reference}
+        {en ? ' · Evidence requests ' : '，补证触发共 '}
         <strong>
-          {b.before} → {b.after} 次
+          {b.before} → {b.after}
+          {en ? '' : ' 次'}
         </strong>
       </p>
       {b.byNode.map((t) => (
@@ -386,7 +395,11 @@ function Batch({ batch: b, title, reference }: { batch: Replay['history']; title
       ))}
       <div>
         <h3>逐单对照</h3>
-        <select aria-label={title + '筛选'} value={filter} onChange={(e) => set(e.target.value)}>
+        <select
+          aria-label={en ? 'Filter ' + t(title) : title + '筛选'}
+          value={filter}
+          onChange={(e) => set(e.target.value)}
+        >
           <option value="changed">有变化 ({b.changed})</option>
           <option value="skipped">跳过 ({b.skipped})</option>
           <option value="all">全部 ({b.total})</option>

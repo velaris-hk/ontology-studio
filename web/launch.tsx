@@ -1,4 +1,4 @@
-import { language } from './i18n/locale.ts'
+import { language, t as caption, count } from './i18n/locale.ts'
 import { Composition } from './composition.tsx'
 import { asFile } from './material-file.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -66,7 +66,7 @@ function ReportList({ steps }: { steps: Step[] }) {
         <div key={m.alias}>
           <Check size={16} />
           <strong>{m.pin.title}</strong>
-          <span>{r?.items.map((i) => i.label + ' ' + i.value).join('　') || '已完成'}</span>
+          <span>{r?.items.map((i) => caption(i.label) + ' ' + i.value).join(' · ') || '已完成'}</span>
           {r?.warnings.map((w) => (
             <p key={w}>{w}</p>
           ))}
@@ -75,7 +75,9 @@ function ReportList({ steps }: { steps: Step[] }) {
     </div>
   )
 }
-function Preview({ b }: { b: Blueprint }) {
+function Preview({ b, imported }: { b: Blueprint; imported: boolean }) {
+  const en = language() === 'en'
+  const label = (s: string | undefined) => s && (imported ? s : caption(s))
   const [index, set] = useState(0)
   const name = (id: string) => b.definition.types.find((t) => t.key === id)?.label
   return (
@@ -85,21 +87,23 @@ function Preview({ b }: { b: Blueprint }) {
         <div>
           {b.definition.types.map((t) => (
             <p key={t.key}>
-              <b>{t.label}</b>　
-              {t.fields
-                .map(
-                  (f) =>
-                    f.label +
-                    '（' +
-                    { integer: '整数', string: '文本', boolean: '是非', money: '分' }[f.type] +
-                    '）',
-                )
-                .join('、')}
+              <b translate="no">{label(t.label)}</b>
+              {' · '}
+              <span translate="no">
+                {t.fields
+                  .map((f) => {
+                    const type = en
+                      ? { integer: 'Integer', string: 'Text', boolean: 'Boolean', money: 'CNY cents' }[f.type]
+                      : { integer: '整数', string: '文本', boolean: '是非', money: '分' }[f.type]
+                    return label(f.label) + (en ? ' (' + type + ')' : '（' + type + '）')
+                  })
+                  .join(en ? ', ' : '、')}
+              </span>
             </p>
           ))}
           {b.definition.links.map((l) => (
-            <p key={l.key}>
-              {name(l.from)}　<b>{l.label}</b>　{name(l.to)}
+            <p key={l.key} translate="no">
+              {label(name(l.from))}　<b translate="no">{label(l.label)}</b>　{label(name(l.to))}
             </p>
           ))}
         </div>
@@ -120,14 +124,14 @@ function Preview({ b }: { b: Blueprint }) {
           <summary>核对记录、关联和可见范围 · {b.nodes.length}</summary>
           {b.nodes.slice(index, index + 5).map((n) => (
             <div key={n.code}>
-              <strong>
+              <strong translate="no">
                 {n.code}　{n.title}
               </strong>
               　{n.audience === 'finance' ? '财务可见' : '业务可见'}
-              <p>
+              <p translate="no">
                 {n.locator}　{n.excerpt}
               </p>
-              <p>
+              <p translate="no">
                 {Object.entries(n.values)
                   .map(
                     ([k, v]) =>
@@ -141,7 +145,7 @@ function Preview({ b }: { b: Blueprint }) {
               {b.edges
                 .filter((e) => e.from === n.code)
                 .map((e) => (
-                  <p key={JSON.stringify(e)}>
+                  <p key={JSON.stringify(e)} translate="no">
                     {b.definition.links.find((l) => l.key === e.relation)?.label} → {e.to}　{e.basis}
                   </p>
                 ))}
@@ -360,7 +364,9 @@ function Workspace({
                   {['对象类型', '关系类型', '记录'].map((label, i) => (
                     <button key={i} aria-pressed={focus === i} onClick={() => layer(i)}>
                       <b>{counts[i]}</b>
-                      {language() === 'en' && counts[i] === 1 ? ['Object type', 'Link type', 'Record'][i] : label}
+                      {language() === 'en' && counts[i] === 1
+                        ? ['Object type', 'Link type', 'Record'][i]
+                        : label}
                     </button>
                   ))}
                 </div>
@@ -418,7 +424,11 @@ function Workspace({
                   正在核验工作区和模块结果…
                 </div>
               )}
-              {r?.state === 'rejected' && <p>上一份申请已退回 · {r.reason}</p>}
+              {r?.state === 'rejected' && (
+                <p>
+                  上一份申请已退回 · <span translate="no">{r.reason}</span>
+                </p>
+              )}
               {page === 'new' && !open && (
                 <>
                   {!d.access.choices.some((c) => c.key === 'reviewer') &&
@@ -456,7 +466,7 @@ function Workspace({
                     {files.map((file, i) => (
                       <button key={i} onClick={() => attach(files.filter((_, j) => j !== i))}>
                         <X size={14} />
-                        {file.name}
+                        <span translate="no">{file.name}</span>
                       </button>
                     ))}
                     <div className="launch-line">
@@ -550,13 +560,18 @@ function Workspace({
                               : '仅安装模型'
                             : '根据需求和资料建模'}
                         </h3>
+                        <p className="launch-summary">
+                          {language() === 'en'
+                            ? `${r.state === 'pending' ? 'Review' : 'Proposed model'} · ${count(b.definition.types.length, 'object type')}, ${count(b.definition.links.length, 'relationship')} and ${count(b.nodes.length, 'record')}. ${r.state === 'pending' ? 'Check the source data and access before approving.' : 'No changes have been published.'}`
+                            : `${r.state === 'pending' ? '待审核' : '建模建议'} · ${b.definition.types.length} 类对象、${b.definition.links.length} 种关系、${b.nodes.length} 条记录。${r.state === 'pending' ? '请核对资料和可见范围后再批准。' : '尚未发布任何变更。'}`}
+                        </p>
                         {r.body?.materials && (
-                          <p>
+                          <p translate="no">
                             {r.body.materials.question}　{r.body.materials.files.map((f) => f.name).join('、')}
                           </p>
                         )}
                         <ReportList steps={r.body!.steps} />
-                        <Preview b={b} />
+                        <Preview b={b} imported={!!r.body?.materials} />
                       </>
                     )
                   )}

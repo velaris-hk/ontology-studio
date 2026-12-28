@@ -53,6 +53,7 @@ import { routingCatalog } from './routing.ts'
 import { consume } from './rule-gateway.ts'
 import { editRules, ruleState } from './rulebook.ts'
 import { createJob, changeJob, modelingState, recoverJobs } from './modeling.ts'
+import { withLanguage } from './response-language.ts'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -720,7 +721,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     }
   }
 }
-const app = createServer((req, res) => hostRequest.run({}, () => handleRequest(req, res)))
+const app = createServer((req, res) =>
+  withLanguage(req.headers['x-studio-language'], () => hostRequest.run({}, () => handleRequest(req, res))),
+)
 app.listen(port, '127.0.0.1', () => console.log('Ontology Studio', base))
 let draining: Promise<void> | undefined
 process.once('SIGTERM', () => {

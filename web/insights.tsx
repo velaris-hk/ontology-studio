@@ -1,3 +1,4 @@
+import { assistantText } from './i18n/dialogue.ts'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, ChevronRight, RefreshCw, ScanLine } from 'lucide-react'
 import type { Decision, InsightReport } from '../src/insights.ts'
@@ -147,7 +148,7 @@ export function DecisionSummary({ decision: d }: { decision: Decision }) {
       <Benefits option={d.option} />
       <details>
         <summary>洞察依据 · {scope(d.metrics)}</summary>
-        {d.advice && <p>模型推测 · {d.advice.value.hypothesis}</p>}
+        {d.advice && <p>模型推测 · {assistantText(d.advice.value.hypothesis, d.advice.display?.hypothesis)}</p>}
         <Findings data={d.metrics} />
         <small>收益按同一批案卷比较生效规则与建议。下方历史回放以各案当时的实际补证为基准。</small>
       </details>
@@ -310,8 +311,8 @@ export function Insights({
           {ai ? (
             <div className="ins-advice">
               <b>AI 推测 · {focus[ai.value.focus]}</b>
-              <p>{ai.value.hypothesis}</p>
-              <p>{ai.value.next}</p>
+              <p>{assistantText(ai.value.hypothesis, ai.display?.hypothesis)}</p>
+              <p>{assistantText(ai.value.next, ai.display?.next)}</p>
               <small>{ai.receipt.model} · 仅使用汇总指标</small>
             </div>
           ) : (

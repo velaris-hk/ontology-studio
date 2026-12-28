@@ -34,6 +34,7 @@ import { audit, type Pool, type DB } from './db.ts'
 import { lock } from './catalog.ts'
 import { ensure } from './shared.ts'
 import { provider } from './model-gateway.ts'
+import { joined, responseLanguage } from './response-language.ts'
 import { interpret, type Turn, resultSchema } from './config-language.ts'
 import { applyBundle, context } from './config-runtime.ts'
 import type { Access } from './access.ts'
@@ -210,7 +211,16 @@ export async function center(
       const { background, ...safe } = x
       ensure(supportsJobs(a) && provider(), '当前工作区不可后台生成方案', 403)
       return db.begin(async (tx) =>
-        enqueue(tx, s, a, verb, enginesEnabled(s, a, !!c), safe, reference ?? undefined, background),
+        enqueue(
+          tx,
+          s,
+          a,
+          verb,
+          enginesEnabled(s, a, !!c),
+          { ...safe, _language: responseLanguage() },
+          reference ?? undefined,
+          background,
+        ),
       )
     }
     const turns: Turn[] = [...(prior?.body.turns ?? []), { who: 'user', text: x.text }]
@@ -241,6 +251,7 @@ export async function center(
     const receipts = [...(prior?.body.receipts ?? [])]
     if (router?.receipt) receipts.push(router.receipt)
     let value
+    let display = router?.display
     if (router?.value.mode === 'ask') {
       value = { questions: [router.value.question] }
     } else if (index && router?.value.mode === 'edit') {
@@ -252,6 +263,7 @@ export async function center(
       const proposal = await interpret(vocabulary, turns, send, discovery ? modelInput(discovery) : undefined)
       receipts.push(proposal.receipt)
       value = proposal.value
+      display = proposal.display
     }
     const receipt = receipts.at(-1)!
     if (x.previous && !prior) turns.unshift({ who: 'assistant', text: '上次查询 · ' + x.previous.question })
@@ -262,7 +274,7 @@ export async function center(
           turns.some(
             (t) =>
               t.who === 'user' &&
-              /(授权给|仅可|只看|只能|授予|调整权限|更改权限|修改权限|限制|空闲|访问范围|grant|restrict)/i.test(
+              /(授权给|仅可|只看|只能|授予|调整权限|更改权限|修改权限|限制|空闲|访问范围|grant|restrict|limit access)/i.test(
                 t.text,
               ),
           ),
@@ -271,10 +283,16 @@ export async function center(
       )
     }
     const stage = 'questions' in value ? 'clarifying' : 'draft'
-    turns.push({ who: 'assistant', text: 'questions' in value ? value.questions.join('\n') : value.summary })
+    const reply = 'questions' in value ? joined(display?.questions) : display?.summary
+    turns.push({
+      who: 'assistant',
+      text: 'questions' in value ? value.questions.join('\n') : value.summary,
+      ...(reply ? { display: reply } : {}),
+    })
     const body = {
       base,
       turns,
+      ...(display ? { display } : {}),
       value,
       ...(discovery ? { discovery } : {}),
       ...(stage === 'draft' && (job ? job.engines : enginesEnabled(s, a, !!c))
@@ -304,7 +322,10 @@ export async function center(
           ref: created,
           phase: waiting ? 'interpret' : 'simulate',
           title: 'title' in value ? value.title : x.text.slice(0, 65),
-          question: 'questions' in value ? { kind: 'clarify', message: value.questions.join('\n') } : undefined,
+          question:
+            'questions' in value
+              ? { kind: 'clarify', message: value.questions.join('\n'), ...(reply ? { display: reply } : {}) }
+              : undefined,
         })
       } else if (body.dispatch)
         await enqueue(tx, s, a, 'validate', true, { text: 'title' in value ? value.title : x.text }, created)

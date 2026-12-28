@@ -1,3 +1,5 @@
+import type { Presentation } from '../src/response-language.ts'
+import { assistantText, simulationReport, reviewSummary } from './i18n/dialogue.ts'
 import { count, language, t as localize } from './i18n/locale.ts'
 import { Launch } from './launch.tsx'
 import { goalQuestion } from '../examples/objectives.ts'
@@ -66,6 +68,7 @@ type Plan = {
     differences?: Difference[]
     base: { model: number; rules: number | null; access: number; flow: string | null; org: number }
     turns: Turn[]
+    display?: Presentation
     value: Intent | { questions: string[] }
     receipts: { model: string; tokens: number; elapsed: number }[]
     report?: Report
@@ -86,7 +89,7 @@ const roles = { care: '售后', ops: '运营', finance: '财务', logistics: '�
 const nodes = { O04: '退货物流', O09: '退款到账', R12: '成本分摊' }
 const name = (p: Plan) =>
   'title' in p.body.value
-    ? p.body.value.title
+    ? assistantText(p.body.value.title, p.body.display?.title)
     : (p.body.turns.find((t) => t.who === 'user')?.text ?? '待补充').slice(0, 28)
 const autoPrompt = '按制度和规则表配置全部场景，保留现有权限，用历史记录评估补证影响。'
 const prompts = [
@@ -121,7 +124,9 @@ function RouteSummary({ v, r }: { v: Intent; r?: Report }) {
         return (
           <div key={t.node}>
             <b>{nodes[t.node]}</b>
-            <span>{roles[t.reviewer]}审核</span>
+            <span>
+              {language() === 'en' ? 'Review by ' + localize(roles[t.reviewer]) : roles[t.reviewer] + '审核'}
+            </span>
             <strong>{change}</strong>
           </div>
         )
@@ -138,13 +143,18 @@ function RouteSummary({ v, r }: { v: Intent; r?: Report }) {
 
 function Proposal({ p, intent: v }: { p: Plan; intent: Intent }) {
   const { base, report: r } = p.body
-  const { proofs = [] } = r ?? {}
+  const en = language() === 'en'
   return (
     <>
       <div className="cc-heading">
-        <h2>{v.title}</h2>
+        <h2 translate="no">{name(p)}</h2>
+        <p className="cc-suggestion" translate="no">
+          {assistantText(v.summary, p.body.display?.summary)}
+        </p>
         <small>
-          基于数据模型 V{base.model} · 规则 R{base.rules ?? 0} · 岗位 V{base.org} · 权限 V{base.access}
+          {en
+            ? `Based on model V${base.model} · Rules R${base.rules ?? 0} · Roles V${base.org} · Access V${base.access}`
+            : `基于数据模型 V${base.model} · 规则 R${base.rules ?? 0} · 岗位 V${base.org} · 权限 V${base.access}`}
         </small>
       </div>
       {p.body.insight && <DecisionSummary decision={p.body.insight} />}
@@ -160,10 +170,20 @@ function Proposal({ p, intent: v }: { p: Plan; intent: Intent }) {
             <p>
               <strong>模拟通过</strong>
               {' · '}
-              {r.total ? r.passed + ' / ' + r.total + ' 项规则测试' : '模型与权限结构检查通过'}
-              {proofs.length ? ' · ' + proofs.length + ' 次凭证验真 · ' + proofs.length + ' 次反向拦截' : ''}
+              {simulationReport(r)}
             </p>
           </div>
+        </div>
+      )}
+      {r && p.stage !== 'clarifying' && (
+        <div className="cc-review-summary">
+          <strong>{en ? 'Review report' : '审核报告'}</strong>
+          <p>{reviewSummary(p.stage, p.revision)}</p>
+          <small>
+            {en
+              ? `${p.stage === 'published' ? 'Published' : 'Proposed'} versions · Model V${r.modelRev} · Rules R${r.ruleRev ?? 0} · Access V${r.accessRev}`
+              : `${p.stage === 'published' ? '已发布版本' : '拟用版本'} · 数据模型 V${r.modelRev} · 规则 R${r.ruleRev ?? 0} · 权限 V${r.accessRev}`}
+          </small>
         </div>
       )}
       {r?.replay && <ReplayPanel data={r.replay} />}
@@ -209,30 +229,54 @@ function PlanDetails({ p, intent: v }: { p: Plan; intent: Intent }) {
           <div>
             <h3>对象与字段</h3>
             <p>
-              {v.reuse.length ? '复用 ' + v.reuse.length + ' 类对象，' : ''}
+              {v.reuse.length
+                ? language() === 'en'
+                  ? `Reuse ${count(v.reuse.length, 'object type')}. `
+                  : '复用 ' + v.reuse.length + ' 类对象，'
+                : ''}
               {v.types.length || v.links.length
-                ? '合并 ' + v.types.length + ' 类对象和 ' + v.links.length + ' 个关系'
+                ? language() === 'en'
+                  ? `Update ${count(v.types.length, 'object type')} and ${count(v.links.length, 'relationship')}`
+                  : '合并 ' + v.types.length + ' 类对象和 ' + v.links.length + ' 个关系'
                 : '保留现有模型'}
             </p>
             {v.reuse.length > 0 && (
               <details>
                 <summary>查看复用清单</summary>
-                <p>{(r?.reuse ?? v.reuse).join('、')}</p>
+                <p translate="no">{(r?.reuse ?? v.reuse).join(language() === 'en' ? ', ' : '、')}</p>
               </details>
             )}
-            {changes.map((c) => (
-              <p key={c}>{c}</p>
-            ))}
+            {changes.map((c) => {
+              const prefix = ['新增对象 ', '新增字段 ', '新增关系 '].find((s) => c.startsWith(s))
+              const content = c.slice(prefix?.length ?? 0)
+              return (
+                <p key={c}>
+                  {prefix && localize(prefix.trim())}
+                  {prefix && ' '}
+                  <span translate="no">{content}</span>
+                </p>
+              )
+            })}
             {v.types.map((t) => (
               <p key={t.key}>
-                {t.label} · {t.key}　
-                {t.fields
-                  .map((f) => f.label + ' ' + f.key + ' (' + f.type + (f.required ? ' 必填' : '') + ')')
-                  .join('，')}
+                <b translate="no">
+                  {t.label} · {t.key}
+                </b>
+                {t.fields.map((f) => (
+                  <span className="cc-field" key={f.key}>
+                    <span translate="no">
+                      {f.label} · {f.key}
+                    </span>
+                    {' ('}
+                    {f.type}
+                    {f.required && (language() === 'en' ? ', required' : ' 必填')}
+                    {')'}
+                  </span>
+                ))}
               </p>
             ))}
             {v.links.map((l) => (
-              <p key={l.key}>
+              <p key={l.key} translate="no">
                 {l.from} → {l.to} · {l.label} ({l.key})
               </p>
             ))}
@@ -266,11 +310,11 @@ function PlanDetails({ p, intent: v }: { p: Plan; intent: Intent }) {
             {v.rules.map((t) => (
               <details key={t.step}>
                 <summary>
-                  {t.label} · <span translate="no">{t.expression}</span>
+                  <span translate="no">{t.label}</span> · <span translate="no">{t.expression}</span>
                 </summary>
                 {t.samples?.map((m, i) => (
                   <p key={i}>
-                    {JSON.stringify(m.values)} → {m.expected ? '通过' : '拦截'}
+                    <span translate="no">{JSON.stringify(m.values)}</span> → {m.expected ? '通过' : '拦截'}
                   </p>
                 ))}
               </details>
@@ -289,7 +333,10 @@ function PlanDetails({ p, intent: v }: { p: Plan; intent: Intent }) {
                   <p key={t.node}>
                     <b>{t.node}</b>　
                     {t.entries.map((e) => (e === 'native' ? '原生工作流' : 'Agent')).join(' + ')} ·{' '}
-                    {roles[t.reviewer]}审核 · 重算 {t.targets.join(' / ')}
+                    {language() === 'en'
+                      ? `Review by ${localize(roles[t.reviewer])} · Recalculate `
+                      : roles[t.reviewer] + '审核 · 重算 '}
+                    {t.targets.join(' / ')}
                   </p>
                 ))}
                 {routes.length > 0 && (
@@ -360,7 +407,9 @@ function PlanDetails({ p, intent: v }: { p: Plan; intent: Intent }) {
           <div>
             <h3>组织与数据权限</h3>
             {v.access.map((t, i) => (
-              <p key={i}>{t}</p>
+              <p key={i} translate="no">
+                {t}
+              </p>
             ))}
             {r?.diff.map((t, i) => (
               <p key={i}>
@@ -370,7 +419,15 @@ function PlanDetails({ p, intent: v }: { p: Plan; intent: Intent }) {
                 　{t.before || '无'} → {t.after || '无'}
               </p>
             ))}
-            {r && <p>{r.diff.length ? '影响 ' + r.affected + ' 名成员' : '未改变现有授权'}</p>}
+            {r && (
+              <p>
+                {r.diff.length
+                  ? language() === 'en'
+                    ? `Affects ${count(r.affected, 'member')}`
+                    : '影响 ' + r.affected + ' 名成员'
+                  : '未改变现有授权'}
+              </p>
+            )}
             {!v.access.length && !r && <p>无变更</p>}
           </div>
         </div>
@@ -416,6 +473,7 @@ export function ConfigurationCenter({
   const chatting = founderEnabled && !p && !reading && !loaded && !tracked
   const reviewable = (item: Plan) => item.stage === 'pending' && item.author !== d.actor.id
   const recent = owner ? board?.plans : board?.plans.filter(reviewable)
+  const requestText = text === example ? localize(text) : text
   const dirty = !!(loaded || text.trim() || note.trim())
   useUnsaved(dirty || !!busy)
   const move = (key: string) => {
@@ -525,7 +583,7 @@ export function ConfigurationCenter({
       }
       let x
       if (action === 'founder') {
-        const answer = await chat.send(text, !!board?.background && !board?.needsGrant)
+        const answer = await chat.send(requestText, !!board?.background && !board?.needsGrant)
         if (!answer) return
         if (answer.route === 'model') {
           setModeling(true)
@@ -595,16 +653,19 @@ export function ConfigurationCenter({
             !reading &&
             !tracked &&
             (maintenanceQuestion(text) ||
-              (work.active && !/图谱|岗位|配置|建模|流程|经营贡献|规则|本体/.test(text)))
+              (work.active &&
+                !/图谱|岗位|配置|建模|流程|经营贡献|规则|本体|\b(?:add|create|change|update|model|workflow|configuration|settings|rules?|roles?|graph|ontology)\b/i.test(
+                  text,
+                )))
           ) {
-            void work.ask(text).then((data) => {
+            void work.ask(requestText).then((data) => {
               if (data) edit('')
             })
             return
           }
           work.close()
           void act(chatting ? 'founder' : loaded || p?.body.discovery ? 'describe' : 'converse', {
-            text,
+            text: requestText,
             ...(loaded ? { discovery: loaded.id } : {}),
             ...(reading ? { previous: { question: reading.question, stamp: reading.stamp } } : {}),
           })
@@ -640,7 +701,7 @@ export function ConfigurationCenter({
                         : '描述要维护的对象、关系与资料，或设定一项目标…'
           }
           maxLength={chatting ? 2000 : 2500}
-          value={text === example ? localize(text) : text}
+          value={requestText}
           disabled={!!busy}
           onChange={(e) => {
             chooseExample('')
@@ -711,7 +772,7 @@ export function ConfigurationCenter({
       key={d.space.id + d.actor.id}
       space={d.space.id}
       owner={owner}
-      initial={text}
+      initial={requestText}
       back={() => {
         setModeling(false)
         edit('')
@@ -730,7 +791,11 @@ export function ConfigurationCenter({
           <p>
             {counts
               ? language() === 'en'
-                ? d.space.title + '　·　' + count(counts.types, 'object type') + '　' + count(counts.rules, 'rule')
+                ? d.space.title +
+                  '　·　' +
+                  count(counts.types, 'object type') +
+                  '　' +
+                  count(counts.rules, 'rule')
                 : d.space.title + '　·　' + counts.types + ' 类对象　' + counts.rules + ' 条规则'
               : '正在读取当前配置'}
           </p>
@@ -766,12 +831,14 @@ export function ConfigurationCenter({
           >
             <option value="">{owner ? '方案记录' : '全部方案'}</option>
             {board?.plans.map((q) => (
-              <option key={q.id} value={q.id}>
-                {q.body.dispatch && q.body.dispatch.phase !== 'done'
-                  ? q.body.dispatch.error
-                    ? '待处理'
-                    : '验证中'
-                  : stages[q.stage]}{' '}
+              <option key={q.id} value={q.id} translate="no">
+                {localize(
+                  q.body.dispatch && q.body.dispatch.phase !== 'done'
+                    ? q.body.dispatch.error
+                      ? '待处理'
+                      : '验证中'
+                    : stages[q.stage],
+                )}{' '}
                 · {name(q)} · {q.id.slice(0, 6)}
               </option>
             ))}
@@ -812,6 +879,7 @@ export function ConfigurationCenter({
         <Progress
           key={job.id + job.events[0].seq}
           job={job}
+          turns={p?.body.turns}
           disposition={p && p.stage !== 'draft' ? stages[p.stage] : undefined}
           busy={dirty || !!busy}
           act={(x) => void act('job-action', x)}
@@ -983,9 +1051,12 @@ export function ConfigurationCenter({
                 {owner && <h3>最近方案</h3>}
                 {recent.slice(0, 3).map((q) => (
                   <button disabled={!!busy} key={q.id} onClick={() => move(q.id)}>
-                    <span>{name(q)}</span>
+                    <span translate="no">{name(q)}</span>
                     <time>
-                      {new Date(q.changed_at).toLocaleDateString(language(), { month: 'short', day: 'numeric' })}
+                      {new Date(q.changed_at).toLocaleDateString(language(), {
+                        month: 'short',
+                        day: 'numeric',
+                      })}
                     </time>
                     <strong data-stage={q.stage}>{stages[q.stage]}</strong>
                     <ChevronRight size={16} />
@@ -1011,22 +1082,33 @@ export function ConfigurationCenter({
               <small>{board?.provider?.model ?? '模型未启用'}</small>
             </div>
             {answering && v && 'questions' in v ? (
-              <Question questions={v.questions} answer={() => textarea.current?.focus()} />
+              <Question
+                questions={v.questions.map((q, i) => assistantText(q, p.body.display?.questions?.[i]))}
+                answer={() => textarea.current?.focus()}
+              />
             ) : (
-              <p className="cc-brief">{p.body.turns.filter((t) => t.who === 'user').at(-1)?.text}</p>
+              <p className="cc-brief" translate="no">
+                {p.body.turns.filter((t) => t.who === 'user').at(-1)?.text}
+              </p>
             )}
             <details key={p.id + p.revision} className="cc-dialogue">
-              <summary>{'查看对话 · ' + p.body.turns.filter((t) => t.who === 'user').length + ' 轮'}</summary>
+              <summary>
+                {language() === 'en'
+                  ? 'Conversation · ' + count(p.body.turns.filter((t) => t.who === 'user').length, 'request')
+                  : '查看对话 · ' + p.body.turns.filter((t) => t.who === 'user').length + ' 轮'}
+              </summary>
               <div className="cc-chat">
                 {p.body.turns.map((t, i) => (
                   <div className={t.who} key={i}>
                     <b>{t.who === 'user' ? p.author : '配置助手'}</b>
-                    <p>{t.text}</p>
+                    <p translate="no">{t.who === 'user' ? t.text : assistantText(t.text, t.display)}</p>
                   </div>
                 ))}
                 <small>
-                  {p.body.receipts.length} 次模型调用 ·{' '}
-                  {p.body.receipts.reduce((sum, t) => sum + t.tokens, 0).toLocaleString()} tokens
+                  {language() === 'en'
+                    ? count(p.body.receipts.length, 'model call')
+                    : p.body.receipts.length + ' 次模型调用'}{' '}
+                  · {p.body.receipts.reduce((sum, t) => sum + t.tokens, 0).toLocaleString()} tokens
                 </small>
               </div>
             </details>
@@ -1102,13 +1184,17 @@ export function ConfigurationCenter({
                     <details className="cc-note">
                       <summary>审核记录</summary>
                       <p>
-                        {p.reviewer} · {p.review_note}
+                        <span translate="no">
+                          {p.reviewer} · {p.review_note}
+                        </span>
                       </p>
                     </details>
                   ) : (
                     p.review_note && (
                       <p>
-                        {p.reviewer} · {p.review_note}
+                        <span translate="no">
+                          {p.reviewer} · {p.review_note}
+                        </span>
                       </p>
                     )
                   )}
@@ -1160,7 +1246,7 @@ export function ConfigurationCenter({
                               onClick={() => void act('review', { accept, note })}
                             >
                               {accept ? <Check size={16} /> : <Undo2 size={16} />}
-                              {accept ? '审核通过' : '退回修改'}
+                              {accept ? (language() === 'en' ? 'Approve' : '审核通过') : '退回修改'}
                             </button>
                           ))}
                         </div>

@@ -34,4 +34,8 @@ export type FollowUp = {
   alerts: string[]
   next: string
 }
-export type ImpactPreview = { impact: Impact; advice?: string }
+export type ImpactPreview = {
+  impact: Impact
+  advice?: string
+  display?: import('../src/response-language.ts').Pair
+}

@@ -1,3 +1,4 @@
+import { language, count } from './i18n/locale.ts'
 import { memo } from 'react'
 import { ArrowRight, ChevronDown, CornerDownLeft, X } from 'lucide-react'
 import type { Reading, Difference, FactRow } from '../src/studio-contract.ts'
@@ -107,12 +108,18 @@ export function ReadingPanel({ value, clear }: { value: Reading; clear: () => vo
   return (
     <section className="studio-reading" aria-label="当前配置">
       <div className="cc-line">
-        <h2>{value.question}</h2>
+        <h2 translate="no">{value.question}</h2>
         <button type="button" className="icon" aria-label="结束查询" onClick={clear}>
           <X size={16} />
         </button>
       </div>
-      <p role="status">{value.answer}</p>
+      <p role="status">
+        {language() === 'en'
+          ? value.rows.length
+            ? `Found ${count(value.rows.length, 'matching setting')} in this workspace.`
+            : 'No matches in your scope. Try another name or specify a workflow step.'
+          : value.answer}
+      </p>
       {page.controls}
       {page.rows.map(([name, rows]) => {
         const [first, ...rest] = rows
@@ -145,7 +152,12 @@ export function ReadingPanel({ value, clear }: { value: Reading; clear: () => vo
           </details>
         )
       })}
-      <small>{value.versions}　·　仅查询，未修改任何配置</small>
+      <small>
+        {language() === 'en'
+          ? value.versions.replace('本体', 'Model').replace('规则', 'Rules').replace('权限', 'Access') +
+            ' · Read only. No settings changed.'
+          : value.versions + '　·　仅查询，未修改任何配置'}
+      </small>
     </section>
   )
 }

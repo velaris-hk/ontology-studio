@@ -223,7 +223,7 @@ export async function performTask(
   input.id = j.flow
   if (
     !input.files.length &&
-    /^(?:帮我|请|我要|我想|做个|做一个|创建|生成|做|新建|一个|一份|自动|方案|建模|检查|巡检|任务|流程|编排|分析|优化|需求|。|\s)+$/.test(
+    /^(?:帮我|请|我要|我想|做个|做一个|创建|生成|做|新建|一个|一份|自动|方案|建模|检查|巡检|任务|流程|编排|分析|优化|需求|。|\s|please|a|an|do|make|build|create|run|check|workflow|task|model|plan|analyze|optimize|\.)+$/i.test(
       input.question,
     )
   )

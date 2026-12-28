@@ -44,6 +44,7 @@ export const metrics = {
 } as const
 export type Metric = keyof typeof metrics
 export const goalQuestion = (q: string) =>
+  /\b(?:goals and monitoring|goal progress|business goals?|goal reports?)\b/i.test(q) ||
   /经营目标|运营目标|本体目标|目标与巡检|目标进度|自主运营|目标协作|复盘报告|经营复盘|目标巡检|设定目标|(?:关联覆盖率|关系覆盖率|关联完整率|资料覆盖率|证据覆盖率|字段完整率|属性完整率|返工率|退回率|处理时长|办理时长|每案贡献|每案经营贡献|平均经营贡献).{0,12}(?:降|提升|提高|达到|控制|目标|超过|至少|缩短|不低于|减少|增加|≤|≥|<=|>=)/.test(
     q,
   )

@@ -1,3 +1,5 @@
+import { assistantText } from './i18n/dialogue.ts'
+import { language } from './i18n/locale.ts'
 import { useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { Control } from './workspace.tsx'
@@ -144,7 +146,7 @@ export function useReplay(w: Control, r: Report, wording: string) {
   const [price, setPrice] = useState('')
   const [attempt, retry] = useState(0)
   const [result, set] = useState<Result>()
-  const [ai, advise] = useState<{ key: string; advice?: string }>()
+  const [ai, advise] = useState<{ key: string } & Pick<ImpactPreview, 'advice' | 'display'>>()
   const space = w.d.space.id,
     cursor = w.board!.cursor
   const badPrice = price !== '' && (!/^\d+(?:\.\d{1,2})?$/.test(price) || Number(price) > 1000000)
@@ -198,7 +200,10 @@ export function useReplay(w: Control, r: Report, wording: string) {
       () =>
         void api('/api/workspace', space, { ...JSON.parse(body), optimize })
           .then((res) => {
-            if (active) advise({ key, advice: res.memory.governance.preview.advice })
+            if (active) {
+              const { advice, display } = res.memory.governance.preview
+              advise({ key, advice, display })
+            }
           })
           .catch(() => {
             if (active) advise({ key })
@@ -264,7 +269,8 @@ export function useReplay(w: Control, r: Report, wording: string) {
           {ai?.key !== key
             ? 'AI 正在核对估算结果…'
             : advice
-              ? 'AI 优化建议　' + advice
+              ? (language() === 'en' ? 'AI recommendation · ' : 'AI 优化建议　') +
+                assistantText(advice, ai.display)
               : 'AI 暂时不可用，已保留本地回放结果。'}
         </p>
       )}

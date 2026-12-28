@@ -23,14 +23,15 @@ const proposal = z.object({
   extract: z.boolean(),
   limit: z.number().int().min(0).max(200).nullable(),
 })
-const pair = /原生工作流|双入口|对账|回执核对|workflow.{0,12}agent|agent.{0,12}工作流/i
+const pair =
+  /原生工作流|双入口|对账|回执核对|workflow.{0,12}agent|agent.{0,12}(?:工作流|workflow)|native workflow|both entry points|reconcile receipts/i
 const patterns: Record<string, RegExp> = {
-  knowledge: /知识|口径|采纳|过期|经验|记忆/,
-  helix: /helix|装载|图谱冲突/i,
-  feeds: /数据源|同步|验真|连接器/,
-  rules: /规则|用例|试算/,
-  'studio-coverage': /关联|覆盖|孤立|关系/,
-  'studio-simulation': /校验式|试算|规则|差异/,
+  knowledge: /知识|口径|采纳|过期|经验|记忆|knowledge|memory/i,
+  helix: /helix|装载|图谱冲突|graph conflicts?/i,
+  feeds: /数据源|同步|验真|连接器|data sources?|sync status|connectors?/i,
+  rules: /规则|用例|试算|rules?|test cases?/i,
+  'studio-coverage': /关联|覆盖|孤立|关系|link coverage|relationships?|unlinked/i,
+  'studio-simulation': /校验式|试算|规则|差异|rules?|simulate|discrepanc/i,
 }
 function score(s: string, words: string[]) {
   return words.reduce((n, w) => n + (s.toLowerCase().includes(w.toLowerCase()) ? w.length : 0), 0)
@@ -68,9 +69,13 @@ export async function propose(d: Resources, x: Request, send: typeof fetch = fet
   const requested = d.offers.find((o) => q.includes('调用' + o.title) || q.includes('使用' + o.title))
   if (requested) throw new Problem(409, '请先在能力市场申请安装「' + requested.title + '」，由另一位审核人确认')
   const usePair = pair.test(q)
-  const requireLive = usePair || /已发布|现有本体|在用本体|知识治理|知识采纳|图谱装载|数据源健康/.test(q)
+  const requireLive =
+    usePair ||
+    /已发布|现有本体|在用本体|知识治理|知识采纳|图谱装载|数据源健康|published|current ontology|existing ontology|this workspace/i.test(
+      q,
+    )
   const usePack =
-    /方案包|行业包|套件|样例包/.test(q) ||
+    /方案包|行业包|套件|样例包|\b(?:pack|package|solution kit)\b/i.test(q) ||
     !!packs.find((p) => p.rank > 0 && q.includes(p.title) && /安装|试算|模板/.test(q))
   ensure(!(requireLive && x.files.length), '回执和在用本体仅在工作区核对，请将文件建模作为独立任务', 400)
   ensure(!(x.files.length && usePack), '请选择导入资料或试算方案包的一种方式', 400)
@@ -78,10 +83,12 @@ export async function propose(d: Resources, x: Request, send: typeof fetch = fet
   ensure(!requireLive || has('workspace'), '需要先发布本企业本体', 409)
   for (const a of named) ensure(has(a.alias), '指定的独立服务需先授权发送输入', 403)
   const limits = [
+    ...q.matchAll(/\b(?:at most|no more than|limit of|up to|exceeds?)\s+(\d+)\s+(?:alerts?|warnings?)\b/gi),
+    ...q.matchAll(/\b(?:alert|warning) limit(?: of| is)?\s+(\d+)\b/gi),
     ...q.matchAll(/(?:告警|警告)(?:数量|数)?\s*(?:不超过|超过|阈值为?|上限为?|≤|最多|限)?\s*(\d+)/g),
     ...q.matchAll(/(?:不超过|超过|至多|最多|允许|上限为?|≤)\s*(\d+)\s*条?\s*(?:告警|警告)/g),
   ].map((m) => Number(m[1]))
-  if (/零告警|有告警就停|不允许(?:任何)?告警/.test(q)) limits.push(0)
+  if (/零告警|有告警就停|不允许(?:任何)?告警|\b(?:zero|no|0) (?:alerts?|warnings?)\b/i.test(q)) limits.push(0)
   ensure(new Set(limits).size <= 1, '告警上限不一致，请明确一个适用于全部检查的上限', 400)
   const limit = limits[0] ?? null
   ensure(limit === null || limit <= 200, '请使用 0 到 200 之间的告警阈值', 400)
@@ -111,7 +118,7 @@ export async function propose(d: Resources, x: Request, send: typeof fetch = fet
       ? 'workspace'
       : usePack
         ? 'pack'
-        : /建模|包含|属于|导入|新建/.test(q) || !has('workspace')
+        : /建模|包含|属于|导入|新建|belongs to|build a model|import files/i.test(q) || !has('workspace')
           ? 'upload'
           : advice?.source === 'upload'
             ? 'upload'
@@ -121,7 +128,10 @@ export async function propose(d: Resources, x: Request, send: typeof fetch = fet
   if (source === 'pack')
     ensure(packs[0]?.rank && packs[0].rank !== (packs[1]?.rank ?? 0), '请明确已安装的方案包名称', 400)
   const samples =
-    /(示例|样例|演练|样本)/.test(q) && !/(不要|不含|不带|排除|不使用|不需要|仅结构|只看结构)/.test(q)
+    /(示例|样例|演练|样本|sample data|sample records|examples)/i.test(q) &&
+    !/(不要|不含|不带|排除|不使用|不需要|仅结构|只看结构|without|exclude|no sample|do not|don't|schema only)/i.test(
+      q,
+    )
   const explicitExtract = /联合提取|NVIDIA|Ontology Anything/i.test(q)
   const extract =
     source === 'upload' &&

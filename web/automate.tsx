@@ -138,9 +138,11 @@ export function Automate({
           <textarea
             aria-label="编排需求"
             maxLength={1500}
-            value={language() === 'en' && example && question === example
-              ? (sources.find(([, body]) => body === example)?.[2] ?? t(example))
-              : question}
+            value={
+              language() === 'en' && example && question === example
+                ? (sources.find(([, body]) => body === example)?.[2] ?? t(example))
+                : question
+            }
             onChange={(e) => {
               choose('')
               ask(e.target.value)
@@ -213,7 +215,8 @@ export function Automate({
         </label>
         <div className="au-note">
           <ShieldCheck size={15} />
-          {ai ? '模型只接收需求文字、是否有附件和通用能力标识。' : '工作区内解析资料。'}{language() === 'en' && ' '}发布前需要独立审核。
+          {ai ? '模型只接收需求文字、是否有附件和通用能力标识。' : '工作区内解析资料。'}
+          {language() === 'en' && ' '}发布前需要独立审核。
         </div>
         {d.blank && (
           <label className="au-note au-model">
@@ -243,7 +246,13 @@ export function Automate({
           <h3>从示例开始</h3>
           <div>
             {sources.slice(0, 4).map(([title, body]) => (
-              <button key={title} onClick={() => { choose(body); ask(body) }}>
+              <button
+                key={title}
+                onClick={() => {
+                  choose(body)
+                  ask(body)
+                }}
+              >
                 {title}
                 <ArrowRight size={14} />
               </button>
@@ -284,10 +293,16 @@ export function Impact({ value: p, entry }: { value: Planning; entry: Edition })
         <small>{language() === 'en' ? count(p.attempts, 'test run') : `试跑 ${p.attempts} 次`}</small>
       </h3>
       <p>
-        {p.engine} · 检索 {p.searched} 项 · 选用 {entry.graph.nodes.length} 个节点
+        {p.engine} ·{' '}
+        {language() === 'en'
+          ? `Searched ${count(p.searched, 'capability', 'capabilities')} · Selected ${count(entry.graph.nodes.length, 'node')}`
+          : `检索 ${p.searched} 项 · 选用 ${entry.graph.nodes.length} 个节点`}
       </p>
       {failed ? (
-        <p className="fc-warning">{entry.latest?.error}。修正前不能提交。</p>
+        <p className="fc-warning">
+          {entry.latest?.error}{' '}
+          {language() === 'en' ? 'Fix the failed step before submitting.' : '修正前不能提交。'}
+        </p>
       ) : (
         <>
           <div className="fc-data">
@@ -312,8 +327,9 @@ export function Impact({ value: p, entry }: { value: Planning; entry: Edition })
             ))}
           </div>
           <p>
-            {i.baseline ? '对照本体 V' + i.baseline : '空白本体'} · {i.warnings}{' '}
-            条告警。发布启用编排，不写入业务记录。
+            {language() === 'en'
+              ? `${i.baseline ? 'Compared with model V' + i.baseline : 'Blank model'} · ${count(i.warnings, 'alert')}. Publishing enables the workflow and leaves business records unchanged.`
+              : `${i.baseline ? '对照本体 V' + i.baseline : '空白本体'} · ${i.warnings} 条告警。发布启用编排，不写入业务记录。`}
           </p>
         </>
       )}
@@ -329,7 +345,8 @@ export function Impact({ value: p, entry }: { value: Planning; entry: Edition })
       ))}
       {i.mode === 'upload' && (
         <p>
-          <ScanLine size={14} /> 试跑使用 {p.files} 份资料。
+          <ScanLine size={14} />{' '}
+          {language() === 'en' ? `The test used ${count(p.files, 'file')}. ` : `试跑使用 ${p.files} 份资料。`}
           {entry.prepared ? '已保留初始化候选，可用于独立安装审核。' : '后续运行可重新选择。'}
         </p>
       )}

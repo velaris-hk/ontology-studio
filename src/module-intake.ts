@@ -25,7 +25,26 @@ function localIntent(text: string, tables: Table[], hint?: Intent) {
   for (const t of tables) add(t.name, t.headers)
   for (const t of hint?.types ?? []) add(t.label, t.fields)
   for (const l of hint?.links ?? []) link(l.from, l.label, l.to)
+  // Parse only explicit schema sentences. Keep quoted field names and table headers intact.
   const phrases = text
+    .split(/(?:\.(?=\s|$)|[;；。\n])+/)
+    .filter((part) => {
+      const sentence = part.trim().replace(/^(?:(?:please|create|track|manage|add|a|an|each)\s+)+/i, '')
+      const relation = sentence.match(
+        /^([a-z][\w -]{0,35}?)\s+(belongs to|reports to|links to|is assigned to|uses|contains)\s+(?:a |an |the )?([a-z][\w -]{0,35})$/i,
+      )
+      if (relation) {
+        link(relation[1], relation[2], relation[3])
+        return false
+      }
+      const spec = sentence.match(/^([a-z][\w -]{0,35}?)\s*(?:\s+(?:has|with|includes)\s+|:\s*)(.+)$/i)
+      if (!spec) return true
+      const fields = spec[2].split(/,\s*(?:and\s+)?|\s+and\s+|\s*\/\s*/i).map((s) => s.trim())
+      if (!fields.every((f) => /^[\p{L}\d][\p{L}\d_ -]{0,47}$/u.test(f))) return true
+      add(spec[1], fields)
+      return false
+    })
+    .join('\n')
     .split(/[。；;，,\n]+/)
     .map((t) =>
       t

@@ -1,3 +1,5 @@
+import { assistantText } from './i18n/dialogue.ts'
+import type { Pair } from '../src/response-language.ts'
 import { useState, useRef, useEffect, type ReactNode } from 'react'
 import {
   Check,
@@ -27,7 +29,7 @@ const states = {
 const active = (m?: FounderMessage) => !!m && ['held', 'running', 'queued'].includes(m.status)
 export function useFounder(space: string, enabled: boolean) {
   const [view, show] = useState<FounderView>(),
-    [message, tell] = useState(''),
+    [message, tell] = useState<{ text: string; display?: Pair }>(),
     [error, warn] = useState(''),
     [waiting, lock] = useState(false)
   const op = useRef(0)
@@ -45,9 +47,9 @@ export function useFounder(space: string, enabled: boolean) {
       warn('')
       if (!quiet) {
         failed.current = undefined
-        tell('')
+        tell(undefined)
       }
-      if (response.route === 'clarify') tell(response.question)
+      if (response.route === 'clarify') tell({ text: response.question, display: response.display })
       if (!response.route) show(response)
       return response
     } catch (e) {
@@ -68,7 +70,7 @@ export function useFounder(space: string, enabled: boolean) {
     if (enabled) void reload()
     else {
       show(undefined)
-      tell('')
+      tell(undefined)
       warn('')
       lock(false)
       failed.current = undefined
@@ -130,7 +132,9 @@ function Motif() {
 function Response({ m, view }: { m: FounderMessage; view?: FounderView }) {
   return (
     <article className="fa-turn">
-      <p className="fa-user" translate="no">{m.question}</p>
+      <p className="fa-user" translate="no">
+        {m.question}
+      </p>
       <div className="fa-steps">
         {m.steps.map((step, i) => (
           <span key={i}>
@@ -186,10 +190,10 @@ function Response({ m, view }: { m: FounderMessage; view?: FounderView }) {
               查看模型解读
               <ChevronDown size={14} />
             </summary>
-            <p>{m.reply}</p>
+            <p>{assistantText(m.reply, m.display)}</p>
           </details>
         ) : (
-          <p className="fa-answer">{m.reply}</p>
+          <p className="fa-answer">{assistantText(m.reply, m.display)}</p>
         ))}
       {m.proofs.map((x, i) => (
         <details className="fa-proof" key={i} open={!i && !view?.comparison}>
@@ -198,7 +202,7 @@ function Response({ m, view }: { m: FounderMessage; view?: FounderView }) {
             图谱依据{x.citations ? ' · ' + x.citations + ' 条引用' : ''}
             <ChevronDown size={14} />
           </summary>
-          <p>{x.text}</p>
+          <p translate="no">{x.text}</p>
         </details>
       ))}
       {m.status === 'done' && !m.reply && !m.proofs.length && !m.questions.length && (
@@ -218,23 +222,23 @@ function Questions({ chat }: { chat: Assistant }) {
       <h2>还需要你确认</h2>
       {list.map((q) => (
         <div key={q.id}>
-          <p>{q.text}</p>
+          <p>{assistantText(q.text, q.display)}</p>
           <div className="cc-actions">
             {q.options.map((o) => (
               <button
                 type="button"
                 key={o.label}
-                title={o.description}
+                title={o.hint && assistantText(o.hint.text, o.hint.display)}
                 aria-pressed={values[q.id] === o.label}
                 onClick={() => set({ ...values, [q.id]: o.label })}
               >
-                {o.label}
+                {assistantText(o.caption.text, o.caption.display)}
                 {q.recommended === o.label ? ' · 建议' : ''}
               </button>
             ))}
           </div>
           <input
-            aria-label={q.text}
+            aria-label={assistantText(q.text, q.display)}
             maxLength={900}
             placeholder="输入你的回答"
             value={values[q.id] ?? ''}
@@ -316,7 +320,7 @@ export function FounderChat({
       {message && (
         <p className="fa-clarify">
           <CornerDownRight size={16} />
-          {message}
+          {assistantText(message.text, message.display)}
         </p>
       )}
       {waiting && <p role="status">正在核对需求和工作区…</p>}

@@ -14,6 +14,7 @@ import { threshold, yuan } from './studio-catalog.ts'
 export type Question = {
   kind: 'clarify' | 'confirm' | 'graph'
   message: string
+  display?: import('./response-language.ts').Pair
   prompts?: string[]
   round?: number
 }
@@ -234,7 +235,33 @@ export function impactQuestion(report: Report): Question | undefined {
   if (topics.length) changes.push('方案将调整' + topics.join('、') + '，请核对变更明细。')
   if (report.diff.length)
     changes.push('涉及 ' + report.diff.length + ' 项权限调整，影响 ' + report.affected + ' 名成员。')
-  if (changes.length) return { kind: 'confirm', message: changes.join('') + '是否保留这些变更？' }
+  if (!changes.length) return
+  const message = changes.join('') + '是否保留这些变更？'
+  const labels: Record<string, string> = {
+    审核岗位: 'reviewers',
+    处理岗位: 'assignees',
+    升级岗位: 'escalation roles',
+    验真连接: 'verification sources',
+    重算范围: 'recalculation scope',
+    流程入口: 'workflow entry points',
+    判断表达式: 'rule expressions',
+  }
+  const en = [
+    after > before || after < before
+      ? `The limit on unallocated costs will change from CNY ${before / 100} to CNY ${after / 100}.`
+      : '',
+    history && extra
+      ? `Replaying ${history.compared} closed cases predicts ${Math.abs(extra)} ${extra > 0 ? 'more' : 'fewer'} ${Math.abs(extra) === 1 ? 'request' : 'requests'} for evidence.`
+      : '',
+    topics.length ? `Check the proposed changes to ${topics.map((key) => labels[key]).join(', ')}.` : '',
+    report.diff.length
+      ? `Access changes (${report.diff.length}) would affect ${report.affected} ${report.affected === 1 ? 'member' : 'members'}.`
+      : '',
+    'Keep these changes?',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return { kind: 'confirm', message, display: { en, 'zh-CN': message } }
 }
 export function failure(error: unknown) {
   const issue = error instanceof Problem ? error : new Problem(502, '服务暂时不可用，请稍后重试')
@@ -271,6 +298,8 @@ export async function jobCommand(db: Pool, s: string, a: Access, verb: string, i
     const filter = jobRequest.partial().parse(input)
     const records =
       await db`select id,title,plan,revision,phase,state,attempt,retries,error,question,changed_at,due_at,
+      (select p.body->'display'->'title' from configuration_plans p
+       where p.space=j.space and p.id=j.plan and p.author=j.author and p.body->'value'->>'title'=j.title) title_display,
       (select max(seq)::text from studio_job_events where space=j.space and job=j.id) seq,
       exists(select 1 from studio_job_events where space=j.space and job=j.id and notice and seen_at is null) unread,
       (select message from studio_job_events where space=j.space and job=j.id order by seq desc limit 1) message

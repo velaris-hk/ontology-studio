@@ -25,6 +25,19 @@ type Intent = z.infer<typeof plan>
 export type Recall = { question: string; when: string; intent: Intent; focus?: string }
 export async function interpret(q: string, send: typeof fetch): Promise<Intent> {
   if (knowledgeQuestion(q)) return { type: 'memory' }
+  if (/\b(?:what can I do|my permissions)\b/i.test(q)) return { type: 'help' }
+  if (/\bmy tasks\b/i.test(q)) return { type: 'tasks' }
+  if (/\breview sources\b/i.test(q)) return { type: 'checkSources' }
+  if (/\battach evidence\b/i.test(q)) return { type: 'attach' }
+  if (/\bsuggest a link\b/i.test(q)) return { type: 'suggest' }
+  if (
+    /\b(?:missing (?:links?|relationships?)|unlinked|data quality|without (?:any )?(?:links?|relationships?)|no links?|not linked)\b/i.test(
+      q,
+    )
+  )
+    return { type: 'quality' }
+  if (/\b(?:sources?|evidence)\b/i.test(q)) return { type: 'knowledge' }
+  if (/\b(?:records?|its fields)\b/i.test(q)) return { type: 'records' }
   if (/能做什么|权限|怎么用|什么是/.test(q)) return { type: 'help' }
   if (/审核资料|复核资料|资料审核|待审核的资料/.test(q)) return { type: 'checkSources' }
   if (/补充资料|提交资料|登记资料|录入资料/.test(q)) return { type: 'attach' }
@@ -83,7 +96,9 @@ const lines = (
   items: Line[],
   summary: string,
   focus?: string,
+  summaryEn?: string,
 ): Finding => ({
+  ...(summaryEn ? { summaryEn } : {}),
   type,
   title,
   summary,
@@ -152,16 +167,26 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
         ' 条有关联，' +
         missing.length +
         ' 条尚未关联。这里只统计两端都可见的关联。',
+      undefined,
+      `Of ${v.rows.length} visible records, ${linked.size} have links and ${missing.length} have none. Only links between visible records count.`,
     )
   }
   const search = intent.term || q
   let records = matches(v, search)
-  const follow = /这条|这个|这台|它|上述|上条|刚才|上次|该记录|相关的|^查依据$/.test(q)
+  const follow =
+    /这条|这个|这台|它|上述|上条|刚才|上次|该记录|相关的|^查依据$|\b(?:its|that record|this record|the previous record)\b/i.test(
+      q,
+    )
   if (!records.length && follow && prior && v.records.has(prior)) records = [v.records.get(prior)!]
-  const hint = search.replace(
-    /请|帮我|给我|看一?下|查[看询找]?|一下|哪些|所有|业务|记录|和|关联|关系|详情|字段|资料|依据|来源|知识|有|的|这条|这个|它|[？?，。\s]/g,
-    '',
-  )
+  const hint = search
+    .replace(
+      /\b(?:please|show|me|list|find|all|the|business|visible|records?|for|and|their|links?|fields?|details?|sources?|evidence|supporting|in|this|workspace)\b/gi,
+      '',
+    )
+    .replace(
+      /请|帮我|给我|看一?下|查[看询找]?|一下|哪些|所有|业务|记录|和|关联|关系|详情|字段|资料|依据|来源|知识|有|的|这条|这个|它|[？?，。\s]/g,
+      '',
+    )
   if (!records.length && hint.length >= 2 && !follow)
     records = v.rows.filter((r) => [r.code, r.title].some((t) => lower(t).includes(lower(hint))))
   const focus = records.length === 1 ? records[0].id : undefined
@@ -226,6 +251,9 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
         ? '找到 ' + items.length + ' 条已发布的有效业务依据。'
         : '没有找到可引用的资料。请提供记录编号或资料名称。',
       focus,
+      items.length
+        ? `Found ${items.length} published ${items.length === 1 ? 'source' : 'sources'} you can cite.`
+        : 'No sources found. Enter a record ID or source name.',
     )
   }
   if (!focus) {
@@ -237,6 +265,10 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
       records.length
         ? '找到 ' + records.length + ' 条记录。选择一条查看字段与关联。'
         : '未找到匹配的可见记录。请提供完整编号或名称。',
+      undefined,
+      records.length
+        ? `Found ${records.length} ${records.length === 1 ? 'record' : 'records'}. Select one to see its fields and links.`
+        : 'No matching records in your scope. Enter the full ID or name.',
     )
   }
   const me = records[0]
@@ -259,6 +291,8 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
           (f.required ? ' · 必填' : ' · 选填')
         return {
           title: f.label,
+          values,
+          spec,
           detail: values.length ? values.join('、') + ' · ' + spec : spec,
           note: evidence.length
             ? evidence[0].title + ' · ' + evidence[0].locator + ' · ' + evidence[0].excerpt
@@ -268,5 +302,6 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
     ],
     typed(me) + '，有 ' + fields.length + ' 个字段、' + edges.length + ' 条可见关联。',
     focus,
+    `This record has ${fields.length} ${fields.length === 1 ? 'field' : 'fields'} and ${edges.length} visible ${edges.length === 1 ? 'link' : 'links'}.`,
   )
 }

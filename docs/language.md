@@ -1,4 +1,4 @@
-# Interface languages
+# Interface and assistant languages
 
 [Back to the project](../README.md) · [Simplified Chinese introduction](../README.zh-CN.md)
 
@@ -18,7 +18,27 @@ The setting is local to this browser and origin. It applies across workspaces wi
 
 Studio ships the [English catalog](../web/i18n/en.json) with the web application. Switching languages makes no translation request. You can search for tools by their English names in English mode. The [renderer](../web/i18n/jsx-runtime.ts) looks up interface text, hints and accessible names when React creates an element.
 
-Imported values, organization names, source excerpts, comments, generated answers and messages from external services can contain their original language. The switch does not rewrite stored data, rule expressions, exported workflows or approvals. It does not change the language capabilities of a connected assistant or the local request parser.
+### During a conversation
+
+The browser sends `X-Studio-Language` with Studio API requests. The [request scope](../src/response-language.ts) accepts `en` and defaults to `zh-CN`. A queued configuration request keeps this preference until the worker interprets it. A follow-up uses the language active when you answer. Two reviewers can use different languages for the same proposal.
+
+For conversational planning, the model receives one request for the primary answer and its counterpart. Studio separates the optional `display` object before parsing the instruction. It accepts only supported text fields. A different question count, a different sequence of numbers or numbered references or Chinese characters in the English counterpart prevent the affected translation from being used. These checks cannot establish that two free-text answers mean the same thing. Verify the structured changes before approving. Follow-up requests include only the original turns. The Helix adapter reads paired prose from the same read-only turn and retains native thread and option identifiers.
+
+The [report renderer](../web/i18n/dialogue.ts) uses the saved simulation counts, model, rule and access versions, and review state. Changing languages never resubmits a proposal, reruns a simulation or approves anything. The [English](v0.39/dialogue-en.png) and [Simplified Chinese](v0.39/dialogue-zh-CN.png) screenshots show one stored proposal.
+
+Original requests, source excerpts, uploaded records, custom names, identifiers, expressions and reviewer comments can contain any language. Existing single-language answers, unrecognized external messages and replies without a usable counterpart can retain their original wording. Studio does not send these to a translation service. Model calls for new requests still depend on the provider configured by the operator.
+
+### Local verification
+
+Ask **Which records are missing links?** to check coverage for records in your scope. Ask **Show all records**, select one and then ask **Show its sources**. In a blank workspace, enter **Machine has ID, name and hours. Machine belongs to Workshop. Workshop has name.** The local parser can preview these explicit field lists and relationships without a model provider.
+
+Run `pnpm test:dialogue` for request isolation, response validation, routing, native replies, English intake and cost confirmations. With Chrome installed, run `pnpm test:dialogue:ui` on the disposable test database. The [local fixture](../tests/dialogue-provider.mjs) supplies model replies. Studio runs its own PostgreSQL queue, simulations and review actions.
+
+| Workspace | Browser checks |
+| --- | --- |
+| Haohu Retail | Look up missing links, clarify an eligibility rule in both languages and validate it alongside the existing rules. Return it for revision as a second reviewer and confirm the pilot model and records are unchanged. |
+| Changqing Manufacturing | Install four sample records after independent review. Ask in Chinese, continue in English, then submit, approve, publish and read back the report. |
+| Empty company | Preview two types and one link from English text. Withdraw the preview, check a new proposal from a blank model, publish it with a second reviewer and verify tenant boundaries. |
 
 ## Adding interface copy
 

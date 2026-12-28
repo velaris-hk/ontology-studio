@@ -1,3 +1,4 @@
+import { dialogueInstructions, presentation } from './response-language.ts'
 import { span } from './runtime-metrics.ts'
 import { ensure, Problem } from './shared.ts'
 import { z } from 'zod'
@@ -34,7 +35,7 @@ export async function askModel<T>(
   text: string,
   shape: z.ZodType<T>,
   send: typeof fetch = fetch,
-  mode: 'default' | 'planning' = 'default',
+  mode: 'default' | 'planning' | 'dialogue' = 'default',
 ) {
   const settings = provider()
   ensure(settings, '尚未配置模型服务，请先为工作台启用服务端连接。', 409)
@@ -62,6 +63,7 @@ export async function askModel<T>(
     if (e.ANTHROPIC_AUTH_TOKEN) headers.authorization = 'Bearer ' + e.ANTHROPIC_AUTH_TOKEN
     else headers['x-api-key'] = e.ANTHROPIC_API_KEY!
   }
+  if (mode === 'dialogue') system += dialogueInstructions()
   const payload = chat
     ? {
         model,
@@ -131,7 +133,11 @@ export async function askModel<T>(
         '模型未返回完整指令，请缩小需求后重试',
         422,
       )
-      const value = shape.parse(JSON.parse(raw.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')))
+      const parsed = JSON.parse(raw.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, ''))
+      const other: unknown = mode === 'dialogue' ? parsed?.display : undefined
+      if (other !== undefined) delete parsed.display
+      const value = shape.parse(parsed)
+      const display = other === undefined ? undefined : presentation(value, other)
       const tokens = chat
         ? data.usage?.total_tokens
         : google
@@ -140,6 +146,7 @@ export async function askModel<T>(
       const version = chat ? model : google ? data.modelVersion : data.model
       return {
         value,
+        ...(display ? { display } : {}),
         receipt: {
           kind,
           model: typeof version === 'string' ? version.slice(0, 100) : model,

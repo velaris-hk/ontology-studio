@@ -16,6 +16,7 @@ import {
   TextCursorInput,
   X,
 } from 'lucide-react'
+import { language, count } from './i18n/locale.ts'
 import { Composition } from './composition.tsx'
 import { api, published, stamp, type Data } from './data.ts'
 import type { Proposal, Vote } from '../src/proposals.ts'
@@ -300,7 +301,10 @@ function Candidates({
     pick('')
   }
   const noteTitle = review ? '审核意见' : '发布说明'
-  const acceptedLabel = '接受 ' + accepted + ' 项 · 驳回 ' + (changes.length - remaining - accepted) + ' 项'
+  const en = language() === 'en'
+  const acceptedLabel = en
+    ? `${accepted} accepted · ${changes.length - remaining - accepted} rejected`
+    : '接受 ' + accepted + ' 项 · 驳回 ' + (changes.length - remaining - accepted) + ' 项'
   const s = batch.stats
   return (
     <>
@@ -308,14 +312,24 @@ function Candidates({
         <Lineage />
         <div className="bm-fill">
           <h2>
-            {all.length} 项候选{' '}
+            {en ? count(all.length, 'suggestion') : all.length + ' 项候选'}{' '}
             <span>
               {' '}
-              / {changes.length} 项变更，{all.length - changes.length} 项已匹配
+              /{' '}
+              {en
+                ? `${count(changes.length, 'change')}, ${all.length - changes.length} already matched`
+                : `${changes.length} 项变更，${all.length - changes.length} 项已匹配`}
             </span>
           </h2>
           <p>
-            {s.tables} 张表 · {s.segments} 个文本段落 · {s.verified} 个可溯源图实体 · {s.terms} 个表术语
+            {en
+              ? [
+                  count(s.tables, 'table'),
+                  count(s.segments, 'passage'),
+                  count(s.verified, 'entity with evidence', 'entities with evidence'),
+                  count(s.terms, 'table term'),
+                ].join(' · ')
+              : `${s.tables} 张表 · ${s.segments} 个文本段落 · ${s.verified} 个可溯源图实体 · ${s.terms} 个表术语`}
           </p>
           <details className="bm-trace">
             <summary>本批提取记录</summary>
@@ -325,16 +339,20 @@ function Candidates({
               <>
                 {(s.oaDocuments > 0 || s.tables > 0) && (
                   <p>
-                    Ontology Anything · 转换 {s.oaDocuments} 份文档，离线提取 {s.tables} 张表， 生成{' '}
-                    {s.entities} 个图实体、{s.edges} 条图关系。
+                    Ontology Anything ·{' '}
+                    {en
+                      ? `Converted ${count(s.oaDocuments, 'document')} and extracted ${count(s.tables, 'table')} locally. Created ${count(s.entities, 'entity', 'entities')} and ${count(s.edges, 'relationship')}.`
+                      : `转换 ${s.oaDocuments} 份文档，离线提取 ${s.tables} 张表，生成 ${s.entities} 个图实体、${s.edges} 条图关系。`}
                   </p>
                 )}
                 {s.nvMapped + s.llm > 0 && (
                   <p>
-                    NVIDIA Auto Ontology 术语模块 ·{' '}
-                    {batch.mode === 'deep'
-                      ? `语义提取 ${s.llm} 张表，回退至确定性映射 ${s.nvMapped} 张表。`
-                      : `确定性映射 ${s.nvMapped} 张表。`}
+                    NVIDIA Auto Ontology ·{' '}
+                    {en
+                      ? `${count(s.llm, 'table')} processed by the language model, ${s.nvMapped} mapped using rules.`
+                      : batch.mode === 'deep'
+                        ? `语义提取 ${s.llm} 张表，回退至确定性映射 ${s.nvMapped} 张表。`
+                        : `确定性映射 ${s.nvMapped} 张表。`}
                   </p>
                 )}
                 {!s.oaDocuments && !s.tables && <p>纯文本由本机直接读取。</p>}
@@ -342,7 +360,9 @@ function Candidates({
             )}
             <p>
               {batch.mode === 'deep'
-                ? `本机 Qwen3 · ${s.llm} 张表、${s.prose} 组段落通过语义增强。`
+                ? en
+                  ? `Local Qwen3 processed ${count(s.llm, 'table')} and ${count(s.prose, 'passage group')}.`
+                  : `本机 Qwen3 · ${s.llm} 张表、${s.prose} 组段落通过语义增强。`
                 : '标准提取未调用大模型。'}
             </p>
           </details>
@@ -412,7 +432,7 @@ function Candidates({
               >
                 <Icon size={17} />
                 <span>
-                  <strong>{item.label}</strong>
+                  <strong translate="no">{item.label}</strong>
                   <small>
                     {kinds[t.kind]} · {unit(item)}
                   </small>
@@ -441,7 +461,7 @@ function Candidates({
           <div className="bm-detail" key={v.id}>
             <div className="bm-row">
               <strong className="bm-fill">
-                {kinds[v.kind]} · {v.label}
+                {kinds[v.kind]} · <span translate="no">{v.label}</span>
               </strong>
               <small>
                 {v.kind === 'object' ? (v.match === 'same' ? '沿用现有类型' : '新增类型') : unit(v)}
@@ -548,9 +568,11 @@ function Candidates({
             {v.evidence.map((e, i) => (
               <div className="bm-quote" key={i}>
                 <small>
-                  {batch.files[e.file].name} · {e.at}
+                  <span translate="no">
+                    {batch.files[e.file].name} · {e.at}
+                  </span>
                 </small>
-                <p>{e.text}</p>
+                <p translate="no">{e.text}</p>
               </div>
             ))}
             {editable && (
@@ -594,10 +616,15 @@ function Candidates({
       <div className="bm-foot">
         {batch.review_note && (
           <p>
-            {batch.reviewer} · {acceptedLabel}　{batch.review_note}
+            <span translate="no">{batch.reviewer}</span> · {acceptedLabel}　
+            <span translate="no">{batch.review_note}</span>
           </p>
         )}
-        {batch.publish_note && <p>发布说明　{batch.publish_note}</p>}
+        {batch.publish_note && (
+          <p>
+            发布说明　<span translate="no">{batch.publish_note}</span>
+          </p>
+        )}
         {(review || publish) && !outdated ? (
           <div className="bm-row">
             {review && <span>{acceptedLabel}</span>}

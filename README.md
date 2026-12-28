@@ -4,7 +4,7 @@
 
 Ontology Studio turns documents and tables into a model of business objects, relationships and rules. Trace a record back to its source, test a proposed change in a visual workflow and ask a second person to review it before publication.
 
-**[New in v0.38.0](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.38.0)** · Switch between English and Simplified Chinese while editing. Your draft, selected workspace and test results stay in place.
+**[New in v0.39.0](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.39.0)** · Switch languages during an [assistant conversation](#review-a-proposal-in-two-languages). Follow-up questions, model suggestions, simulation results and review reports follow your choice.
 
 ![A manufacturing package passes field, rule, impact and relationship checks on the workflow canvas](docs/v0.38/workflow-en.png)
 
@@ -23,11 +23,19 @@ pnpm start
 
 Open the [English workspace](http://127.0.0.1:39850/?lang=en#center). On a fresh install, the [default address](http://127.0.0.1:39850/) opens an empty workspace in Simplified Chinese. Select **EN** in the header for English or **ZH** for Simplified Chinese. Studio remembers your choice in this browser.
 
-The language switch also works in the workflow editor and review dialogs. It changes interface labels, search terms, dates and built-in prompts locally. Uploaded documents, custom names, review comments and model responses can remain in their original language. [How localization works](docs/language.md).
+Try asking **Which records are missing links?** The answer counts only records you can access. In a blank workspace, try **Machine has ID, name and hours. Machine belongs to Workshop. Workshop has name.** Select **Generate preview** to inspect the [proposed model](docs/v0.39/preview-en.png) before submitting anything for review.
+
+### Review a proposal in two languages
+
+A supplier must be active for 30 days to qualify. The assistant asks for that threshold, then Studio tests the rule with 29 and 30 days. Switch languages while the proposal is open. The assistant's question and summary change together. The original request, rule expression, test results and reviewer comments stay intact.
+
+![Supplier eligibility conversation with two passing rule tests and the proposed versions for review](docs/v0.39/dialogue-en.png)
+
+*Captured in v0.39.0 using a local model fixture and the Studio job queue, simulator and review interface. [Compare the same proposal in Simplified Chinese](docs/v0.39/dialogue-zh-CN.png). Older or single-language replies may retain their original text. [How localization works](docs/language.md).*
 
 ### Test a manufacturing workflow
 
-You can run the example above without a model key, an external database or a Zhimai account.
+The manufacturing example runs without a model key, an external database or a Zhimai account.
 
 1. Open **Workflows** and choose **Package validation**. Select the **Industry pack** node, choose **Changqing Manufacturing** and keep the sample data enabled.
 2. Add **Link coverage** from the library. Save the workflow and select **Test**.
@@ -84,6 +92,8 @@ pnpm check
 pnpm build
 pnpm test:language
 pnpm test:language:ui
+pnpm test:dialogue
+pnpm test:dialogue:ui
 pnpm test:flows:ui
 pnpm test:autonomy:ui
 ```

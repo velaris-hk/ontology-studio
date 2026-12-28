@@ -1,4 +1,4 @@
-import { language, t as caption } from './i18n/locale.ts'
+import { count, language, t as caption } from './i18n/locale.ts'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -381,7 +381,9 @@ function Editor({
               <small>
                 {i === 0
                   ? report?.total
-                    ? report.passed + ' / ' + report.total + ' 通过'
+                    ? language() === 'en'
+                      ? `${report.passed} of ${count(report.total, 'test')} passed`
+                      : report.passed + ' / ' + report.total + ' 通过'
                     : '待运行'
                   : i === 1
                     ? (v && !edited && v.reviewer) || '资料审核员'
@@ -417,7 +419,13 @@ function Editor({
             onClick={() => run(action, true)}
           >
             {action === 'submit' ? <Send size={15} /> : <ShieldCheck size={15} />}
-            {action === 'submit' ? '提交人工审核' : action === 'review' ? '审核通过' : '发布规则'}
+            {action === 'submit'
+              ? '提交人工审核'
+              : action === 'review'
+                ? language() === 'en'
+                  ? 'Approve'
+                  : '审核通过'
+                : '发布规则'}
           </button>
         </div>
       ) : state === 'pending' ? (
@@ -592,7 +600,9 @@ function Editor({
                   <div className="rs-row">
                     <h3 className="rs-fill">模拟结果</h3>
                     <small>
-                      {results.filter((r) => r.pass).length} / {results.length} 通过
+                      {language() === 'en'
+                        ? `${results.filter((r) => r.pass).length} of ${count(results.length, 'test')} passed`
+                        : `${results.filter((r) => r.pass).length} / ${results.length} 通过`}
                     </small>
                   </div>
                   {results.map((t, i) => (
@@ -611,7 +621,7 @@ function Editor({
                       <div className="rs-row">
                         {Object.entries(t.inputs ?? (slot ?? rule).samples?.[i]?.values ?? {}).map(([k, v]) => (
                           <small key={k}>
-                            {label(k)} {String(v)}
+                            {label(k)} <span translate="no">{String(v)}</span>
                           </small>
                         ))}
                       </div>
@@ -631,17 +641,23 @@ function Editor({
         <div className="rs-notes">
           {v.submit_note && (
             <p>
-              送审 · {v.author}　{v.submit_note}
+              送审 ·{' '}
+              <span translate="no">
+                {v.author}　{v.submit_note}
+              </span>
             </p>
           )}
           {v.review_note && (
             <p>
-              复核 · {v.reviewer}　{v.review_note}
+              复核 ·{' '}
+              <span translate="no">
+                {v.reviewer}　{v.review_note}
+              </span>
             </p>
           )}
           {v.publish_note && (
             <p>
-              发布 · R{v.rev}　{v.publish_note}
+              发布 · R{v.rev}　<span translate="no">{v.publish_note}</span>
             </p>
           )}
         </div>

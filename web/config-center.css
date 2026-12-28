@@ -420,7 +420,7 @@
 
 /* Request composer, materials and recent plans */
 .cc .cc-top .cc-actions select {
-  width: 210px;
+  width: min(350px, 36vw);
   max-width: 100%;
   min-width: 0;
 }
@@ -629,5 +629,39 @@
   }
   .cc .cc-recent {
     margin-top: 22px;
+  }
+}
+.cc-review-summary {
+  padding: 12px 0;
+  border-block: 1px solid var(--line, #dce4e7);
+  overflow-wrap: anywhere;
+}
+.cc-review-summary p, .cc .cc-suggestion {
+  margin: 4px 0;
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.cc-field {
+  display: block;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .cc .cc-bar ol {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: start;
+  }
+  .cc .cc-bar li {
+    min-width: 0;
+    line-height: 1.35;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .cc .cc-grid details, .cc .cc-grid summary, .cc .cc-chat p {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }

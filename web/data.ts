@@ -293,7 +293,11 @@ export async function api(path: string, s: string, body?: object, keepalive = fa
   const response = await fetch(path + '?' + params.toString(), {
     method: body ? 'POST' : 'GET',
     keepalive,
-    headers: { 'Content-Type': 'application/json', ...(passive ? { 'X-Studio-Passive': '1' } : {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Studio-Language': language(),
+      ...(passive ? { 'X-Studio-Passive': '1' } : {}),
+    },
     body: JSON.stringify(body),
   })
   const result = await response.json()

@@ -1,3 +1,6 @@
+import type { Turn } from '../src/config-language.ts'
+import type { Pair } from '../src/response-language.ts'
+import { assistantText } from './i18n/dialogue.ts'
 import { language } from './i18n/locale.ts'
 import { useState, useEffect, useRef } from 'react'
 import {
@@ -19,7 +22,7 @@ import './jobs.css'
 type Summary = Pick<
   Job,
   'id' | 'title' | 'state' | 'phase' | 'plan' | 'revision' | 'question' | 'retries' | 'error'
-> & { seq: string; unread: boolean; message: string }
+> & { seq: string; unread: boolean; message: string; title_display?: Pair }
 
 const status = {
   queued: '排队中',
@@ -145,9 +148,10 @@ export function JobBell({ space, open }: { space: string; open: (id: string) => 
                   )
               }}
             >
-              <span>{j.title}</span>
+              <span translate="no">{j.title_display?.[language()] ?? j.title}</span>
               <small>
-                {j.state === 'queued' && j.phase !== 'interpret' ? '执行中' : status[j.state]} · {j.message}
+                {j.state === 'queued' && j.phase !== 'interpret' ? '执行中' : status[j.state]} ·{' '}
+                {assistantText(j.message, j.question?.display)}
               </small>
               <ArrowUpRight size={15} />
             </button>
@@ -208,7 +212,9 @@ export function Progress({
   act,
   busy,
   disposition,
+  turns,
 }: {
+  turns?: Turn[]
   job: Detail
   disposition?: string
   act: (data: object) => void
@@ -239,7 +245,7 @@ export function Progress({
               {q
                 ? q.kind === 'clarify'
                   ? '请在需求对话中补充信息。'
-                  : q.message
+                  : assistantText(q.message, q.display)
                 : failed || job.state === 'retrying'
                   ? current.message
                   : '可以关闭页面，完成后会在「后台任务」中通知你。'}
@@ -288,7 +294,12 @@ export function Progress({
         {job.events.map((t) => (
           <div key={t.seq}>
             <time>{time(t.created_at)}</time>
-            {t.message}
+            {assistantText(
+              t.message,
+              q?.message === t.message
+                ? q.display
+                : turns?.find((turn) => turn.who === 'assistant' && turn.text === t.message)?.display,
+            )}
           </div>
         ))}
       </details>

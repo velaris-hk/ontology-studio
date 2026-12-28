@@ -1,4 +1,4 @@
-import { searchText } from './i18n/locale.ts'
+import { language, searchText } from './i18n/locale.ts'
 import { GoalBoard } from './objectives.tsx'
 import { goalQuestion } from '../examples/objectives.ts'
 import { MemoryPane, Related } from './knowledge.tsx'
@@ -198,6 +198,20 @@ export function useDesk(d: Data, changed: () => void, write?: Write) {
 }
 export type Control = ReturnType<typeof useDesk>
 const tasks = '查看我的关联待办'
+const shortcuts: Record<string, string> = {
+  目标与巡检: 'Goals and monitoring',
+  待审核企业知识: 'Company knowledge awaiting review',
+  企业知识: 'Company knowledge',
+  业务优化运营中心: 'Business optimization',
+  知识治理: 'Knowledge governance',
+  查记录: 'Show all records',
+  查资料: 'Show sources',
+  补充资料: 'Attach evidence',
+  审核资料: 'Review sources',
+  查关联完整性: 'Which records are missing links?',
+  补充关联: 'Suggest a link',
+  [tasks]: 'My tasks',
+}
 function Arrow({ from, label, to }: { from: string; label: string; to: string }) {
   return (
     <div className="ws-edge">
@@ -451,11 +465,15 @@ function Results({ w }: { w: Control }) {
   const page = usePage(data?.lines ?? [], '查询结果', (x) => x.title + ' ' + x.detail, 5, w.board?.cursor)
   if (!data) return null
   if (data.type === 'memory' && goalQuestion(w.board?.history.at(-1)?.question ?? ''))
-    return w.board?.goals ? <GoalBoard w={w} key={w.board.cursor} /> : <p>{data.summary}</p>
+    return w.board?.goals ? (
+      <GoalBoard w={w} key={w.board.cursor} />
+    ) : (
+      <p>{language() === 'en' && data.summaryEn ? data.summaryEn : data.summary}</p>
+    )
   return (
     <div className="ws-result">
-      <h3>{data.title}</h3>
-      <p>{data.summary}</p>
+      <h3 translate={data.focus && data.type === 'records' ? 'no' : undefined}>{data.title}</h3>
+      <p>{language() === 'en' && data.summaryEn ? data.summaryEn : data.summary}</p>
       {data.type === 'memory' && w.board?.memory && <MemoryPane key={w.board.cursor} w={w} />}
       {data.type === 'attach' && <Attach w={w} key={w.board?.cursor} />}
       {data.type === 'checkSources' && (
@@ -469,18 +487,31 @@ function Results({ w }: { w: Control }) {
         <div className="ws-line" key={i}>
           {(data.type === 'records' && !data.focus) ||
           (data.type === 'quality' && w.tools.includes('records')) ? (
-            <button onClick={() => void w.ask('查记录 ' + x.title)} disabled={w.busy}>
+            <button
+              translate="no"
+              onClick={() => void w.ask((language() === 'en' ? 'Show record ' : '查记录 ') + x.title)}
+              disabled={w.busy}
+            >
               {x.title}
               <ArrowRight size={14} />
             </button>
           ) : (
-            <b>{x.title}</b>
+            <b translate={data.type === 'knowledge' || data.type === 'records' ? 'no' : undefined}>{x.title}</b>
           )}
-          <span>{x.detail}</span>
+          {x.spec ? (
+            <span>
+              {!!x.values?.length && <span translate="no">{x.values.join(', ')} · </span>}
+              {x.spec}
+            </span>
+          ) : (
+            <span translate={['records', 'knowledge', 'quality'].includes(data.type) ? 'no' : undefined}>
+              {x.detail}
+            </span>
+          )}
           {x.note && (
             <details>
               <summary>{data.type === 'records' ? '查看依据' : '查看原文'}</summary>
-              <p>{x.note}</p>
+              <p translate="no">{x.note}</p>
             </details>
           )}
         </div>
@@ -489,7 +520,10 @@ function Results({ w }: { w: Control }) {
         <small>当前显示前 {data.lines.length} 条，请输入更具体的名称或编号。</small>
       )}
       {data.focus && data.type === 'records' && w.tools.includes('knowledge') && (
-        <button onClick={() => void w.ask('查这条记录的依据')} disabled={w.busy}>
+        <button
+          onClick={() => void w.ask(language() === 'en' ? 'Show its sources' : '查这条记录的依据')}
+          disabled={w.busy}
+        >
           查看这条记录的依据
         </button>
       )}
@@ -500,7 +534,11 @@ export function DeskTools({ w, compact = false }: { w: Control; compact?: boolea
   const { tools, board, busy, todo } = w
   const g = board?.memory?.governance
   const button = (question: string, label: string, icon: ReactNode) => (
-    <button type="button" disabled={busy || !board} onClick={() => void w.ask(question)}>
+    <button
+      type="button"
+      disabled={busy || !board}
+      onClick={() => void w.ask(language() === 'en' ? (shortcuts[question] ?? question) : question)}
+    >
       {icon}
       {label}
     </button>
@@ -601,7 +639,7 @@ export function DeskPanel({
             .slice()
             .reverse()
             .map((t, i) => (
-              <button key={i} disabled={w.busy} onClick={() => void w.ask(t.question)}>
+              <button translate="no" key={i} disabled={w.busy} onClick={() => void w.ask(t.question)}>
                 {t.question}
               </button>
             ))}
@@ -610,9 +648,12 @@ export function DeskPanel({
           </button>
         </details>
       )}
-      {board?.result && board.history.at(-1)?.question !== '目标与巡检' && (
-        <p className="ws-user" translate="no">{board.history.at(-1)?.question}</p>
-      )}
+      {board?.result &&
+        !['目标与巡检', shortcuts.目标与巡检].includes(board.history.at(-1)?.question ?? '') && (
+          <p className="ws-user" translate="no">
+            {board.history.at(-1)?.question}
+          </p>
+        )}
       {board?.result && <Results w={w} />}
       {board?.result && ['records', 'knowledge', 'suggest'].includes(board.result.type) && <Related w={w} />}
       {showingQueue && <Queue w={w} />}

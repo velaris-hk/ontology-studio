@@ -1,6 +1,6 @@
 import { goalActions, isGoal, objectives } from './objectives.ts'
 import { planningActions, planExperiments, recordPlans, dismiss } from './experiment-planner.ts'
-import { recommendImpact } from './knowledge-impact.ts'
+import { impactAdvice } from './knowledge-impact.ts'
 import { refine, isRevision, selectReports } from './knowledge-governance.ts'
 import { compose, knowledge, knowledgeActions } from './knowledge.ts'
 import { activity } from './knowledge-signals.ts'
@@ -320,9 +320,9 @@ export async function desk(
     return plans.length ? execute(plans) : data
   }
   if (x.action === 'previewImpact' && x.optimize) {
-    const advice = await recommendImpact(data.memory!.governance!.preview!.impact, send)
+    const advice = await impactAdvice(data.memory!.governance!.preview!.impact, send)
     const fresh = await execute()
-    fresh.memory!.governance!.preview!.advice = advice
+    Object.assign(fresh.memory!.governance!.preview!, advice)
     return fresh
   }
   if (x.action === 'refineRevision') {

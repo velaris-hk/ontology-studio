@@ -371,7 +371,7 @@ def main(action):
             {"DATABASE_URL": dsn("studio_test")},
         )
         return
-    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "implementation-ui", "workspace-ui", "enterprise-ui", "modules-ui", "flows-ui", "language-ui", "market-ui", "autonomy-ui"):
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "dialogue-ui", "implementation-ui", "workspace-ui", "enterprise-ui", "modules-ui", "flows-ui", "language-ui", "market-ui", "autonomy-ui"):
         testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
         portfree(testport)
         cmd([NODE, "scripts/build.mjs"])
@@ -382,7 +382,7 @@ def main(action):
         run(
             "studio_test",
             testport,
-            ["tests/jobs-provider.mjs" if action == "jobs-ui" else "src/server.ts"],
+            [{"jobs-ui": "tests/jobs-provider.mjs", "dialogue-ui": "tests/dialogue-provider.mjs"}.get(action, "src/server.ts")],
             BASE,
             {
                 **planner,
@@ -407,6 +407,7 @@ def main(action):
                         "access-ui": "tests/iam.mjs",
                         "center-ui": "tests/center.mjs",
                         "jobs-ui": "tests/jobs-ui.mjs",
+                        "dialogue-ui": "tests/dialogue-ui.mjs",
                         "implementation-ui": "tests/implementation.mjs",
                         "workspace-ui": "tests/workspace.mjs",
                         "modules-ui": "tests/modules-ui.mjs",
@@ -491,6 +492,7 @@ if __name__ == "__main__":
         "communications-receipts",
         "jobs-test",
         "jobs-ui",
+        "dialogue-ui",
         "center-test",
         "implementation-ui",
         "workspace-ui",

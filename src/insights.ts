@@ -8,6 +8,7 @@ import { ensure } from './shared.ts'
 import { fingerprint } from './implementation.ts'
 import { threshold, bindings, type Settings, type StudioContext } from './studio-catalog.ts'
 import { followUp, measure, nodes, type Episode, type Metrics, type Option } from './insight-metrics.ts'
+import { responseLanguage, type Presentation } from './response-language.ts'
 import { askModel, provider } from './model-gateway.ts'
 
 export function allowInsights(a: Access) {
@@ -27,7 +28,11 @@ export async function snapshot(
   index: Settings,
   viewer?: string,
 ) {
-  ensure(s === pilotSpace && c && (!ctx.org || ctx.org.company === c.companyId), '请先接入当前组织的智脉流程', 409)
+  ensure(
+    s === pilotSpace && c && (!ctx.org || ctx.org.company === c.companyId),
+    '请先接入当前组织的智脉流程',
+    409,
+  )
   const archive = await historyCases(tx, s, c, 48)
   const ids = archive.filter((t) => !t.trace.issue).map((t) => t.id)
   const amounts =
@@ -133,12 +138,13 @@ const advice = z.strictObject({
   next: z.string().trim().min(3).max(140),
 })
 type Advice = {
+  display?: Presentation
   value: z.infer<typeof advice>
   receipt: { model: string; tokens: number; elapsed: number; kind: string }
 }
 const cache = new Map<string, { until: number; task: Promise<Advice | null> }>()
 const instruction = [
-  '你是企业经营分析员。仅根据提供的匿名汇总分析，给出最需要核实的一项原因假设和具体建议。返回单个 JSON，字段 focus 选 rules、review、rate、money，hypothesis 和 next 为简体中文，各不超过 60 字。',
+  '你是企业经营分析员。仅根据提供的匿名汇总分析，给出最需要核实的一项原因假设和具体建议。返回单个 JSON，字段 focus 选 rules、review、rate、money，hypothesis 和 next 各不超过 120 个字符。',
   'O04 退货物流、O09 退款到账、R12 成本分摊。needs 是历史补证数，visited 是经过数，reasons 依次为物流不匹配、实退与申请不符、成本暂估。rejected 为退回，slow 为审核超时，rework 为重复处理压力。',
   'conflicts 是当前硬冲突数。missed 与 extra 是当前规则比历史少、多触发的次数，不是硬冲突。changed 是初始成本与签收经营贡献偏差案卷数，mismatch 为签收公式核对异常。不能把偏差金额称作收益。演练的退回可能由测试造成。',
   '只写可核实的假设和下一步，不虚构因果、金额、时长或执行结果，不要复述数字，不建议直接取消审核、放宽标准或自动发布。',
@@ -159,16 +165,14 @@ export async function explain(
     )
   )
     return null
-  const key = fingerprint([configured.kind, configured.model, snap.stamp])
+  const key = fingerprint([configured.kind, configured.model, responseLanguage(), snap.stamp])
   const prior = cache.get(key)
   if (prior && prior.until > Date.now()) return prior.task
   const payload = JSON.stringify({
     stats: stats.map(({ conflicts, ...t }) => ({ ...t, conflicts: conflicts.length })),
     money: { compared: money.compared, changed: money.changed, lower: money.lower, mismatch: money.mismatch },
   })
-  const task = askModel(instruction, payload, advice, send)
-    .then(({ value, receipt }) => ({ value, receipt }))
-    .catch(() => null)
+  const task = askModel(instruction, payload, advice, send, 'dialogue').catch(() => null)
   if (cache.size >= 48) cache.delete(cache.keys().next().value!)
   const entry = { until: Date.now() + 3600000, task }
   cache.set(key, entry)

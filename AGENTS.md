@@ -8,7 +8,7 @@ Run from the repository root with Node 24+, pnpm 9.15.4, Python 3.10+ and Postgr
 
 | Change | Start reading | Run |
 | --- | --- | --- |
-| [Interface languages](docs/language.md) | `web/i18n/`, `web/main.tsx`, `scripts/build.mjs` | Run `pnpm test:language` and `pnpm test:language:ui`. Check both languages, original inputs and unchanged submitted values. |
+| [Interface and assistant languages](docs/language.md) | `web/i18n/`, `src/response-language.ts`, `src/config-center.ts` and `src/studio-worker.ts` | Run `pnpm test:language`, `pnpm test:dialogue` and their `:ui` suites. Keep display text out of executable proposals and verify original inputs, evidence and decisions. |
 | [Enterprise runtime](docs/runtime.md) | `src/scheduler.ts`, `src/runtime*.ts`, `modules/sandbox.ts`, `web/runtime-desk.tsx` and migration 035 | Run `pnpm test:runtime`, `pnpm test:autonomy:ui` and the rollout checks. `pnpm test:container` needs a pinned, preloaded image. Run the optional runtime pilot only with the synthetic host. |
 | [Controlled rollouts and module limits](docs/rollouts.md) | `src/governance.ts`, `src/rollout.ts`, `src/partner-limits.ts`, `web/release-desk.tsx` and migration 034 | Run `pnpm test:rollout`, `pnpm test:autonomy:ui`, module, flow and marketplace suites. Use the three optional rollout pilot scripts only on the isolated synthetic host. |
 | [Implementation, tuning and partner testing](docs/autonomy.md) | `src/flow-tasks.ts`, `src/tuning.ts`, `src/flow-health.ts`, `src/developer.ts`, `src/compatibility.ts`, `web/operations-hub.tsx` | Run `pnpm test:autonomy`, `pnpm test:autonomy:ui`, `pnpm test:market`, `pnpm test:market:ui` and the flow suites sequentially. The optional autonomy pilot uses the separate synthetic host and simulates approvals. |

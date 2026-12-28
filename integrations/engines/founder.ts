@@ -1,3 +1,4 @@
+import { pair, responseLanguage } from '../../src/response-language.ts'
 import { z } from 'zod'
 import type { Foundry } from './foundry.ts'
 import { head, id, load } from './workbench.ts'
@@ -5,7 +6,22 @@ import { ensure } from '../../src/shared.ts'
 
 const instructions =
   '请始终使用简体中文回答。仅查询当前页面已发布装载，先用分析助手核实，直接给出实际数值、依据和限制。不执行任何变更，不要输出内部标识、工具指令或链接。'
-const prompt = instructions + '\n\n'
+const legacy = instructions + '\n\n'
+const prompts = {
+  'zh-CN':
+    instructions +
+    '回答后另起一行写 [[en]]，再给出相同内容的自然英文。数字和单位保持一致。追问和选项也用此格式，业务数据保持原样。\n\n',
+  en: 'Answer in English. Query only the current published graph. Check with the analyst first. Cite the figures, evidence and limitations. Make no changes. Omit internal IDs, tool commands and URLs. On a new line write [[zh-CN]] and repeat in Simplified Chinese with identical figures and units. Use this format for questions and options too. Preserve source data.\n\n',
+}
+
+// One read-only Helix turn, including support for pre-localization transcripts.
+export function splitReply(text: string, streaming = false) {
+  const parts = text.split(/\r?\n\[\[(en|zh-CN)\]\]\r?\n/)
+  if (parts.length !== 3) return { text }
+  const original = parts[0].trim()
+  const display = streaming ? undefined : pair(original, parts[2].trim(), parts[1] === 'en' ? 'zh-CN' : 'en')
+  return { text: original, display }
+}
 const question = z.object({
   id,
   text: z.string(),
@@ -53,7 +69,7 @@ export async function sendTurn(
   const payload =
     'answers' in request
       ? { answers: { turnId: ref!.turn, answers: request.answers } }
-      : { text: prompt + context + request.text }
+      : { text: prompts[responseLanguage()] + context + request.text }
   const response = await h.call('/agent/turns', {
     threadId: ref?.thread,
     readOnly: true,
@@ -189,7 +205,9 @@ export async function transcript(h: Foundry, p: Pin, ref: Ref, context: string) 
     if (!part.events.length || part.lastSeq <= seq) break
     ensure(i < 11, '回复过长，请缩小查询范围')
   }
-  const text = v.text?.startsWith(prompt) ? v.text.slice(prompt.length) : v.text
+  const prompt = [legacy, ...Object.values(prompts)].find((prefix) => v.text?.startsWith(prefix))
+  const text = prompt ? v.text?.slice(prompt.length) : v.text
+  const reply = splitReply([...said.values()].join('\n'), live(v.status))
   const message = text?.startsWith(context)
     ? text.slice(context.length)
     : text?.startsWith(context.split('\n')[0] + '\n')
@@ -198,10 +216,24 @@ export async function transcript(h: Foundry, p: Pin, ref: Ref, context: string) 
   return {
     status: v.status,
     question: message || '已回答追问',
-    reply: [...said.values()].join('\n').slice(-9000),
+    reply: reply.text.slice(-9000),
+    ...(reply.display && Object.values(reply.display).every((s) => s.length <= 9000)
+      ? { display: reply.display }
+      : {}),
     steps: steps.slice(-20),
     proofs: proofs.slice(-5),
-    questions: v.status === 'done' ? (v.asked?.questions ?? []) : [],
+    questions:
+      v.status === 'done'
+        ? (v.asked?.questions ?? []).map((q) => ({
+            ...q,
+            ...splitReply(q.text),
+            options: q.options.map((o) => ({
+              ...o,
+              caption: splitReply(o.label),
+              hint: o.description ? splitReply(o.description) : undefined,
+            })),
+          }))
+        : [],
     attempts: v.attempts ?? 0,
   }
 }

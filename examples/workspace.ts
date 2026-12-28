@@ -101,6 +101,18 @@ export type Stage = keyof typeof stepNames
 export function maintenanceQuestion(q: string) {
   if (knowledgeQuestion(q)) return true
   if (
+    /\b(?:models?|ontolog(?:y|ies)|rules?|roles?|workflows?|thresholds?|graph|settings|configure|configuration|create|rename|edit|change)\b/i.test(
+      q,
+    )
+  )
+    return false
+  if (
+    /\b(?:records?|missing links?|unlinked|data quality|its sources?|its evidence|its fields|supporting evidence|what can I do|my permissions|my tasks|suggest a link|review sources|attach evidence)\b/i.test(
+      q,
+    )
+  )
+    return true
+  if (
     /建模|模型|本体|规则|岗位|工作流|阈值|经营贡献|图谱|配置|修改.{0,12}(属性|字段)|字段.{0,10}(显示名|改名)/.test(
       q,
     ) &&
@@ -111,15 +123,24 @@ export function maintenanceQuestion(q: string) {
     q,
   )
 }
-export type Line = { title: string; detail: string; note?: string }
+export type Line = { title: string; detail: string; note?: string; values?: string[]; spec?: string }
 export type Finding = {
   suggestion?: { fromId: string; toId: string; relation: string; basis: string }
   title: string
   lines: Line[]
   summary: string
+  summaryEn?: string
   focus?: string
   type:
-    'records' | 'knowledge' | 'attach' | 'checkSources' | 'quality' | 'suggest' | 'tasks' | 'help' | 'memory'
+    | 'records'
+    | 'knowledge'
+    | 'attach'
+    | 'checkSources'
+    | 'quality'
+    | 'suggest'
+    | 'tasks'
+    | 'help'
+    | 'memory'
   count?: number
 }
 export type RequestItem = {
