@@ -19,6 +19,8 @@ import type { Knowledge } from '../examples/knowledge.ts'
 import type { Sample, Assessment } from '../examples/learning.ts'
 
 export type TrialRow = {
+  goal_id: string | null
+  goal_metrics: import('../examples/semantic-goals.ts').Indicator[]
   origin: Experiment['origin']
   patrol_key?: string
   id: string

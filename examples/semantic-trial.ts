@@ -1,3 +1,4 @@
+import { semanticOperationsQuestion } from './semantic-operations.ts'
 import type { Assessment, Counts } from './learning.ts'
 import { normalize } from './semantics.ts'
 
@@ -54,6 +55,9 @@ export type Comparison = {
 }
 export type TrialStep = 'start' | 'promote' | 'rollback' | 'return' | 'withdraw'
 export type Experiment = {
+  goalId?: string
+  goalMetrics?: import('./semantic-goals.ts').Indicator[]
+  goalEnded?: boolean
   origin: 'manual' | 'model' | 'signals'
   effects: import('./semantic-operations.ts').Effect[]
   footprint: string[]
@@ -83,6 +87,7 @@ export type Tuning = {
 }
 // Keep short lookup subjects. Exclude navigation, commands and common record identifiers.
 export function topic(q: string) {
+  if (semanticOperationsQuestion(q)) return
   const x = q
     .normalize('NFKC')
     .trim()

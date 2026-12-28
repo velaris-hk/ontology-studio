@@ -1,0 +1,204 @@
+.ws-panel .gl .sg {
+  background: #f4f7fc;
+  border-radius: 14px;
+  border: 1px solid #dae4f0;
+  min-width: 0;
+  color: #152039;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.cc .ws-panel .sg button.sg-title {
+  display: grid;
+  grid-template-columns: 20px 1fr auto 16px;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  width: 100%;
+  padding: 17px 20px;
+  border: 0;
+  color: #163968;
+  text-align: left;
+  box-shadow: none;
+}
+.sg-title strong {
+  font-size: 17px;
+}
+.sg-title span {
+  font-size: 13px;
+  font-weight: 550;
+}
+.sg-title[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.sg .sg-body,
+.sg-form,
+.sg-form label,
+.sg-brief,
+.sg-plans,
+.sg-advice {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  font-size: 14px;
+}
+.sg-body {
+  padding: 0 20px 20px;
+}
+.sg .sg-scope,
+.sg-buttons,
+.sg-reports > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.sg .sg-scope {
+  color: #415976;
+  font-size: 13px;
+}
+.sg .sg-scope button {
+  margin-inline-start: auto;
+}
+.sg .sg-table {
+  background: white;
+  padding: 2px 16px;
+  border-radius: 12px;
+}
+.sg .sg-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
+  gap: 8px 16px;
+  align-items: center;
+  padding: 15px 0;
+}
+.sg-row + .sg-row,
+.sg details,
+.sg-plans {
+  border-top: 1px solid #d4e0f0;
+}
+.sg .sg-row > div {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.sg .sg-row b {
+  font-size: 18px;
+  color: #152039;
+  font-weight: 620;
+}
+.sg .sg-name strong {
+  font-size: 15px;
+  color: #183350;
+}
+.sg .sg-row .sg-gap b {
+  color: #984011;
+}
+.sg .sg-row .sg-ok b {
+  color: #11654d;
+}
+.sg .sg-prior {
+  grid-column: 1/-1;
+}
+.sg details,
+.sg-plans {
+  padding-top: 10px;
+}
+.sg .sg-plans,
+.sg .sg-advice {
+  gap: 6px;
+}
+.sg .sg-plans > div {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 18px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+.sg .sg-brief {
+  padding-block: 4px;
+}
+.sg .sg-brief p {
+  margin: 0;
+  line-height: 1.55;
+  font-size: 14px;
+  color: #283e5e;
+}
+.sg .sg-form label {
+  gap: 8px;
+}
+.sg .sg-form textarea {
+  padding: 12px 14px;
+  min-height: 80px;
+  background: #fff;
+  line-height: 1.6;
+}
+.sg details > summary {
+  font-size: 14px;
+}
+.sg details > details {
+  margin-top: 6px;
+}
+.sg .sg-scope + .sg-scope {
+  margin-top: -5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sg-title svg:last-child {
+    transition: transform 0.18s ease-out;
+  }
+  .sg .sg-body {
+    animation: sg-enter 0.22s ease-out;
+  }
+  @keyframes sg-enter {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+}
+@media (max-width: 680px) {
+  .cc .ws-panel .sg button.sg-title {
+    padding: 14px 12px;
+    gap: 6px;
+    grid-template-columns: 20px 1fr 16px;
+  }
+  .sg-title span {
+    grid-area: 2/2;
+  }
+  .sg-title strong {
+    font-size: 16px;
+  }
+  .sg-body {
+    padding: 0 12px 14px;
+  }
+  .sg .sg-table {
+    padding: 0 10px;
+  }
+  .sg .sg-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    align-items: start;
+  }
+  .sg .sg-row b {
+    font-size: 15px;
+  }
+  .sg .sg-row .sg-name {
+    grid-column: 1/-1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .sg .sg-row .sg-name strong {
+    font-size: 14px;
+  }
+  .sg .sg-plans > div {
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+  .sg .sg-plans > div span:last-child {
+    grid-column: 2;
+    color: #465770;
+  }
+  .sg .sg-plans svg {
+    display: none;
+  }
+}

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { goalPrompt, goalIndex } from '../examples/semantic-goals.ts'
+import { semanticGoals, semanticGoalAction } from './semantic-goals.ts'
 import { governanceQuestion } from '../examples/semantics.ts'
 import { terminology, termActions } from './semantics.ts'
 import { topic } from '../examples/semantic-trial.ts'
@@ -41,6 +43,7 @@ const input = z.discriminatedUnion('action', [
   followAction,
   feedbackAction,
   ...tuningActions,
+  semanticGoalAction,
   ...termActions,
   ...planningActions,
   ...goalActions,
@@ -141,11 +144,17 @@ export async function desk(
   const x = input.parse(body)
   assertSafe(x.action === 'discoverTerms' ? x.files.map((f) => f.name) : x)
   const tuning = tuningCommand(x) ? x : undefined
-  const termCommand = tuning
-    ? { action: 'learning' as const, cursor: tuning.cursor }
-    : x.action === 'submitTerm' || x.action === 'decideTerm' || x.action === 'previewTerm' || learningCommand(x)
-      ? x
-      : undefined
+  const termCommand =
+    x.action === 'semanticGoal'
+      ? { action: 'learning' as const, cursor: x.cursor }
+      : tuning
+        ? { action: 'learning' as const, cursor: tuning.cursor }
+        : x.action === 'submitTerm' ||
+            x.action === 'decideTerm' ||
+            x.action === 'previewTerm' ||
+            learningCommand(x)
+          ? x
+          : undefined
   const issuer = u.identity.issuer
   // The local sandbox simulates different people. On SSO a profile switch never changes the principal.
   const member = semanticMember(u)
@@ -354,7 +363,14 @@ export async function desk(
         )
         if (scan) ensure(catalogStamp(terms.assets) === scan.stamp, '业务定义或术语版本已变化，请刷新')
         if (tuning?.action === 'semanticPatrol') await configurePatrol(tx, who, u, tuning)
-        if (terms.learning)
+        if (terms.learning) {
+          const goals = await semanticGoals(
+            tx,
+            who,
+            u,
+            x.action === 'semanticGoal' ? x.command : undefined,
+            x.action === 'ask' && goalPrompt(x.question) && !goalIndex(x.question) ? x.question : undefined,
+          )
           terms.learning.tuning = await tune(
             tx,
             who,
@@ -369,6 +385,8 @@ export async function desk(
             undefined,
             u.view.mode === 'demo',
           )
+          terms.learning.tuning.operations!.goals = goals
+        }
         result.terms = terms
         const turn = turns.at(-1)
         if (x.action === 'rateLookup') {

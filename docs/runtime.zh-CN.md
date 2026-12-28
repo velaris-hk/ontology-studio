@@ -1,6 +1,6 @@
 # 企业运行
 
-[English](runtime.md) · [返回本体工作室](../README.zh-CN.md) · [发布附件](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.43.0)
+[English](runtime.md) · [返回本体工作室](../README.zh-CN.md) · [发布附件](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.44.0)
 
 企业运行支持多个执行器分担后台任务、故障接管、进程扩缩和合作伙伴指标的容器隔离。每个工作区可以单独设置服务目标、资源限制和内部计价规则。
 

@@ -1,6 +1,6 @@
 # Semantic operations
 
-[Studio](../README.md) · [Simplified Chinese](semantic-operations.zh-CN.md) · [Trial guide](semantic-optimization.md)
+[Studio](../README.md) · [Simplified Chinese](semantic-operations.zh-CN.md) · [Goals and recaps](semantic-goals.md) · [Trial guide](semantic-optimization.md)
 
 Ask **Semantic operations** in the workspace or open **Business glossary → Term governance → Operations**. Model administrators schedule checks and propose changes. Independent reviewers control what goes live. A member who can only look up records can label an answer and, when eligible, track a later operation without gaining access to the review queue.
 

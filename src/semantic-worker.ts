@@ -1,3 +1,5 @@
+import { inspectGoal, aligned, forScope, recordGoalCheck } from './semantic-goal-check.ts'
+import type { Snapshot, Indicator } from '../examples/semantic-goals.ts'
 import { businessRisk } from '../examples/semantic-operations.ts'
 import { randomUUID } from 'node:crypto'
 import type { Connection } from '../integrations/zhimai/client.ts'
@@ -18,8 +20,8 @@ import type { Recall } from './workspace-query.ts'
 import { permissions } from './term-learning.ts'
 import { terminology } from './semantics.ts'
 import { catalogStamp } from './term-impact.ts'
-import { semanticMember } from './semantic-outcomes.ts'
-import { recommend } from './semantic-advice.ts'
+import { reach, semanticMember } from './semantic-outcomes.ts'
+import { recommend, planOrder } from './semantic-advice.ts'
 import { tune } from './semantic-tuning.ts'
 
 type Job = Owner & {
@@ -31,7 +33,7 @@ type Job = Owner & {
   hours: number
 }
 type Authorize = (r: Job) => Promise<Access>
-type Pass = { stamp: string; hints?: Map<string, string>; attempted: boolean }
+type Pass = { order?: string[]; stamp: string; hints?: Map<string, string>; attempted: boolean }
 function available(view: Tuning) {
   const inUse = new Set(
     view.trials
@@ -52,6 +54,15 @@ function proposals(ideas: Idea[], hints: Pass['hints']) {
   return [...groups].sort(
     (a, b) => b[1].reduce((v, i) => v + i.count, 0) - a[1].reduce((v, i) => v + i.count, 0),
   )
+}
+
+function experimentKey(goal: string | undefined, target: string, keys: string[]) {
+  return fingerprint(goal ? [goal, target, keys] : [target, keys])
+}
+function candidates(assets: Parameters<typeof resolveTerms>[0], target: string, all: Idea[]) {
+  return all
+    .filter((i) => i.why === 'label' || !resolveTerms(assets, i.phrase).ids.some((id) => id !== target))
+    .slice(0, 4)
 }
 
 // Do not hold a transaction across model inference. Claim a lease, resolve the
@@ -122,35 +133,76 @@ export async function inspectSemantics(
       )
       const args = [tx, w, p, author, assets, v, memory, turns, learning!] as const
       const view = await tune(...args)
-      const ideas = available(view)
-      const stamp = fingerprint([catalogStamp(assets), ideas, view.trials.map((t) => [t.id, t.revision])])
-      if (!pass) return { stamp, ideas, assets }
+      const goal = await inspectGoal(tx, w)
+      const ideas = available(view).filter((i) => !goal || aligned([i], goal.focus).length > 0)
+      const stamp = fingerprint([
+        catalogStamp(assets),
+        goal && [goal.g.id, goal.g.revision, goal.focus, goal.readings, goal.linked],
+        ideas,
+        view.trials.map((t) => [t.id, t.revision]),
+      ])
+      if (!pass) {
+        const seen = goal
+          ? await tx<
+              { patrol_key: string }[]
+            >`select patrol_key from semantic_trials where space=${space} and issuer=${issuer} and policy=${policy} and goal_id=${goal.g.id}`
+          : []
+        return {
+          stamp,
+          ideas,
+          assets,
+          focus: goal?.focus,
+          goalId: goal?.g.id,
+          seen: new Set(seen.map((x) => x.patrol_key)),
+          full: view.trials.filter((t) => t.state === 'pending').length >= 3,
+        }
+      }
       if (stamp !== pass.stamp) {
         await tx`update semantic_patrols set lease=null,lease_until=null,due=now()+interval '15 seconds' where ${fence(tx)}`
         return
       }
+      const plans: Snapshot['plans'] = []
       let proposed = 0
       const slots = 3 - view.trials.filter((t) => t.state === 'pending').length
-      for (const [target, all] of proposals(ideas, pass.hints)) {
+      const ranked = proposals(ideas, pass.hints)
+      if (goal) {
+        const priority = (items: Idea[]) => goal.focus.indexOf(aligned(items, goal.focus)[0])
+        const rankOf = (target: string) =>
+          pass.order?.includes(target) ? pass.order.indexOf(target) : Infinity
+        ranked.sort((a, b) => rankOf(a[0]) - rankOf(b[0]) || priority(a[1]) - priority(b[1]))
+      }
+      for (const [target, all] of ranked) {
         if (proposed >= slots) break
-        const group = all
-          .filter((i) => i.why === 'label' || !resolveTerms(assets, i.phrase).ids.some((id) => id !== target))
-          .slice(0, 4)
+        const group = candidates(assets, target, all)
         if (!group.length) continue
         const keys = group.map((i) => i.key).sort()
-        const key = fingerprint([target, keys])
+        const key = experimentKey(goal?.g.id, target, keys)
         const [prior] =
           await tx`select 1 from semantic_trials where space=${space} and issuer=${issuer} and policy=${policy} and patrol_key=${key}`
         if (prior) continue
         const automatic = {
           key,
+          goal: goal?.g.id,
+          metrics: [] as Indicator[],
           origin: group.some((i) => !i.target) ? ('model' as const) : ('signals' as const),
         }
         const fields = { cursor, keys, target, percent: 50 as const, minimum: 5 as const }
         let preview
         try {
-          preview = (await tune(...args, { ...fields, action: 'previewOptimization' }, automatic)).preview
-            ?.replay
+          const result = (await tune(...args, { ...fields, action: 'previewOptimization' }, automatic)).preview
+          if (goal && result) {
+            const scenarios = await reach(tx, w, p, v, result.plan)
+            const relations = v.model.links
+              .filter(
+                (l) =>
+                  target === 'link:' + l.key ||
+                  [l.from, l.to].some((t) => target === 'type:' + t || target.startsWith('field:' + t + '.')),
+              )
+              .map((l) => l.key)
+            automatic.metrics = forScope(goal, aligned(group, goal.focus), scenarios, relations)
+            if (!automatic.metrics.length) continue
+          }
+          preview = result?.replay
         } catch (e) {
           if (e instanceof Problem) continue
           throw e
@@ -162,11 +214,9 @@ export async function inspectSemantics(
           preview.after.retrieved < preview.before.retrieved
         )
           continue
-        await tune(
-          ...args,
-          { action: 'submitOptimization', id: randomUUID(), ...fields, impact: preview.digest },
-          automatic,
-        )
+        const id = randomUUID()
+        await tune(...args, { action: 'submitOptimization', id, ...fields, impact: preview.digest }, automatic)
+        plans.push({ id, metrics: automatic.metrics, origin: automatic.origin })
         proposed++
       }
       const active = view.trials.filter((t) => ['promoted', 'running'].includes(t.state))
@@ -193,6 +243,7 @@ export async function inspectSemantics(
         await tx`update semantic_patrols set due=clock_timestamp()+make_interval(hours=>hours),lease=null,lease_until=null,failures=0
        where ${fence(tx)} and lease_until>clock_timestamp() returning revision`
       ensure(done, '巡检配置已变化，请刷新')
+      if (goal) await recordGoalCheck(tx, w, lease, goal, view, plans, pass.order ? 'model' : 'signals')
       await tx`insert into semantic_checks(space,issuer,policy,id,snapshot) values(${space},${issuer},${policy},${lease},${tx.json(snapshot)})`
       await tx`delete from semantic_checks where space=${space} and issuer=${issuer} and checked_at<now()-interval '30 days'`
       await audit(tx, space, author, '语义运营巡检', lease, { proposed, policy, risks: snapshot.risks })
@@ -201,11 +252,22 @@ export async function inspectSemantics(
   try {
     const first = await visit()
     if (first) {
-      const pending = first.ideas.filter((i) => !i.target && i.count >= 2)
+      const pending = first.full ? [] : first.ideas.filter((i) => !i.target && i.count >= 2)
       const hints = pending.length
         ? await startTrace(db, space, issuer, 'inspection', 'semantic', () => rank(first.assets, pending))
         : undefined
-      await visit({ stamp: first.stamp, hints, attempted: pending.length > 0 })
+      const groups = proposals(first.ideas, hints).filter(([target, all]) => {
+        const keys = candidates(first.assets, target, all)
+          .map((i) => i.key)
+          .sort()
+        return keys.length > 0 && !first.seen.has(experimentKey(first.goalId, target, keys))
+      })
+      const focus = first.focus
+      const order =
+        focus?.length && !first.full && groups.length > 1
+          ? await startTrace(db, space, issuer, 'inspection', 'semantic-plan', () => planOrder(focus, groups))
+          : undefined
+      await visit({ stamp: first.stamp, hints, order, attempted: pending.length > 0 })
     }
   } catch (e) {
     const blocked = e instanceof Problem && [403, 409].includes(e.status)

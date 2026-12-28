@@ -37,3 +37,32 @@ export async function recommend(assets: Asset[], ideas: Idea[]) {
     return
   }
 }
+
+// Model decisions are permutations, never asset identifiers, target values or actions.
+export async function planOrder(focus: string[], groups: [string, Idea[]][]) {
+  if (!installed().deep || groups.length < 2) return
+  const options = groups.slice(0, 8)
+  const candidates = options.map(([, ideas], index) => ({
+    number: index + 1,
+    observations: ideas.reduce((n, i) => n + i.count, 0),
+    signals: [...new Set(ideas.flatMap((i) => i.signals))],
+    corrections: ideas.filter((i) => i.why === 'label').length,
+    scripts: new Set(ideas.map((i) => (/\p{Script=Han}/u.test(i.phrase) ? 'zh' : 'en'))).size,
+  }))
+  try {
+    const order = z
+      .array(z.int().min(1).max(options.length))
+      .length(options.length)
+      .parse(
+        await parseFiles(
+          [{ name: 'metrics.json', bytes: Buffer.from(JSON.stringify({ focus, candidates })) }],
+          true,
+          'semantic_plan',
+        ),
+      )
+    if (new Set(order).size === order.length) return order.map((n) => options[n - 1][0])
+  } catch {
+    // Local evidence ranking remains available when inference cannot finish.
+    return
+  }
+}

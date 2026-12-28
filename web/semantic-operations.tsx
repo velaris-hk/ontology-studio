@@ -1,3 +1,5 @@
+import { GoalPanel } from './semantic-goals.tsx'
+import { goalPrompt, indicators } from '../examples/semantic-goals.ts'
 import { useState, type ReactNode } from 'react'
 import {
   ArrowUpRight,
@@ -122,6 +124,7 @@ function Quality({ ops }: { ops: Operations }) {
   )
 }
 function Patrol({ ops, w }: { ops: Operations; w: Control }) {
+  const goal = ops.goals?.current
   const p = ops.patrol,
     editor = w.board!.terms!.learning!.editor
   const [personal, consent] = useState(p.personal && p.mine),
@@ -158,6 +161,26 @@ function Patrol({ ops, w }: { ops: Operations; w: Control }) {
                 暂停语义巡检
               </button>
               <small>{p.personal ? '已纳入发起人的近期提问' : '仅使用成员主动分享的短语'}</small>
+            </div>
+          ) : goal?.stage === 'active' ? (
+            <div>
+              {goal.mine && (
+                <button
+                  disabled={w.busy}
+                  onClick={() =>
+                    void w.run({
+                      action: 'semanticPatrol',
+                      revision: p.revision,
+                      request: crypto.randomUUID(),
+                      hours: goal.spec.hours,
+                      personal: goal.spec.personal,
+                      step: 'enable',
+                    })
+                  }
+                >
+                  恢复目标巡检
+                </button>
+              )}
             </div>
           ) : (
             <>
@@ -340,16 +363,24 @@ export function OperationsDesk({
   review: (r: Experiment) => ReactNode
 }) {
   const ops = data.operations!
+  const focused = goalPrompt(w.board!.history.at(-1)?.question ?? '')
+  const goalPanel = ops.goals && <GoalPanel w={w} data={data} />
   const [selected, select] = useState(''),
     [archive, show] = useState(false)
   const live = data.trials.filter((t) => ['pending', 'running', 'promoted'].includes(t.state))
+  const priorities = new Map(ops.goals?.current?.latest?.plans.map((p, i) => [p.id, i]))
   const rows = data.trials
     .filter((t) => (archive ? !live.includes(t) : live.includes(t)))
-    .sort((a, b) => Number(attention(b)) - Number(attention(a)))
+    .sort(
+      (a, b) =>
+        Number(attention(b)) - Number(attention(a)) ||
+        (priorities.get(a.id) ?? 3) - (priorities.get(b.id) ?? 3),
+    )
   const page = usePage(rows, '集中审核', (r) => r.plan.phrases.join(' '), 4, String(archive))
   const active = page.rows.find((r) => r.id === selected)
   return (
     <section className="sop opt" aria-label="语义运营中心">
+      {focused && goalPanel}
       <div className="gl-top sop-title">
         <Layers3 size={19} />
         <h3>语义质量</h3>
@@ -364,7 +395,15 @@ export function OperationsDesk({
           <RefreshCw size={15} />
         </button>
       </div>
-      <Quality ops={ops} />
+      {focused ? (
+        <details>
+          <summary>查看近三十天质量看板</summary>
+          <Quality ops={ops} />
+        </details>
+      ) : (
+        <Quality ops={ops} />
+      )}
+      {!focused && goalPanel}
       <Patrol ops={ops} w={w} key={ops.patrol.revision} />
       <div className="gl-top sop-title">
         <ClipboardCheck size={18} />
@@ -396,7 +435,10 @@ export function OperationsDesk({
             <span>
               <strong translate="no">{r.plan.phrases.join(' · ') || '—'}</strong>
               <small>
-                {modes[r.origin]} · {r.percent}%
+                {modes[r.origin]} · {r.percent}%{' '}
+                {r.goalMetrics?.length
+                  ? ' · ' + r.goalMetrics.map((x) => t(indicators[x].label)).join(' · ')
+                  : null}
               </small>
             </span>
             <span>

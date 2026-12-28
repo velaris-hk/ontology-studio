@@ -1,3 +1,4 @@
+import { goalPrompt } from './semantic-goals.ts'
 import type { Counts } from './learning.ts'
 import type { Signal } from './semantic-trial.ts'
 
@@ -80,6 +81,7 @@ export type Check = {
   model?: 'used' | 'unavailable' | 'unresolved'
 }
 export type Operations = {
+  goals?: import('./semantic-goals.ts').Goals
   quality: Health
   checks: Check[]
   patrol: {
@@ -94,6 +96,7 @@ export type Operations = {
   }
 }
 export const semanticOperationsQuestion = (q: string) =>
+  goalPrompt(q) ||
   /^(?:(?:打开|查看|进入)?(?:企业(?:级)?)?(?:AI\s*)?语义运营(?:中心|看板)?|(?:open )?(?:ai )?semantic operations(?: center)?)$/i.test(
     q.trim(),
   )

@@ -4,11 +4,11 @@
 
 Ontology Studio turns documents and tables into a model of business objects, relationships and rules. Trace a record back to its source, test a proposed change in a visual workflow and ask a second person to review it before publication.
 
-**[New in v0.43.0](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.43.0)** · Ask for **Semantic operations** to see where queries miss, schedule background checks and review proposed trials. Compare English and Chinese lookups, then follow the cases and link changes that members choose to track. [How monitoring works](docs/semantic-operations.md)
+**[New in v0.44.0](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.44.0)** · Set [semantic quality and business goals](docs/semantic-goals.md) in one request. Try **Raise recognition accuracy to 95% and contribution per case to CNY 120 within 30 days. Report weekly.** Check the baseline, then send the goals to a reviewer. Once approved, Studio monitors gaps, proposes experiments and prepares recaps even after you close the page.
 
-![Changqing Manufacturing dashboard with query quality by language and a trial awaiting review](docs/v0.43/operations-en.png)
+![Changqing Manufacturing tracking three targets with two experiments queued for review](docs/v0.44/goals-en.png)
 
-*Four example queries, three labeled results and one proposed trial. [Compare trial groups](docs/v0.43/trial-en.png) · [View in Simplified Chinese](docs/v0.43/operations-zh-CN.png)*
+*In this example, two of four new queries matched correctly. The gap to the 95% target is 45 percentage points. Two trials await review. [See the approval screen](docs/v0.44/review-en.png) · [View in Simplified Chinese](docs/v0.44/goals-zh-CN.png)*
 
 ## Try it locally
 
@@ -104,6 +104,8 @@ See the [code map](docs/architecture.md), [workspace navigation](docs/workspace.
 ```sh
 pnpm check
 pnpm build
+pnpm test:semantic-goals
+pnpm test:semantic-goals:ui
 pnpm test:semantic-operations
 pnpm test:semantic-operations:ui
 pnpm test:semantic-optimization

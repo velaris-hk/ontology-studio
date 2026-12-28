@@ -73,13 +73,15 @@ export async function tune(
   turns: Recall[],
   view: Learning,
   cmd?: Command,
-  automatic?: { origin: 'model' | 'signals'; key: string },
+  automatic?: { origin: 'model' | 'signals'; key: string; goal?: string; metrics?: TrialRow['goal_metrics'] },
   rehearsal = false,
 ): Promise<Tuning> {
   const { editor, reviewer, canLearn } = permissions(p)
   ensure(canLearn, '当前身份未获此操作权限', 403)
   const { space, issuer, member, policy } = who
   const scope = tx`space=${space} and issuer=${issuer} and policy=${policy}`
+  const [activeGoal] =
+    await tx`select id from semantic_goals where ${scope} and stage='active' and deadline>now()`
   const shared = editor ? await contributions(tx, who, assets) : { turns: [], samples: [] }
   const samples = [...shared.samples, ...view.samples]
   const ideas = editor ? ideasFor(samples, assets, who) : []
@@ -170,8 +172,8 @@ export async function tune(
             evidence.after.retrieved >= evidence.before.retrieved,
           '回放出现退步，请修订后再提交',
         )
-        await tx`insert into semantic_trials(space,issuer,policy,id,author,seed,percent,state,plan,evidence,request_hash,origin,patrol_key)
-          values(${space},${issuer},${policy},${cmd.id},${member},${randomUUID()},${cmd.percent},'pending',${tx.json(plan)},${tx.json(evidence)},${requestHash},${automatic?.origin ?? 'manual'},${automatic?.key ?? null})`
+        await tx`insert into semantic_trials(space,issuer,policy,id,author,seed,percent,state,plan,evidence,request_hash,origin,patrol_key,goal_id,goal_metrics)
+          values(${space},${issuer},${policy},${cmd.id},${member},${randomUUID()},${cmd.percent},'pending',${tx.json(plan)},${tx.json(evidence)},${requestHash},${automatic?.origin ?? 'manual'},${automatic?.key ?? null},${automatic?.goal ?? null},${automatic?.metrics ?? []})`
         await audit(tx, space, actor, '提交语义实验', cmd.id, {
           percent: cmd.percent,
           queries: evidence.before.total,
@@ -203,6 +205,8 @@ export async function tune(
       const { results, check, monitor, business } = await assessment(tx, who, r, rehearsal)
       ensure(valid && cmd.revision === r.revision && cmd.check === check, '实验或评估结果已变化，请刷新')
       if (!stop) {
+        if (cmd.step === 'start' && r.goal_id)
+          ensure(activeGoal?.id === r.goal_id, '目标已结束，请退回或撤回此方案。')
         if (cmd.step === 'start')
           ensure(!(await live()).some((x) => x.state === 'running'), '请先结束正在运行的语义实验')
         ensure(basis(assets, r.plan) === r.plan.basis, '业务定义或术语版本已变化，请刷新')
@@ -248,6 +252,9 @@ export async function tune(
       : { ...row.plan, target: '', phrases: [], articles: [], expected: [], basis: '' }
     const item: Experiment = {
       origin: row.origin,
+      goalId: row.goal_id ?? undefined,
+      goalMetrics: row.goal_metrics,
+      goalEnded: !!row.goal_id && row.goal_id !== activeGoal?.id,
       effects: visible ? liveScores.business : [],
       footprint: visible ? await reach(tx, who, p, v, plan) : [],
       waiting: row.state === 'pending' && rows.some((x) => x.state === 'running'),

@@ -1,6 +1,6 @@
 # 企业语义运营中心
 
-[返回工作台](../README.zh-CN.md) · [English](semantic-operations.md) · [语义试用指南](semantic-optimization.zh-CN.md)
+[返回工作台](../README.zh-CN.md) · [English](semantic-operations.md) · [目标与复盘](semantic-goals.zh-CN.md) · [语义试用指南](semantic-optimization.zh-CN.md)
 
 在工作台输入「语义运营中心」，或进入「业务术语 → 术语治理 → 语义运营」。建模管理员设置巡检、提交方案，独立审核人决定试用、推广和回滚。经办人可以标注自己的查询，并在有权限时跟踪下一次办理结果。
 

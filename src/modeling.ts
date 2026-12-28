@@ -41,7 +41,7 @@ type Input = { name: string; bytes: Buffer }
 export async function parseFiles(
   files: Input[],
   deep: boolean,
-  worker: 'extract' | 'implementation' | 'bootstrap' | 'terminology' | 'semantic_advice',
+  worker: 'extract' | 'implementation' | 'bootstrap' | 'terminology' | 'semantic_advice' | 'semantic_plan',
   orchestrate = false,
   questions?: string[],
 ) {

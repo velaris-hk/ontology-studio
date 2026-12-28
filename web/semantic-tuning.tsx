@@ -340,6 +340,7 @@ export function Review({ w, trial: r, impact }: { w: Control; trial: Experiment;
         </small>
       )}
       {r.waiting && <small>请先结束正在运行的语义实验</small>}
+      {pending && r.goalEnded && <p role="alert">目标已结束，请退回或撤回此方案。</p>}
       {r.stale && <p role="alert">资产版本或可见范围已变化，当前查询沿用原匹配。</p>}
       {pending ? (
         impact(r.replay)
@@ -401,7 +402,7 @@ export function Review({ w, trial: r, impact }: { w: Control; trial: Experiment;
                   w.busy ||
                   note.trim().length < 3 ||
                   (step === 'promote' && (r.stale || r.results.recommendation !== 'promote')) ||
-                  (step === 'start' && (r.stale || r.waiting))
+                  (step === 'start' && (r.stale || r.waiting || r.goalEnded))
                 }
                 onClick={() =>
                   void w.run({

@@ -1,14 +1,14 @@
 # Ontology Studio · 本体工作室
 
-[English](README.md) · **简体中文** · [快速上手](#在本机运行) · [项目导读](docs/项目导读.md) · [版本说明](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.43.0)
+[English](README.md) · **简体中文** · [快速上手](#在本机运行) · [项目导读](docs/项目导读.md) · [版本说明](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.44.0)
 
 本体工作室把文档和表格里的业务对象、关系和规则整理成可维护的模型。你可以追溯一条记录来自哪份资料，在画布上试跑改动，再交给另一位同事审核发布。
 
-**v0.43.0 新增[企业语义运营中心](docs/semantic-operations.zh-CN.md)**。在工作台输入「语义运营中心」，查看中英文查询质量，安排后台巡检，集中审核实验。成员可主动关联后续案件或关系变更，跟踪试用和推广后的业务结果。
+**v0.44.0 新增[语义质量与业务收益目标](docs/semantic-goals.zh-CN.md)**。在工作台输入「30 天内识别准确率达到 95%，每案经营贡献至少 120 元，每周复盘」。核对基线后提交审核。获批后，即使关闭页面，工作室也会按期检查偏差、规划实验并生成复盘。
 
-![长青制造的中英文查询质量和待审核实验](docs/v0.43/operations-zh-CN.png)
+![长青制造的三项目标和两项待审实验](docs/v0.44/goals-zh-CN.png)
 
-*长青制造演练中，四次提问有三次标注，一项实验等待审核。[查看试用结果与决策面板](docs/v0.43/trial-zh-CN.png) · [查看英文界面](docs/v0.43/operations-en.png)*
+*长青制造演练中，获批后的 4 次查询有 2 次匹配正确，距 95% 的目标还差 45 个百分点，两项实验等待审核。[查看目标审核页](docs/v0.44/review-en.png) · [查看英文界面](docs/v0.44/goals-en.png)*
 
 ## 在本机运行
 
@@ -104,6 +104,8 @@ pnpm start
 ```sh
 pnpm check
 pnpm build
+pnpm test:semantic-goals
+pnpm test:semantic-goals:ui
 pnpm test:semantic-operations
 pnpm test:semantic-operations:ui
 pnpm test:semantic-optimization

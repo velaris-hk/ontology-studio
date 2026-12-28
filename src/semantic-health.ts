@@ -38,6 +38,13 @@ export async function configurePatrol(tx: DB, w: Identity, u: Access, x: z.infer
   ensure((row?.revision ?? 0) === x.revision, '巡检配置已变化，请刷新')
   if (x.step === 'enable') {
     ensure(row?.stage !== 'active', '巡检配置已变化，请刷新')
+    const [goal] = await tx`select submitted,spec from semantic_goals where ${scope} and stage='active'`
+    if (goal)
+      ensure(
+        goal.submitted === member && goal.spec.hours === x.hours && goal.spec.personal === x.personal,
+        '请由目标发起人按已审核的频率和分享范围恢复巡检。',
+        403,
+      )
     const grant = await currentGrant(tx, space, u)
     await tx`insert into semantic_patrols(space,issuer,policy,member,author,submitted,grant_id,hours,personal,stage,revision,last_request,request_hash)
    values(${space},${issuer},${policy},${u.identity.user.key},${u.actor.id},${member},${grant},${x.hours},${x.personal},'active',1,${x.request},${hash})
@@ -56,11 +63,12 @@ export async function configurePatrol(tx: DB, w: Identity, u: Access, x: z.infer
   await audit(tx, space, u.actor.id, '语义巡检配置', x.request, { step: x.step, policy })
 }
 
-export async function health(tx: DB, w: Identity): Promise<Health> {
+export async function health(tx: DB, w: Identity, window?: { start: Date; end: Date }): Promise<Health> {
   const rows = await tx<
     (Omit<Sample, 'question' | 'id'> & { language: 'zh' | 'en' | 'other' | null })[]
   >`select language,predicted,ambiguous,recalled,expected,relevant,searched,followup
  from term_observations where space=${w.space} and issuer=${w.issuer} and policy=${w.policy} and topic_hash is not null
+ ${window ? tx`and observed_at>=${window.start} and observed_at<${window.end}` : tx``}
  and observed_at>=now()-interval '30 days' order by observed_at desc,id limit 1000`
   const data: Health = {
     total: empty(),

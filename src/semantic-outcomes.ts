@@ -151,7 +151,11 @@ export async function pinOutcome(tx: DB, s: string, u: Access, event: Event) {
   }
 }
 
-export async function effects(tx: DB, w: Identity, trial: string): Promise<Effect[]> {
+export async function effects(
+  tx: DB,
+  w: Identity,
+  trial: string | { start: Date; end: Date } | null,
+): Promise<Effect[]> {
   const rows =
     await tx`select o.arm,o.alternative->>'rollout'='true' as rollout,r.entry,r.scenario,r.state,r.source_mode,
  r.case_id is not null and r.state='accepted' and r.handoff->>'decision'='accept' and r.handoff->>'lastState'='done' as signed,
@@ -163,7 +167,15 @@ export async function effects(tx: DB, w: Identity, trial: string): Promise<Effec
  q.stage,q.relation,q.link_id,extract(epoch from coalesce(r.changed_at-r.created_at,q.changed_at-q.created_at))*1000 as elapsed
  from term_observations o left join runs r on r.space=o.space and r.id=o.run_id
  left join relationship_requests q on (q.space,q.issuer,q.id)=(o.space,o.issuer,o.change_id)
- where o.space=${w.space} and o.issuer=${w.issuer} and o.policy=${w.policy} and o.trial=${trial}
+ where o.space=${w.space} and o.issuer=${w.issuer} and o.policy=${w.policy} and o.trial is not null
+ ${
+   typeof trial === 'string'
+     ? tx`and o.trial=${trial}`
+     : trial
+       ? tx`and o.observed_at>=${trial.start} and o.observed_at<${trial.end}
+ and coalesce(r.changed_at,q.changed_at)<${trial.end}`
+       : tx``
+ }
  and o.observed_at>=now()-interval '30 days' and (r.entry in ('native','agent') or q.id is not null)
  order by o.observed_at,o.id`
   const groups = new Map<string, Effect>()
