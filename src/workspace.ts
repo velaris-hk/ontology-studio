@@ -1,3 +1,5 @@
+import { aliasRequest, resolveTerms, termLookup } from '../examples/semantics.ts'
+import { terminology, termActions, recallTerms } from './semantics.ts'
 import { goalActions, isGoal, objectives } from './objectives.ts'
 import { planningActions, planExperiments, recordPlans, dismiss } from './experiment-planner.ts'
 import { impactAdvice } from './knowledge-impact.ts'
@@ -25,6 +27,7 @@ const draft = z.strictObject({
 })
 const input = z.discriminatedUnion('action', [
   ...knowledgeActions,
+  ...termActions,
   ...planningActions,
   ...goalActions,
   z.strictObject({ action: z.literal('status') }),
@@ -123,6 +126,7 @@ export async function desk(
   )
   const x = input.parse(body)
   assertSafe(x)
+  const termCommand = x.action === 'submitTerm' || x.action === 'decideTerm' ? x : undefined
   const issuer = u.identity.issuer
   // The local sandbox simulates different people. On SSO a profile switch never changes the principal.
   const member =
@@ -177,10 +181,6 @@ export async function desk(
             },
           ]
         }
-        await tx`insert into workspace_recall(space,issuer,member,profile,policy,revision,turns)
-    values(${s},${issuer},${member},${p.key},${version},${++revision},${tx.json(turns)})
-    on conflict (space,issuer,member,profile,policy) do update set turns=excluded.turns, revision=excluded.revision,changed_at=now()`
-        result.cursor = mark()
       }
       result.history = turns.map(({ question, when }) => ({ question, when }))
       if (x.action === 'preview' || x.action === 'propose') {
@@ -264,6 +264,7 @@ export async function desk(
           isGoal(x) ||
           x.action === 'planExperiments' ||
           x.action === 'dismissExperiment' ||
+          termCommand ||
           command) &&
         turns.length
       ) {
@@ -306,6 +307,39 @@ export async function desk(
           g?.preview && (!x.optimize || x.optimize === g.preview.impact.stamp),
           '修订或案件已变化，请重新回放',
         )
+      }
+      if (tools.includes('records') || termCommand) {
+        guard('records')
+        const terms = await terminology(tx, who, p, v, u.actor.id, result.memory, termCommand)
+        result.terms = terms
+        const turn = turns.at(-1)
+        if (turn && result.result) {
+          const q = turn.question
+          const match = resolveTerms(terms.assets, aliasRequest(q)?.subject ?? q)
+          terms.match = match
+          const open =
+            termLookup(terms.assets, q) ||
+            (match.ambiguous && ['suggest', 'knowledge', 'records', 'memory'].includes(turn.intent.type))
+          terms.open = open || !!termCommand
+          if (open) {
+            result.result = { type: 'records', title: '业务术语', summary: '', lines: [] }
+          } else if (match.ids.length && !match.ambiguous) {
+            const prior = x.action === 'ask' ? turns.at(-2)?.focus : turn.focus
+            result.result = answer(v, tools, turn.intent, q, prior, match.ids)
+            if (x.action === 'ask') turn.focus = result.result.focus
+          }
+          if (result.memory && match.ids.length) {
+            if (match.ambiguous) result.memory.matched = []
+            else recallTerms(result.memory, terms.assets, match.ids, turn.intent.type === 'memory' || open)
+          }
+        }
+        if (termCommand) terms.open = true
+      }
+      if (x.action === 'ask' || x.action === 'forget') {
+        await tx`insert into workspace_recall(space,issuer,member,profile,policy,revision,turns)
+    values(${s},${issuer},${member},${p.key},${version},${++revision},${tx.json(turns)})
+    on conflict (space,issuer,member,profile,policy) do update set turns=excluded.turns, revision=excluded.revision,changed_at=now()`
+        result.cursor = mark()
       }
       result.goals = await objectives(
         { tx, who, u, v, g: result.memory?.governance },

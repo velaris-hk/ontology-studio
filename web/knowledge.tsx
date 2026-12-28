@@ -1,3 +1,4 @@
+import { localizedName } from '../examples/semantics.ts'
 import { language } from './i18n/locale.ts'
 import { useState } from 'react'
 import { ArrowRight, BookOpenCheck, ChevronDown, PenLine, Wand2 } from 'lucide-react'
@@ -29,6 +30,7 @@ const states = {
 }
 const roles = Object.keys(audiences) as Audience[]
 function Article({ w, item, expanded = true }: { w: Control; item: Lesson; expanded?: boolean }) {
+  const term = w.board?.terms?.assets.find((a) => a.id === 'knowledge:' + item.id)
   const [note, write] = useState('')
   useUnsaved(!!note)
   const change = async (step: string) => {
@@ -52,13 +54,15 @@ function Article({ w, item, expanded = true }: { w: Control; item: Lesson; expan
             <span>{categories[item.category]}</span>
             {item.state === 'published' ? '' : states[item.state]} {item.mine ? ' · 我提交的' : ''}
           </span>
-          <strong>{item.title}</strong>
+          <strong translate="no">{term ? localizedName(term, language()) : item.title}</strong>
           <ChevronDown size={15} />
         </summary>
-        {item.guidance && <p>{item.guidance}</p>}
+        {item.guidance && <p translate="no">{item.guidance}</p>}
         <details className="kn-citation" open={item.canReview || undefined}>
           <summary>查看依据和适用岗位</summary>
-          <div className="kn-evidence">{item.evidence}</div>
+          <div className="kn-evidence" translate="no">
+            {item.evidence}
+          </div>
           <small>
             {item.audience.map((a) => audiences[a]).join('、')}　·　
             {item.until

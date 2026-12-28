@@ -4,11 +4,11 @@
 
 Ontology Studio turns documents and tables into a model of business objects, relationships and rules. Trace a record back to its source, test a proposed change in a visual workflow and ask a second person to review it before publication.
 
-**[New in v0.39.0](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.39.0)** · Switch languages during an [assistant conversation](#review-a-proposal-in-two-languages). Follow-up questions, model suggestions, simulation results and review reports follow your choice.
+**[New in v0.40.0](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.40.0)** · Ask about a refund settlement or a payment confirmation. The [business glossary](docs/terminology.md) can take you to the same record type in English and Simplified Chinese.
 
-![A manufacturing package passes field, rule, impact and relationship checks on the workflow canvas](docs/v0.38/workflow-en.png)
+![A refund receipt with its definition, aliases and industry terms in the English workspace](docs/v0.40/glossary-en.png)
 
-*Captured directly from the English interface in v0.38.0 using synthetic data. [View the same screens in Simplified Chinese](README.zh-CN.md).*
+*Haohu Retail with sample data. [See the same lookup in Simplified Chinese](docs/v0.40/glossary-zh-CN.png) or [compare both languages for a machine](docs/v0.40/compare.png).*
 
 ## Try it locally
 
@@ -24,6 +24,12 @@ pnpm start
 Open the [English workspace](http://127.0.0.1:39850/?lang=en#center). On a fresh install, the [default address](http://127.0.0.1:39850/) opens an empty workspace in Simplified Chinese. Select **EN** in the header for English or **ZH** for Simplified Chinese. Studio remembers your choice in this browser.
 
 Try asking **Which records are missing links?** The answer counts only records you can access. In a blank workspace, try **Machine has ID, name and hours. Machine belongs to Workshop. Workshop has name.** Select **Generate preview** to inspect the [proposed model](docs/v0.39/preview-en.png) before submitting anything for review.
+
+### Look up and maintain a business term
+
+Open **Workspace** and ask **Define production asset** after installing Changqing Manufacturing. Select **Compare languages** to inspect the terms for `Device`. Ask **Show equipment records** to find the two sample machines.
+
+Try **Add alias Lathe fleet to equipment**. The assistant fills in the alias for review. A second person must approve the change before colleagues can use it. The glossary preserves source values, formulas, IDs and original knowledge articles. Each organization can give the same phrase its own meaning.
 
 ### Review a proposal in two languages
 
@@ -90,6 +96,8 @@ See the [code map](docs/architecture.md), [workspace navigation](docs/workspace.
 ```sh
 pnpm check
 pnpm build
+pnpm test:semantics
+pnpm test:semantics:ui
 pnpm test:language
 pnpm test:language:ui
 pnpm test:dialogue

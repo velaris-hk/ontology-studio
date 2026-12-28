@@ -1,9 +1,12 @@
+import { TermPane } from './terminology.tsx'
+import { localizedName } from '../examples/semantics.ts'
 import { language, searchText } from './i18n/locale.ts'
 import { GoalBoard } from './objectives.tsx'
 import { goalQuestion } from '../examples/objectives.ts'
 import { MemoryPane, Related } from './knowledge.tsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  Languages,
   ArrowRight,
   ChartNoAxesCombined,
   Target,
@@ -78,6 +81,16 @@ export function useDesk(d: Data, changed: () => void, write?: Write) {
         )
         if (body.step === 'publish') changed()
       }
+      if (body.action === 'submitTerm') tell('术语已送审，审核通过前继续使用当前版本。')
+      if (body.action === 'decideTerm' && body.decision === 'published') changed()
+      if (body.action === 'decideTerm')
+        tell(
+          body.decision === 'published'
+            ? '术语已发布，原始数据保持不变。'
+            : body.decision === 'returned'
+              ? '术语已退回。'
+              : '术语申请已撤回。',
+        )
       if (body.action === 'propose') tell('已提交建议。管理者核对后会送审。')
       if (body.action === 'forget') tell('已清除当前身份的记录查询历史。')
       if (body.action === 'requestTrial') tell('已提交试用决定，等待另一位审核人确认。')
@@ -199,6 +212,7 @@ export function useDesk(d: Data, changed: () => void, write?: Write) {
 export type Control = ReturnType<typeof useDesk>
 const tasks = '查看我的关联待办'
 const shortcuts: Record<string, string> = {
+  业务术语表: 'Business glossary',
   目标与巡检: 'Goals and monitoring',
   待审核企业知识: 'Company knowledge awaiting review',
   企业知识: 'Company knowledge',
@@ -211,6 +225,10 @@ const shortcuts: Record<string, string> = {
   查关联完整性: 'Which records are missing links?',
   补充关联: 'Suggest a link',
   [tasks]: 'My tasks',
+}
+function nameFor(w: Control, id: string | undefined, fallback: string) {
+  const asset = id && w.board?.terms?.assets.find((a) => a.id === id)
+  return asset ? localizedName(asset, language()) : fallback
 }
 function Arrow({ from, label, to }: { from: string; label: string; to: string }) {
   return (
@@ -303,7 +321,7 @@ function Editor({ w }: { w: Control }) {
             <option value="">选择关联方式</option>
             {choices.map((l) => (
               <option key={l.key} value={l.key}>
-                {l.label}
+                {nameFor(w, 'link:' + l.key, l.label)}
               </option>
             ))}
           </select>
@@ -463,6 +481,7 @@ function Attach({ w }: { w: Control }) {
 function Results({ w }: { w: Control }) {
   const data = w.board?.result
   const page = usePage(data?.lines ?? [], '查询结果', (x) => x.title + ' ' + x.detail, 5, w.board?.cursor)
+  if (w.board?.terms?.open) return <TermPane w={w} key={w.board.cursor} />
   if (!data) return null
   if (data.type === 'memory' && goalQuestion(w.board?.history.at(-1)?.question ?? ''))
     return w.board?.goals ? (
@@ -496,7 +515,15 @@ function Results({ w }: { w: Control }) {
               <ArrowRight size={14} />
             </button>
           ) : (
-            <b translate={data.type === 'knowledge' || data.type === 'records' ? 'no' : undefined}>{x.title}</b>
+            <b translate={data.type === 'knowledge' || data.type === 'records' ? 'no' : undefined}>
+              {x.evidenceField
+                ? x.evidenceField.name +
+                  ' · ' +
+                  nameFor(w, x.evidenceField.ref, x.evidenceField.label) +
+                  ' = ' +
+                  x.evidenceField.value
+                : nameFor(w, x.titleRef, x.title)}
+            </b>
           )}
           {x.spec ? (
             <span>
@@ -505,7 +532,7 @@ function Results({ w }: { w: Control }) {
             </span>
           ) : (
             <span translate={['records', 'knowledge', 'quality'].includes(data.type) ? 'no' : undefined}>
-              {x.detail}
+              {nameFor(w, x.detailRef, x.detail)}
             </span>
           )}
           {x.note && (
@@ -571,6 +598,7 @@ export function DeskTools({ w, compact = false }: { w: Control; compact?: boolea
           g.reviews ? '知识修订 · ' + g.reviews + ' 待审' : '知识治理 · ' + g.alerts + ' 需核对',
           <ListChecks size={15} />,
         )}
+      {tools.includes('records') && button('业务术语表', '业务术语', <Languages size={15} />)}
       {tools.includes('records') && button('查记录', '查记录', <Search size={15} />)}
       {tools.includes('knowledge') && button('查资料', '查依据', <BookOpen size={15} />)}
       {tools.includes('attach') && button('补充资料', '补充资料', <BookOpen size={15} />)}
@@ -654,7 +682,7 @@ export function DeskPanel({
             {board.history.at(-1)?.question}
           </p>
         )}
-      {board?.result && <Results w={w} />}
+      {(board?.result || board?.terms?.open) && <Results w={w} />}
       {board?.result && ['records', 'knowledge', 'suggest'].includes(board.result.type) && <Related w={w} />}
       {showingQueue && <Queue w={w} />}
       {children}

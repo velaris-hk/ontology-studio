@@ -5,6 +5,7 @@ import { Launch } from './launch.tsx'
 import { goalQuestion } from '../examples/objectives.ts'
 import { GoalLink } from './objectives.tsx'
 import { DeskPanel, DeskTools, Prompt, useDesk } from './workspace.tsx'
+import { termLookup, resolveTerms } from '../examples/semantics.ts'
 import { maintenanceQuestion } from '../examples/workspace.ts'
 import { FounderChat, useFounder } from './founder.tsx'
 import { FoundryWorkbench } from './foundry.tsx'
@@ -640,6 +641,15 @@ export function ConfigurationCenter({
     </div>
   )
   const inGoals = work.active && work.board?.goals && goalQuestion(work.board.history.at(-1)?.question ?? '')
+  const termRequest =
+    work.enabled &&
+    !p &&
+    !loaded &&
+    !reading &&
+    !tracked &&
+    (termLookup(work.board?.terms?.assets ?? [], text) ||
+      (/^(?:show all|list all|列出所有)/i.test(text) &&
+        !!resolveTerms(work.board?.terms?.assets ?? [], text).ids.length))
   const composer = (
     <>
       <form
@@ -652,7 +662,8 @@ export function ConfigurationCenter({
             !loaded &&
             !reading &&
             !tracked &&
-            (maintenanceQuestion(text) ||
+            (termRequest ||
+              maintenanceQuestion(text) ||
               (work.active &&
                 !/图谱|岗位|配置|建模|流程|经营贡献|规则|本体|\b(?:add|create|change|update|model|workflow|configuration|settings|rules?|roles?|graph|ontology)\b/i.test(
                   text,
@@ -685,7 +696,9 @@ export function ConfigurationCenter({
             inGoals
               ? '描述指标、目标值和复盘周期，例如 30 天内将字段完整率提升至 95%…'
               : work.active && !p && !loaded
-                ? '输入记录名称、编号，或继续询问这条记录的依据…'
+                ? work.board?.terms?.open
+                  ? '输入业务用语，或为现有资产添加别名…'
+                  : '输入记录名称、编号，或继续询问这条记录的依据…'
                 : chatting
                   ? chat.last
                     ? '继续提问，或描述需要调整的配置…'
@@ -720,11 +733,16 @@ export function ConfigurationCenter({
               (chatting && !work.active && (!chat.view || chat.waiting || chat.running)) ||
               (Boolean(loaded) && !board.provider) ||
               !!busy ||
-              text.trim().length < (answering || chatting ? 1 : 3)
+              text.trim().length < (answering || chatting || termRequest ? 1 : 3)
             }
           >
             <Send size={15} />
-            {!chatting && !work.active && !maintenanceQuestion(text) && board?.needsGrant && board.background
+            {!chatting &&
+            !work.active &&
+            !termRequest &&
+            !maintenanceQuestion(text) &&
+            board?.needsGrant &&
+            board.background
               ? '授权后台执行'
               : loaded
                 ? '生成实施方案'
@@ -945,6 +963,7 @@ export function ConfigurationCenter({
                       className="ws-drawer"
                       open={
                         work.todo > 0 ||
+                        !!work.board?.terms?.assets.some((a) => a.pending?.canReview) ||
                         !!work.board?.memory?.governance?.reviews ||
                         (!chatting && !d.integration && !text) ||
                         undefined

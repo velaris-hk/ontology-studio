@@ -4,6 +4,8 @@
 
 Select **EN** to open the English interface and **ZH** to return to Simplified Chinese. Use the same control inside the workflow editor or a review dialog. A switch leaves the editor mounted, so the current selection, unsaved text and test results stay in place.
 
+The [business glossary](terminology.md) stores each organization's names, definitions, aliases and industry terms. The interface catalog translates controls. Only the glossary can change how Studio resolves a business term.
+
 ## Opening a workspace
 
 | Address on the local server | Behavior |

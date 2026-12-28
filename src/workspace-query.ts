@@ -1,3 +1,4 @@
+import { glossaryQuestion } from '../examples/semantics.ts'
 import { optimizationQuestion } from '../examples/optimization.ts'
 import { goalQuestion } from '../examples/objectives.ts'
 import { knowledgeQuestion } from '../examples/knowledge.ts'
@@ -24,6 +25,7 @@ const plan = z.strictObject({
 type Intent = z.infer<typeof plan>
 export type Recall = { question: string; when: string; intent: Intent; focus?: string }
 export async function interpret(q: string, send: typeof fetch): Promise<Intent> {
+  if (glossaryQuestion(q)) return { type: 'records' }
   if (knowledgeQuestion(q)) return { type: 'memory' }
   if (/\b(?:what can I do|my permissions)\b/i.test(q)) return { type: 'help' }
   if (/\bmy tasks\b/i.test(q)) return { type: 'tasks' }
@@ -38,7 +40,8 @@ export async function interpret(q: string, send: typeof fetch): Promise<Intent> 
     return { type: 'quality' }
   if (/\b(?:sources?|evidence)\b/i.test(q)) return { type: 'knowledge' }
   if (/\b(?:records?|its fields)\b/i.test(q)) return { type: 'records' }
-  if (/能做什么|权限|怎么用|什么是/.test(q)) return { type: 'help' }
+  if (/^(?:list all|show all|what is |what are |列出所有|解释|什么是)/i.test(q)) return { type: 'records' }
+  if (/能做什么|权限|怎么用/.test(q)) return { type: 'help' }
   if (/审核资料|复核资料|资料审核|待审核的资料/.test(q)) return { type: 'checkSources' }
   if (/补充资料|提交资料|登记资料|录入资料/.test(q)) return { type: 'attach' }
   if (/待办|进度|待我|待审核|我的建议|审核|确认发布|退回|送审|待核对/.test(q) && !/已发布资料/.test(q))
@@ -78,7 +81,7 @@ const formatValue = (val: string | boolean | number, type?: string) =>
         : '否'
       : String(val)
 const lower = (t: string) => t.toLocaleLowerCase().trim()
-function matches(v: Scope, q: string) {
+function matches(v: Scope, q: string, ids: string[] = []) {
   const text = lower(q)
   const named = v.rows.filter((r) => text === lower(v.name(r)) || text.endsWith(' ' + lower(v.name(r))))
   if (named.length) return named
@@ -86,6 +89,17 @@ function matches(v: Scope, q: string) {
     [x.title, x.code].some((k) => text === lower(k) || (k.length >= 2 && text.includes(lower(k)))),
   )
   if (direct.length) return direct
+  const kinds = new Set(
+    ids.flatMap((id) =>
+      id.startsWith('type:') ? [id.slice(5)] : id.startsWith('field:') ? [id.slice(6).split('.')[0]] : [],
+    ),
+  )
+  const edges = v.edges.filter((e) => ids.includes('link:' + e.relation))
+  if (ids.some((id) => id.startsWith('link:'))) {
+    const linked = new Set(edges.flatMap((e) => [e.from_id, e.to_id]))
+    return v.rows.filter((r) => linked.has(r.id) && (!kinds.size || kinds.has(r.kind)))
+  }
+  if (kinds.size) return v.rows.filter((r) => kinds.has(r.kind))
   const kind = v.model.types.filter((t) => text.includes(lower(t.label)) || text.includes(lower(t.key)))
   if (kind.length) return v.rows.filter((x) => kind.some((t) => x.kind === t.key))
   return v.rows.filter((x) => (v.descriptions.get(x.id) ?? []).some((t) => text.includes(lower(t))))
@@ -106,7 +120,14 @@ const lines = (
   count: items.length,
   lines: items.slice(0, 50),
 })
-export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior?: string): Finding {
+export function answer(
+  v: Scope,
+  tools: Tool[],
+  intent: Intent,
+  q: string,
+  prior?: string,
+  ids: string[] = [],
+): Finding {
   const type = intent.type
   if (type === 'memory') {
     ensure(tools.includes('recall'), '当前身份未开通企业知识', 403)
@@ -159,7 +180,7 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
     return lines(
       type,
       '需要补充关联的记录',
-      missing.map((r) => ({ title: v.name(r), detail: typed(r) })),
+      missing.map((r) => ({ title: v.name(r), detail: typed(r), detailRef: 'type:' + r.kind })),
       '共 ' +
         v.rows.length +
         ' 条可见记录，' +
@@ -172,7 +193,7 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
     )
   }
   const search = intent.term || q
-  let records = matches(v, search)
+  let records = matches(v, search, ids)
   const follow =
     /这条|这个|这台|它|上述|上条|刚才|上次|该记录|相关的|^查依据$|\b(?:its|that record|this record|the previous record)\b/i.test(
       q,
@@ -215,8 +236,11 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
           .filter((l) => l.from === from.kind && l.to === both[1 - i].kind)
           .map((l) => ({ fromId: from.id, toId: both[1 - i].id, relation: l.key, label: l.label })),
       )
-      const options = pairs.length > 1 ? pairs.filter((p) => q.includes(p.label)) : pairs
-      const basis = q.match(/(?:依据|根据)[是为：:，, ]*(.{3,120})$/)?.[1] ?? ''
+      const options =
+        pairs.length > 1
+          ? pairs.filter((p) => ids.includes('link:' + p.relation) || q.includes(p.label))
+          : pairs
+      const basis = q.match(/(?:依据|根据|based on |because )[是为：:，, ]*(.{3,120})$/)?.[1] ?? ''
       if (options.length === 1) {
         const { fromId, toId, relation } = options[0]
         item.suggestion = { fromId, toId, relation, basis }
@@ -226,10 +250,12 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
     return item
   }
   if (type === 'knowledge') {
-    const ids = new Set(records.map((x) => x.id))
+    const selected = new Set(records.map((x) => x.id))
+    const fields = ids.filter((id) => id.startsWith('field:'))
     const hits = v.facts.filter((f) =>
-      ids.size
-        ? ids.has(f.object_id)
+      selected.size
+        ? selected.has(f.object_id) &&
+          (!fields.length || fields.includes('field:' + v.records.get(f.object_id)?.kind + '.' + f.property))
         : (!hint && !follow) ||
           (!!hint && lower(f.title + ' ' + f.ref + ' ' + f.excerpt).includes(lower(hint))),
     )
@@ -239,6 +265,12 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
       const value = formatValue(f.val, field?.type)
       return {
         title: v.name(r) + ' · ' + (field?.label || f.property) + ' = ' + value,
+        evidenceField: {
+          name: v.name(r),
+          label: field?.label || f.property,
+          ref: 'field:' + r.kind + '.' + f.property,
+          value,
+        },
         detail: f.title + ' · ' + f.locator,
         note: f.excerpt,
       }
@@ -261,7 +293,7 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
     return lines(
       type,
       '查找记录',
-      records.map((r) => ({ title: v.name(r), detail: typed(r) })),
+      records.map((r) => ({ title: v.name(r), detail: typed(r), detailRef: 'type:' + r.kind })),
       records.length
         ? '找到 ' + records.length + ' 条记录。选择一条查看字段与关联。'
         : '未找到匹配的可见记录。请提供完整编号或名称。',
@@ -281,6 +313,7 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
       ...edges.map((e) => ({
         title: v.name(v.records.get(e.from_id)!) + ' → ' + v.name(v.records.get(e.to_id)!),
         detail: v.label(e.relation),
+        detailRef: 'link:' + e.relation,
         note: tools.includes('knowledge') ? e.basis : undefined,
       })),
       ...fields.map((f) => {
@@ -291,6 +324,7 @@ export function answer(v: Scope, tools: Tool[], intent: Intent, q: string, prior
           (f.required ? ' · 必填' : ' · 选填')
         return {
           title: f.label,
+          titleRef: 'field:' + me.kind + '.' + f.key,
           values,
           spec,
           detail: values.length ? values.join('、') + ' · ' + spec : spec,

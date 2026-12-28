@@ -1,3 +1,4 @@
+import { verifyNewNames } from './semantics.ts'
 import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { prepareEdits } from './studio-edits.ts'
 import { settings } from './studio-catalog.ts'
@@ -41,7 +42,10 @@ export async function context(tx: DB, s: string, a: Access, c: Connection | null
     rules: program.map((t) => t.step + ' ' + t.label),
     roles: a.policy.profiles.map((p) => p.label),
   }
+  const [vocabulary] = await tx`select count(*)::int as editions from studio_terms
+    where space=${s} and issuer=${a.identity.issuer} and state='published' and target not like 'knowledge:%'`
   const base = {
+    ...(vocabulary.editions ? { terminology: vocabulary.editions } : {}),
     model: space.model_rev,
     seq: space.edit_seq,
     rules: rules?.rev ?? null,
@@ -98,6 +102,8 @@ export async function applyBundle(
   replayWithoutFiles = false,
 ) {
   const original = ctx
+  if (!intent.edits)
+    await verifyNewNames(tx, s, a.identity.issuer, a.view.current, ctx.catalog.model, ctx.program, intent)
   const patch = intent.edits
     ? await prepareEdits(db, tx, s, a, c, ctx, await settings(tx, s, ctx), intent, true)
     : null

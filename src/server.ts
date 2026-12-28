@@ -1,3 +1,4 @@
+import {displayTerms} from './semantics.ts'
 import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { caseGuidance, recordFeedback } from './knowledge-runs.ts'
 import { assignments } from './objectives.ts'
@@ -287,7 +288,10 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
             : await tx`select count(*) filter (where valid_until > now())::int as active, count(*)::int as total from bindings where space=${s}`
         const scoped = selectState(user.view.current, baseState, scenarios, runs)
         const guidance = await caseGuidance(tx, s, user, scoped.runs)
-        return { ...scoped, runs: scoped.runs.map((r) => ({ ...r, guidance: guidance.get(r.id) })), bStats }
+        const terms=await displayTerms(tx,s,user.identity.issuer,user.view.current,{
+          model:scoped.releases[0]?.definition ?? {types:[],links:[]},rev:scoped.space.model_rev,rows:scoped.objects.map(o=>({kind:o.kind})),
+        })
+        return { ...scoped, terms, runs: scoped.runs.map((r) => ({ ...r, guidance: guidance.get(r.id) })), bStats }
       })
       const integration =
         s === pilotSpace && c && a.role !== 'viewer'

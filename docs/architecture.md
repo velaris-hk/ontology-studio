@@ -2,6 +2,8 @@
 
 [English introduction](../README.md) · [Simplified Chinese](%E9%A1%B9%E7%9B%AE%E5%AF%BC%E8%AF%BB.md) · [Checks for contributors and AI assistants](../AGENTS.md)
 
+The [business glossary](terminology.md) connects the [resolver](../examples/semantics.ts) and [scoped catalog](../src/semantics.ts) to the existing conversation and [review panel](../web/terminology.tsx). [Migration 036](../db/036-terminology.sql) stores proposed and approved terms separately from records, rule programs and knowledge editions.
+
 The [language switch](language.md) updates React views in place. The [catalog and rendering layer](../web/i18n/) run in the browser. API operations, stored identifiers and authorization do not depend on the interface language.
 
 For [enterprise execution](runtime.md), the [scheduler](../src/scheduler.ts) reserves capacity per workspace and issuer. The [worker](../src/runtime-worker.ts) and optional [process supervisor](../src/runtime-fleet.ts) share the existing queue. [Spans and rates](../src/runtime-metrics.ts), [service policy](../src/runtime.ts) and the [runtime view](../web/runtime-desk.tsx) use [migration 035](../db/035-runtime.sql). The [container launcher](../modules/sandbox.ts) takes its image from operator configuration.

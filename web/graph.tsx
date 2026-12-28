@@ -10,7 +10,7 @@ import {
   FilePlus2,
   Link2,
 } from 'lucide-react'
-import { active, published, show, type Data, type Obj } from './data.ts'
+import { assetLabel, active, published, show, type Data, type Obj } from './data.ts'
 import { Empty, Evidence, SymbolBox, CopyKey, domainOf } from './ui.tsx'
 const grid: Record<string, [number, number]> = {
   Shipment: [0, 0],
@@ -62,7 +62,9 @@ export function Graph({ d, items, selected, select, example }: ViewProps) {
       dx && dy
         ? `M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}`
         : `M${x1},${y1} L${x2},${y2}`
-    const label = caption(model.links.find((r) => r.key === l.relation)?.label ?? l.relation)
+    const label = caption(
+      assetLabel(d, 'link:' + l.relation, model.links.find((r) => r.key === l.relation)?.label ?? l.relation),
+    )
     const maxLabel = language() === 'en' ? 11 : 5
     const active = selected?.id === l.from_id || selected?.id === l.to_id
     const midX = (x1 + x2) / 2,
@@ -180,7 +182,7 @@ export function ObjectList({ d, items, select, selected }: ViewProps) {
                   </span>
                 </button>
               </td>
-              <td>{m.types.find((t) => t.key === o.kind)?.label}</td>
+              <td>{assetLabel(d, 'type:' + o.kind, m.types.find((t) => t.key === o.kind)?.label ?? o.kind)}</td>
               <td>{new Set(active(d, o).map((f) => f.property)).size}</td>
               <td>{d.links.filter((l) => [l.from_id, l.to_id].includes(o.id)).length}</td>
             </tr>
@@ -258,7 +260,7 @@ export function Inspector({
                 const value = facts.find((x) => x.property === f.key)
                 return (
                   <div key={f.key}>
-                    <dt>{f.label}</dt>
+                    <dt>{assetLabel(d, 'field:' + o.kind + '.' + f.key, f.label)}</dt>
                     <dd>{value ? show(value.val, f.type) : <span className="muted">暂无可用值</span>}</dd>
                   </div>
                 )
@@ -287,7 +289,12 @@ export function Inspector({
                 <button className="relation" key={l.id} onClick={() => select(next)}>
                   <small>
                     {out ? <ArrowUpRight size={14} /> : <ArrowDownRight size={14} />}
-                    {out ? '指向' : '来自'} · {model.links.find((r) => r.key === l.relation)?.label}
+                    {out ? '指向' : '来自'} ·{' '}
+                    {assetLabel(
+                      d,
+                      'link:' + l.relation,
+                      model.links.find((r) => r.key === l.relation)?.label ?? l.relation,
+                    )}
                   </small>
                   <b>
                     {next.title} · {next.code}

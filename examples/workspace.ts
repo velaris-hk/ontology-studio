@@ -123,7 +123,16 @@ export function maintenanceQuestion(q: string) {
     q,
   )
 }
-export type Line = { title: string; detail: string; note?: string; values?: string[]; spec?: string }
+export type Line = {
+  evidenceField?: { name: string; label: string; ref: string; value: string }
+  titleRef?: string
+  detailRef?: string
+  title: string
+  detail: string
+  note?: string
+  values?: string[]
+  spec?: string
+}
 export type Finding = {
   suggestion?: { fromId: string; toId: string; relation: string; basis: string }
   title: string
@@ -160,6 +169,7 @@ export type RequestItem = {
   stale: boolean
 }
 export type Desk = {
+  terms?: import('./semantics.ts').Terms
   goals?: import('./objectives.ts').GoalDesk
   memory?: import('./knowledge.ts').Knowledge
   tools: Tool[]

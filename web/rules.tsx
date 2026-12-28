@@ -15,7 +15,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react'
-import { api, money, stamp, roles, published, type Data, type Run } from './data.ts'
+import { assetLabel, api, money, stamp, roles, published, type Data, type Run } from './data.ts'
 import type { Spec } from '../src/rulebook.ts'
 import type { Facts } from '../src/shared.ts'
 import type { Slot } from '../examples/return-rules.ts'
@@ -211,7 +211,12 @@ function Editor({
   const field = useRef<HTMLTextAreaElement>(null)
   const model = published(d)
   const forms = model.types.flatMap((t) =>
-    t.fields.map((f) => ({ ref: t.key + '.' + f.key, label: f.label, type: f.type, entity: t.label })),
+    t.fields.map((f) => ({
+      ref: t.key + '.' + f.key,
+      label: assetLabel(d, 'field:' + t.key + '.' + f.key, f.label),
+      type: f.type,
+      entity: assetLabel(d, 'type:' + t.key, t.label),
+    })),
   )
   const label = (k: string) =>
     k === 'Result.gross' ? '商品毛利' : (forms.find((t) => t.ref === k)?.label ?? k)
@@ -224,6 +229,8 @@ function Editor({
   const state = edited || !v ? 'draft' : v.state
   const report = edited ? null : v?.report
   const submitted = !!v && !edited && !stale
+  const ruleName = (r: Spec) =>
+    submitted && v.rev === d.terms?.revision ? assetLabel(d, 'rule:' + r.step, r.label) : r.label
   const action = submitted
     ? owner
       ? state === 'simulated'
@@ -463,7 +470,7 @@ function Editor({
               return (
                 <button key={t.step} aria-pressed={t === rule} onClick={() => select(t.step)}>
                   <code>{t.step}</code>
-                  <span>{t.label}</span>
+                  <span>{ruleName(t)}</span>
                   {!!rows?.length &&
                     (ok ? (
                       <CheckCircle2 className="rs-good" size={16} />
@@ -478,7 +485,7 @@ function Editor({
           {rule ? (
             <div className="rs-body" key={rule.step}>
               <div className="rs-row">
-                <h2 className="rs-fill">{rule.label}</h2>
+                <h2 className="rs-fill">{ruleName(rule)}</h2>
                 <small>
                   {slot
                     ? effects[slot.effect]

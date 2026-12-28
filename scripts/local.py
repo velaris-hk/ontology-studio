@@ -319,6 +319,9 @@ def main(action):
     if action == "modules-test":
         cmd([NODE, "--test", "tests/modules-access.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
+    if action == "semantics-test":
+        cmd([NODE, "--test", "tests/semantics.test.ts"], {"DATABASE_URL": dsn("studio_test")})
+        return
     if action == "enterprise-test":
         cmd([NODE, "--test", "tests/workspace.test.ts"], {"DATABASE_URL": dsn("studio_test")})
         return
@@ -371,7 +374,7 @@ def main(action):
             {"DATABASE_URL": dsn("studio_test")},
         )
         return
-    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "dialogue-ui", "implementation-ui", "workspace-ui", "enterprise-ui", "modules-ui", "flows-ui", "language-ui", "market-ui", "autonomy-ui"):
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "dialogue-ui", "semantics-ui", "implementation-ui", "workspace-ui", "enterprise-ui", "modules-ui", "flows-ui", "language-ui", "market-ui", "autonomy-ui"):
         testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
         portfree(testport)
         cmd([NODE, "scripts/build.mjs"])
@@ -408,6 +411,7 @@ def main(action):
                         "center-ui": "tests/center.mjs",
                         "jobs-ui": "tests/jobs-ui.mjs",
                         "dialogue-ui": "tests/dialogue-ui.mjs",
+                        "semantics-ui": "tests/semantics-ui.mjs",
                         "implementation-ui": "tests/implementation.mjs",
                         "workspace-ui": "tests/workspace.mjs",
                         "modules-ui": "tests/modules-ui.mjs",
@@ -493,6 +497,8 @@ if __name__ == "__main__":
         "jobs-test",
         "jobs-ui",
         "dialogue-ui",
+        "semantics-ui",
+        "semantics-test",
         "center-test",
         "implementation-ui",
         "workspace-ui",

@@ -22,6 +22,7 @@ import { grantStatus } from './job-grants.ts'
 import { enginePanel, proposalEnginesEnabled as enginesEnabled } from './engines.ts'
 import type postgres from 'postgres'
 import { allowInsights, explain, snapshot, type Decision } from './insights.ts'
+import { configTerms } from './semantics.ts'
 import { understand } from './studio-language.ts'
 import { settings, readSettings } from './studio-catalog.ts'
 import { editIntent, prepareEdits } from './studio-edits.ts'
@@ -34,7 +35,7 @@ import { audit, type Pool, type DB } from './db.ts'
 import { lock } from './catalog.ts'
 import { ensure } from './shared.ts'
 import { provider } from './model-gateway.ts'
-import { joined, responseLanguage } from './response-language.ts'
+import { joined, responseLanguage, type Presentation } from './response-language.ts'
 import { interpret, type Turn, resultSchema } from './config-language.ts'
 import { applyBundle, context } from './config-runtime.ts'
 import type { Access } from './access.ts'
@@ -227,6 +228,18 @@ export async function center(
     ensure(turns.length <= 19, '本方案已有十轮对话，请新建方案', 400)
     const scope = await context(db, s, a, c)
     const { base, catalog } = scope
+    catalog.references = await configTerms(
+      db,
+      s,
+      a.identity.issuer,
+      a.view.current,
+      catalog.model,
+      scope.program,
+      turns
+        .filter((t) => t.who === 'user')
+        .map((t) => t.text)
+        .join(' '),
+    )
     const sourceId = x.discovery ?? prior?.body.discovery?.id
     const discovery = sourceId ? (await implementation(db, s, sourceId, actor, c, scope)).snapshot : undefined
     const vocabulary = discovery
@@ -251,7 +264,7 @@ export async function center(
     const receipts = [...(prior?.body.receipts ?? [])]
     if (router?.receipt) receipts.push(router.receipt)
     let value
-    let display = router?.display
+    let display: Presentation | undefined = router?.display
     if (router?.value.mode === 'ask') {
       value = { questions: [router.value.question] }
     } else if (index && router?.value.mode === 'edit') {

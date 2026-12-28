@@ -271,10 +271,24 @@ function App() {
     visitor = actor.role === 'viewer'
   const sc = scenarios.find((s) => s.code === code) ?? scenarios[0]
   const example = !!sc && mode === 'graph' && !query
+  const termKinds = new Set<string>()
+  const needle = query.trim().toLowerCase()
+  if (needle)
+    for (const [id, label] of Object.entries(d.terms?.labels ?? {})) {
+      if (!label.forms.some((s) => s.includes(needle))) continue
+      if (id.startsWith('field:') || id.startsWith('type:')) termKinds.add(id.split(':')[1].split('.')[0])
+      if (id.startsWith('link:')) {
+        const link = d.releases[0]?.definition.links.find((l) => l.key === id.slice(5))
+        if (link) {
+          termKinds.add(link.from)
+          termKinds.add(link.to)
+        }
+      }
+    }
   const items = d.objects.filter((o) =>
     example
       ? Object.values(sc.object_ids).includes(o.id)
-      : searchText(o.code, o.title, o.kind, o.namespace).includes(query.trim().toLowerCase()),
+      : termKinds.has(o.kind) || searchText(o.code, o.title, o.kind, o.namespace).includes(needle),
   )
   const current =
     items.find((o) => o.id === cur) ?? items.find((o) => o.id === sc?.object_ids.OrderLine) ?? items[0]

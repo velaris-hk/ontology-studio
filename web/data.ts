@@ -159,6 +159,7 @@ export type AppSummary = {
   enabled: boolean
 }
 export type Data = {
+  terms?: Awaited<ReturnType<typeof import('../src/semantics.ts').displayTerms>>
   pilot: boolean
   access: import('../examples/access.ts').AccessView
   actor: Actor
@@ -222,6 +223,10 @@ export const csvColumns = (fields: { key: string }[]) => [
   'validUntil',
   ...fields.map((f) => 'prop.' + f.key),
 ]
+export const assetLabel = (d: Data, id: string, original: string) => {
+  const label = d.terms?.labels[id]
+  return label ? label[language() === 'en' ? 'en' : 'zh'] : original
+}
 export const published = (d: Data): Model => d.releases[0]?.definition ?? { types: [], links: [] }
 export const active = (d: Data, o: Obj) =>
   d.facts.filter(
