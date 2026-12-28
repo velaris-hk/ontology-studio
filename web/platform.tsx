@@ -220,7 +220,7 @@ export function Platform({
           <div className="archLayer archUpper">
             <div className="archLabel">
               <strong>上层业务挂载（按工作区可选插拔）</strong>
-              <small>工作区：{d.space.title}（{d.space.id}）</small>
+              <small>工作区{' · '}{d.space.title} ({d.space.id})</small>
             </div>
             <div className="archItems">
               {hasBusinessPack ? (
@@ -253,6 +253,7 @@ export function Platform({
                     <button
                       key={w.id}
                       className="wsChip"
+                      translate={['studio', 'haohu'].includes(w.id) ? 'yes' : 'no'}
                       aria-pressed={w.id === d.space.id}
                       onClick={() => {
                         if (w.id !== d.space.id) switchSpace(w.id)

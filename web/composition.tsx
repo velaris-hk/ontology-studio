@@ -1,3 +1,5 @@
+import { askForConfirmation, language, searchText, t } from './i18n/locale.ts'
+import { LanguageSwitch } from './i18n/language-switch.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -324,7 +326,7 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
     })
   function run(action: 'run' | 'stage' | 'simulate') {
     if (!current) return
-    if (action === 'stage' && !confirm('生成初始化预览并转到工作区核对？安装仍须单独审核。')) return
+    if (action === 'stage' && !askForConfirmation('生成初始化预览并转到工作区核对？安装仍须单独审核。')) return
     void wait(async () => {
       if (files.length > 6 || files.reduce((sum, f) => sum + f.size, 0) > 8000000)
         throw Error('最多 6 份资料，合计不超过 8 MB')
@@ -475,8 +477,13 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
   }
   const Icon = iconFor(selected?.use ?? '')
   const visible = caps.filter((c) =>
-    (c.title + c.key + c.detail + c.category).toLowerCase().includes(search.toLowerCase()),
+    searchText(c.title, c.key, c.detail, c.category).includes(search.toLowerCase()),
   )
+  const defaultTitle = starters.some((k) => recipe(k).title === graph.title) ||
+    (!!current?.planning && (
+      ['双入口与业务核验', '企业本体巡检', '资料建模与影响评估'].includes(graph.title) ||
+      graph.title.endsWith(' · 评估')
+    ))
   const starterKey = current ? version : (starters.find((k) => recipe(k).title === graph.title) ?? '')
   return (
     <dialog
@@ -652,6 +659,7 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
                 <RefreshCw size={16} />
               </button>
             )}
+            <LanguageSwitch />
             <button aria-label="关闭编排" onClick={exit}>
               <X size={19} />
             </button>
@@ -745,7 +753,7 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
               </button>
               <input
                 aria-label="编排名称"
-                value={graph.title}
+                value={defaultTitle ? t(graph.title) : graph.title}
                 maxLength={48}
                 readOnly={!editable}
                 onChange={(e) => update({ ...graph, title: e.target.value })}
@@ -1067,7 +1075,7 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
                       </small>
                     </h3>
                     {view.error && <p role="alert">{view.error}</p>}
-                    <h4>执行记录 · {new Date(view.at).toLocaleString('zh-CN', { hour12: false })}</h4>
+                    <h4>执行记录 · {new Date(view.at).toLocaleString(language(), { hour12: false })}</h4>
                     {view.steps.map((s) => (
                       <button key={s.id} aria-pressed={s.id === focus} onClick={() => select(s.id)}>
                         {s.error || s.warnings.length ? <CircleAlert size={14} /> : <Check size={14} />}
@@ -1080,7 +1088,7 @@ function Designer({ space, owner, close, staged, initial }: Props & { close: () 
                 {current?.reason && (
                   <section>
                     <h3>审核意见</h3>
-                    <p>{current.reason}</p>
+                    <p translate="no">{current.reason}</p>
                   </section>
                 )}
               </aside>

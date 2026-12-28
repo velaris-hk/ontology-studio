@@ -1,3 +1,4 @@
+import { language } from './i18n/locale.ts'
 import { useState } from 'react'
 import type { Report } from '../examples/governance.ts'
 import {
@@ -454,7 +455,7 @@ export function TrialView({ w, r, t, uncertain }: { w: Control; r: Report; t: Tr
         <summary>范围、版本与决定记录</summary>
         <ScopeNote p={{ ...t.plan, percent: t.percent }} />
         <small>
-          初始比例 {t.plan.percent}% · 当前第 {t.phase} 阶段 · {new Date(t.started).toLocaleDateString('zh-CN')}{' '}
+          初始比例 {t.plan.percent}% · 当前第 {t.phase} 阶段 · {new Date(t.started).toLocaleDateString(language())}{' '}
           开始
         </small>
         <p>
@@ -470,7 +471,7 @@ export function TrialView({ w, r, t, uncertain }: { w: Control; r: Report; t: Tr
               {h.percent ? '至 ' + h.percent + '%' : ''} ·{' '}
               {h.state === 'approved' ? '已执行' : h.state === 'cancelled' ? '已撤回' : '已退回'}
             </summary>
-            <small>{new Date(h.at).toLocaleString('zh-CN')}</small>
+            <small>{new Date(h.at).toLocaleString(language())}</small>
             <p>申请　{h.reason}</p>
             <p>处理意见　{h.note}</p>
             <Table pair={h.comparison} />

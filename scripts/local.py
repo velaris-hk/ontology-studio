@@ -371,7 +371,7 @@ def main(action):
             {"DATABASE_URL": dsn("studio_test")},
         )
         return
-    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "implementation-ui", "workspace-ui", "enterprise-ui", "modules-ui", "flows-ui", "market-ui", "autonomy-ui"):
+    if action in ("ui-test", "modeling-test", "canvas-test", "feeds-ui", "ops-ui", "dispatch-ui", "org-ui", "access-ui", "center-ui", "jobs-ui", "implementation-ui", "workspace-ui", "enterprise-ui", "modules-ui", "flows-ui", "language-ui", "market-ui", "autonomy-ui"):
         testport = int(os.environ.get("STUDIO_TEST_PORT", "39852"))
         portfree(testport)
         cmd([NODE, "scripts/build.mjs"])
@@ -387,7 +387,7 @@ def main(action):
             {
                 **planner,
                 "STUDIO_REQUIRE_CERTIFICATE":"1" if action=="autonomy-ui" else "0",
-                "STUDIO_STARTER": "empty" if action in ("modules-ui", "flows-ui", "market-ui", "autonomy-ui") else "pilot",
+                "STUDIO_STARTER": "empty" if action in ("modules-ui", "flows-ui", "language-ui", "market-ui", "autonomy-ui") else "pilot",
                 "STUDIO_APP_DIR": str(HOME / "test_apps"),
                 "PORT": str(testport),
                 "DATABASE_URL": dsn("studio_test"),
@@ -411,6 +411,7 @@ def main(action):
                         "workspace-ui": "tests/workspace.mjs",
                         "modules-ui": "tests/modules-ui.mjs",
                         "flows-ui": "tests/flows-ui.mjs",
+                        "language-ui": "tests/language-ui.mjs",
                         "autonomy-ui": "tests/market-ui.mjs",
                         "market-ui": "tests/market-ui.mjs",
                         "enterprise-ui": "tests/workspace-enterprise.mjs",
@@ -501,6 +502,7 @@ if __name__ == "__main__":
         "market-ui",
         "flows-test",
         "flows-ui",
+        "language-ui",
         "modules-test",
         "modules-ui",
         "enterprise-test",

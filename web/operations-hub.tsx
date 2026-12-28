@@ -1,3 +1,4 @@
+import { askForConfirmation, language, searchText } from './i18n/locale.ts'
 import { RuntimeDesk } from './runtime-desk.tsx'
 import { ReleaseDesk, LimitsDesk, Launch } from './release-desk.tsx'
 import { useEffect, useRef, useState } from 'react'
@@ -44,7 +45,7 @@ const stages = {
   archived: '已归档',
 }
 const when = (t: string) =>
-  new Date(t).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  new Date(t).toLocaleString(language(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 const label = (t: TaskView) =>
   t.state === 'ready' && t.kind === 'plan' && t.release
     ? stages[t.release as keyof typeof stages]
@@ -441,7 +442,7 @@ export function Operations({
                 {(mine || (running && task.kind === 'plan')) && (
                   <button
                     onClick={() => {
-                      if (confirm('结束该任务并清除暂存的资料和断点？')) void act('cancel')
+                      if (askForConfirmation('结束该任务并清除暂存的资料和断点？')) void act('cancel')
                     }}
                   >
                     取消任务
@@ -536,7 +537,7 @@ export function Developer({ owner, space, wait, say, back }: Common & { owner: b
     void wait(load)
   }, [space])
   const list = data.items.filter((i) =>
-    (i.title + i.family + i.version + i.author).toLowerCase().includes(query.toLowerCase()),
+    searchText(i.title, i.family, i.version, i.author).includes(query.toLowerCase()),
   )
   const v = list.find((i) => i.digest === digest) ?? list.find((i) => i.pending) ?? list[0]
   const clear = () => {

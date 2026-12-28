@@ -1,3 +1,4 @@
+import { count, language } from './i18n/locale.ts'
 import { useState, useEffect, useRef } from 'react'
 import {
   ArrowLeft,
@@ -103,8 +104,8 @@ const bounds: Record<keyof ServiceRules, [number, number]> = {
 }
 const unit = (k: keyof ServiceRules, v: number) => (k === 'callMicros' ? v / 100 : v)
 const ms = (n: number | null) => (n === null ? '—' : n < 1000 ? n + ' ms' : (n / 1000).toFixed(2) + ' 秒')
-const money = (n: string) => '¥' + (Number(n) / 1000000).toLocaleString('zh-CN', { maximumFractionDigits: 6 })
-const clock = (d: string) => new Date(d).toLocaleTimeString('zh-CN', { hour12: false })
+const money = (n: string) => '¥' + (Number(n) / 1000000).toLocaleString(language(), { maximumFractionDigits: 6 })
+const clock = (d: string) => new Date(d).toLocaleTimeString(language(), { hour12: false })
 const title = (d: TraceRow) => labels[d.label.replace(/^studio-/, '')] ?? d.label
 const price = (r: TraceRow) =>
   r.micros ? money(r.micros) : r.kind === 'model' || r.kind === 'module' ? '未计价' : ''
@@ -197,7 +198,7 @@ function Trace({ rows }: { rows: TraceRow[] }) {
   return (
     <section className="oh-sheet rt-trace">
       <div className="gv-split">
-        <b>调用明细 · {rows.length} 个步骤</b>
+        <b>{language() === 'en' ? 'Trace · ' + count(rows.length, 'step') : '调用明细 · ' + rows.length + ' 个步骤'}</b>
         <small>时间跨度 {ms(range)}</small>
       </div>
       <p>{rows[0].trace_id}</p>
@@ -266,6 +267,7 @@ export function RuntimeDesk({ space, owner, wait, back, say, initialTrace = '' }
       await load()
       say('服务等级记录已更新')
     })
+  const en = language() === 'en'
   const rated = m.models + m.modules - m.unpriced
   const chosen = trace && v.detail[0]?.trace_id === trace
   return (
@@ -303,10 +305,10 @@ export function RuntimeDesk({ space, owner, wait, back, say, initialTrace = '' }
                 在线执行器
               </span>
               <strong>
-                {v.workers} <small>个</small>
+                {v.workers} <small>{en ? 'online' : '个'}</small>
               </strong>
               <small>
-                已启用 {v.slots} / {v.capacity} 个执行位
+                {en ? 'Active slots' : '已启用'} {v.slots} / {v.capacity}{!en && ' 个执行位'}
               </small>
             </div>
             <div>
@@ -315,7 +317,7 @@ export function RuntimeDesk({ space, owner, wait, back, say, initialTrace = '' }
                 企业任务
               </span>
               <strong>
-                {l.running} <small>运行中</small>　{l.queued} <small>排队</small>
+                {l.running} <small>{en ? 'running' : '运行中'}</small>　{l.queued} <small>排队</small>
               </strong>
               <small>
                 最多并发 {r.slots} 个 · {labels[v.sandbox]}
@@ -352,10 +354,12 @@ export function RuntimeDesk({ space, owner, wait, back, say, initialTrace = '' }
               <strong>{rated ? money(m.micros) : '未计价'}</strong>
             </div>
             <span>
-              模型 {m.models} 次 · {m.tokens.toLocaleString()} Token
+              {en ? count(m.models, 'model call') + ' · ' + count(m.tokens, 'token')
+                : '模型 ' + m.models + ' 次 · ' + m.tokens.toLocaleString(language()) + ' Token'}
             </span>
             <span>
-              模块 {m.modules} 次{m.containers ? ' · 容器完成 ' + m.containers + ' 次' : ''}
+              {en ? count(m.modules, 'module call') : '模块 ' + m.modules + ' 次'}
+              {!!m.containers && (en ? ' · ' + m.containers + ' in containers' : ' · 容器完成 ' + m.containers + ' 次')}
             </span>
             {m.failedCalls > 0 && <span data-state="failed">调用失败 {m.failedCalls} 次</span>}
             <span>
@@ -367,7 +371,7 @@ export function RuntimeDesk({ space, owner, wait, back, say, initialTrace = '' }
               <div className="gv-split">
                 <b>最近调用</b>
                 {trace && <button onClick={() => select('')}>收起明细</button>}
-                <small>第 {offset / 12 + 1} 页</small>
+                <small>{en ? 'Page ' + (offset / 12 + 1) : '第 ' + (offset / 12 + 1) + ' 页'}</small>
               </div>
               <div className="oh-inbox" aria-label="最近调用">
                 {v.traces.map((d) => (

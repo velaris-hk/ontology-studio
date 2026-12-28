@@ -1,3 +1,4 @@
+import { language, t as caption } from './i18n/locale.ts'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -489,7 +490,7 @@ function Editor({
                     className="rs-fill"
                     aria-label="规则名称"
                     maxLength={120}
-                    value={rule.label}
+                    value={slot?.label === rule.label ? caption(rule.label) : rule.label}
                     onChange={(e) => change({ label: e.target.value })}
                   />
                   <select
@@ -753,7 +754,7 @@ export function CallTrace({ r, open }: { r: Run; open: (step: string) => void })
                 <code key={k}>{k}</code>
               ))}
             </div>
-            <small>调用时间　{new Date(t.created_at).toLocaleString('zh-CN', { hour12: false })}</small>
+            <small>调用时间　{new Date(t.created_at).toLocaleString(language(), { hour12: false })}</small>
             <small>取证绑定　{t.binding_id}</small>
             {t.field_map &&
               Object.entries(t.field_map).map(([key, source]) => (

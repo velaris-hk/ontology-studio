@@ -1,3 +1,4 @@
+import { searchText } from './i18n/locale.ts'
 import { GoalBoard } from './objectives.tsx'
 import { goalQuestion } from '../examples/objectives.ts'
 import { MemoryPane, Related } from './knowledge.tsx'
@@ -245,7 +246,7 @@ function Editor({ w }: { w: Control }) {
         (o) =>
           [draft.fromId, draft.toId].includes(o.id) ||
           !term.trim() ||
-          [o.title, o.code].join(' ').toLowerCase().includes(term.toLowerCase().trim()),
+          searchText(o.title, o.code).includes(term.toLowerCase().trim()),
       )
       .map((o) => (
         <option key={o.id} value={o.id}>
@@ -610,7 +611,7 @@ export function DeskPanel({
         </details>
       )}
       {board?.result && board.history.at(-1)?.question !== '目标与巡检' && (
-        <p className="ws-user">{board.history.at(-1)?.question}</p>
+        <p className="ws-user" translate="no">{board.history.at(-1)?.question}</p>
       )}
       {board?.result && <Results w={w} />}
       {board?.result && ['records', 'knowledge', 'suggest'].includes(board.result.type) && <Related w={w} />}

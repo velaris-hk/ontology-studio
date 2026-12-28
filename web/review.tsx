@@ -221,7 +221,7 @@ export function Review({ d, write }: { d: Data; write: Write }) {
           )}
           {item.reason && (
             <p className="hint">
-              {item.reviewer} · {item.reason}
+              {item.reviewer} · <span translate="no">{item.reason}</span>
             </p>
           )}
           {pending && !canReview && <p className="warning">提交人不能自审，请切换至资料审核员。</p>}

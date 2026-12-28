@@ -1,3 +1,4 @@
+import { language } from './i18n/locale.ts'
 import { RuntimeDesk } from './runtime-desk.tsx'
 import { useEffect, useState, useRef } from 'react'
 import {
@@ -25,7 +26,7 @@ type Common = {
 }
 const when = (time: string | null) =>
   time
-    ? new Date(time).toLocaleString('zh-CN', {
+    ? new Date(time).toLocaleString(language(), {
         month: 'numeric',
         day: 'numeric',
         hour: '2-digit',

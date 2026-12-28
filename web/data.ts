@@ -1,3 +1,4 @@
+import { language } from './i18n/locale.ts'
 import type { Actor, Facts, Model, Subject } from '../src/shared.ts'
 export type Obj = Subject & { rev: number }
 export type Source = {
@@ -248,11 +249,11 @@ export const statuses: Record<string, string> = {
   invalid: '依据失效',
 }
 export const money = (v: number) =>
-  '¥' + (v / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  '¥' + (v / 100).toLocaleString(language(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export const show = (value: Facts[string], type?: string) =>
   type === 'money' ? money(Number(value)) : typeof value === 'boolean' ? (value ? '是' : '否') : String(value)
 export const stamp = (ts: string) =>
-  new Date(ts).toLocaleString('zh-CN', {
+  new Date(ts).toLocaleString(language(), {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',

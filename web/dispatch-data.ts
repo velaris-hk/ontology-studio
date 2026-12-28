@@ -1,3 +1,4 @@
+import { language } from './i18n/locale.ts'
 import type {
   Channel,
   Published,
@@ -78,7 +79,7 @@ export type Controls = {
   discard: () => boolean
 }
 export const stamp = (v: string) =>
-  new Date(v).toLocaleString('zh-CN', {
+  new Date(v).toLocaleString(language(), {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',

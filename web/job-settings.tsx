@@ -1,3 +1,4 @@
+import { language, searchText } from './i18n/locale.ts'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Mail, MessagesSquare, Radio, ShieldCheck, RotateCw, X } from 'lucide-react'
@@ -29,7 +30,7 @@ type Model = {
 const toggle = <T,>(values: T[], id: T) =>
   values.includes(id) ? values.filter((k) => k !== id) : [...values, id]
 const when = (s: string) =>
-  new Date(s).toLocaleString('zh-CN', {
+  new Date(s).toLocaleString(language(), {
     month: 'numeric',
     day: 'numeric',
     hour: '2-digit',
@@ -124,7 +125,7 @@ export function JobSettings({ space, close }: { space: string; close: () => void
     (!!data?.options.some((t) => draft.channels.includes(t.id) && !t.demo) ||
       (draft.direct && data?.bot !== 'lab'))
   const choices = data?.options.filter((t) =>
-    (t.title + ' ' + kinds[t.kind]).toLowerCase().includes(filter.toLowerCase().trim()),
+    searchText(t.title, kinds[t.kind]).includes(filter.toLowerCase().trim()),
   )
   const grant = data?.grant,
     online = data?.bot === 'connected',

@@ -1,3 +1,4 @@
+import { LanguageSwitch } from './i18n/language-switch.tsx'
 import { useRef, useEffect, type ReactNode } from 'react'
 import {
   FileText,
@@ -74,6 +75,7 @@ export function Modal({ title, close, children }: { title: string; close: () => 
     >
       <header>
         <h2>{title}</h2>
+        <LanguageSwitch />
         <button type="button" className="icon" aria-label="关闭" onClick={close}>
           <X size={18} />
         </button>

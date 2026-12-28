@@ -1,3 +1,4 @@
+import { language } from './i18n/locale.ts'
 import { useEffect, useState, useId } from 'react'
 import {
   ArrowUpRight,
@@ -29,7 +30,7 @@ import { useUnsaved } from './edit-guard.ts'
 import './objectives.css'
 const date = (at?: string) =>
   at
-    ? new Date(at).toLocaleString('zh-CN', {
+    ? new Date(at).toLocaleString(language(), {
         month: 'numeric',
         day: 'numeric',
         hour: '2-digit',

@@ -4,11 +4,11 @@
 
 Ontology Studio turns documents and tables into a model of business objects, relationships and rules. Trace a record back to its source, test a proposed change in a visual workflow and ask a second person to review it before publication.
 
-**[New in v0.37.0](#enterprise-runtime)** · Distribute background work across workers, isolate partner modules and track service levels and costs by workspace.
+**[New in v0.38.0](https://github.com/velaris-hk/ontology-studio/releases/tag/v0.38.0)** · Switch between English and Simplified Chinese while editing. Your draft, selected workspace and test results stay in place.
 
-![A manufacturing package passes field, rule, impact and relationship checks on the workflow canvas](docs/v0.37/workflow-en.png)
+![A manufacturing package passes field, rule, impact and relationship checks on the workflow canvas](docs/v0.38/workflow-en.png)
 
-*The screenshots show v0.37.0 running locally with synthetic data. The interface is in Simplified Chinese. Labels in these screenshots have been translated into English.*
+*Captured directly from the English interface in v0.38.0 using synthetic data. [View the same screens in Simplified Chinese](README.zh-CN.md).*
 
 ## Try it locally
 
@@ -21,7 +21,13 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm start
 ```
 
-Open the [local workspace](http://127.0.0.1:39850/#center). A fresh installation starts empty. You can run the example above without a model key, an external database or a Zhimai account.
+Open the [English workspace](http://127.0.0.1:39850/?lang=en#center). On a fresh install, the [default address](http://127.0.0.1:39850/) opens an empty workspace in Simplified Chinese. Select **EN** in the header for English or **ZH** for Simplified Chinese. Studio remembers your choice in this browser.
+
+The language switch also works in the workflow editor and review dialogs. It changes interface labels, search terms, dates and built-in prompts locally. Uploaded documents, custom names, review comments and model responses can remain in their original language. [How localization works](docs/language.md).
+
+### Test a manufacturing workflow
+
+You can run the example above without a model key, an external database or a Zhimai account.
 
 1. Open **Workflows** and choose **Package validation**. Select the **Industry pack** node, choose **Changqing Manufacturing** and keep the sample data enabled.
 2. Add **Link coverage** from the library. Save the workflow and select **Test**.
@@ -33,7 +39,7 @@ The launcher starts a local PostgreSQL cluster. Use `STUDIO_PORT` and `STUDIO_PG
 
 **Which workshop does machine Y1 belong to?** In this example, two CSV files describe two machines and one workshop. Studio matches the workshop IDs and proposes two object types, five fields and one relationship type. A reviewer can check both links against the original rows before publishing the three records.
 
-![The workspace after approval, showing two object types, one relationship type and three records](docs/v0.37/studio-en.png)
+![The workspace after approval, showing two object types, one relationship type and three records](docs/v0.38/studio-en.png)
 
 Start with [your own files or an industry package](docs/platform.md#start-a-workspace). The [AI planner](docs/market.md) selects authorized modules and runs a trial. [Background tasks](docs/autonomy.md) can pause for clarification, resume after a failure or hand control back to a person.
 
@@ -43,7 +49,7 @@ Model calls are off by default. Configure a [provider](docs/ai-center.md#choose-
 
 Open **Workflows → Operations → Enterprise runtime** to check worker capacity, queue delays and task outcomes over the last 24 hours. Select a call to inspect its steps. A separate reviewer approves changes to capacity, service targets and rates.
 
-![Enterprise runtime showing one worker, two completed attempts, queue and execution times, and estimated cost](docs/v0.37/runtime-en.png)
+![Enterprise runtime showing one worker, two completed attempts, queue and execution times, and estimated cost](docs/v0.38/runtime-en.png)
 
 In this run, only **2 of 34 module calls** had a configured price. The estimate covers those two calls. Studio reports unpriced calls and missing usage separately. The two completed attempts illustrate the display and provide too little data to assess production reliability.
 
@@ -76,6 +82,8 @@ See the [code map](docs/architecture.md), [workspace navigation](docs/workspace.
 ```sh
 pnpm check
 pnpm build
+pnpm test:language
+pnpm test:language:ui
 pnpm test:flows:ui
 pnpm test:autonomy:ui
 ```

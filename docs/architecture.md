@@ -2,6 +2,8 @@
 
 [English introduction](../README.md) · [Simplified Chinese](%E9%A1%B9%E7%9B%AE%E5%AF%BC%E8%AF%BB.md) · [Checks for contributors and AI assistants](../AGENTS.md)
 
+The [language switch](language.md) updates React views in place. The [catalog and rendering layer](../web/i18n/) run in the browser. API operations, stored identifiers and authorization do not depend on the interface language.
+
 For [enterprise execution](runtime.md), the [scheduler](../src/scheduler.ts) reserves capacity per workspace and issuer. The [worker](../src/runtime-worker.ts) and optional [process supervisor](../src/runtime-fleet.ts) share the existing queue. [Spans and rates](../src/runtime-metrics.ts), [service policy](../src/runtime.ts) and the [runtime view](../web/runtime-desk.tsx) use [migration 035](../db/035-runtime.sql). The [container launcher](../modules/sandbox.ts) takes its image from operator configuration.
 
 Start a new tenant through [the blank workspace](../web/launch.tsx). [Intake](../src/module-intake.ts) and [portable industry packages](../solutions/catalog.ts) feed the [module registry](../modules/registry.ts). The [review transaction](../src/modules.ts) checks the issuer, permission version and immutable proposal before writing through the catalog. [Migration 028](../db/028-modules.sql) tracks workspace selections and installations. [Deployment and tests](platform.md) explain the boundary between workers and the host adapter.

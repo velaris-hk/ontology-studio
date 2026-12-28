@@ -1,3 +1,4 @@
+import { language } from './i18n/locale.ts'
 import { Composition } from './composition.tsx'
 import { asFile } from './material-file.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -108,7 +109,7 @@ function Preview({ b }: { b: Blueprint }) {
           <summary>查看试算规则 · {b.checks.length}</summary>
           {b.checks.map((c) => (
             <p key={c.expression}>
-              {c.label}　{c.expression}
+              {c.label}　<code translate="no">{c.expression}</code>
             </p>
           ))}
           <p>仅核对方案包样例，不触发外部业务操作。</p>
@@ -359,7 +360,7 @@ function Workspace({
                   {['对象类型', '关系类型', '记录'].map((label, i) => (
                     <button key={i} aria-pressed={focus === i} onClick={() => layer(i)}>
                       <b>{counts[i]}</b>
-                      {label}
+                      {language() === 'en' && counts[i] === 1 ? ['Object type', 'Link type', 'Record'][i] : label}
                     </button>
                   ))}
                 </div>

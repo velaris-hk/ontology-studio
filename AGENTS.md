@@ -8,6 +8,7 @@ Run from the repository root with Node 24+, pnpm 9.15.4, Python 3.10+ and Postgr
 
 | Change | Start reading | Run |
 | --- | --- | --- |
+| [Interface languages](docs/language.md) | `web/i18n/`, `web/main.tsx`, `scripts/build.mjs` | Run `pnpm test:language` and `pnpm test:language:ui`. Check both languages, original inputs and unchanged submitted values. |
 | [Enterprise runtime](docs/runtime.md) | `src/scheduler.ts`, `src/runtime*.ts`, `modules/sandbox.ts`, `web/runtime-desk.tsx` and migration 035 | Run `pnpm test:runtime`, `pnpm test:autonomy:ui` and the rollout checks. `pnpm test:container` needs a pinned, preloaded image. Run the optional runtime pilot only with the synthetic host. |
 | [Controlled rollouts and module limits](docs/rollouts.md) | `src/governance.ts`, `src/rollout.ts`, `src/partner-limits.ts`, `web/release-desk.tsx` and migration 034 | Run `pnpm test:rollout`, `pnpm test:autonomy:ui`, module, flow and marketplace suites. Use the three optional rollout pilot scripts only on the isolated synthetic host. |
 | [Implementation, tuning and partner testing](docs/autonomy.md) | `src/flow-tasks.ts`, `src/tuning.ts`, `src/flow-health.ts`, `src/developer.ts`, `src/compatibility.ts`, `web/operations-hub.tsx` | Run `pnpm test:autonomy`, `pnpm test:autonomy:ui`, `pnpm test:market`, `pnpm test:market:ui` and the flow suites sequentially. The optional autonomy pilot uses the separate synthetic host and simulates approvals. |
@@ -41,7 +42,7 @@ Run from the repository root with Node 24+, pnpm 9.15.4, Python 3.10+ and Postgr
 | Directory, role, user or assignment | [Operator guide](docs/organization.md), `integrations/zhimai/directory.ts`, `examples/organization.ts`, `src/organization.ts`, `src/org-access.ts` | `pnpm test:org`, `pnpm test:org:ui` |
 | Ticket, timer or notification | `examples/dispatch.ts`, `src/dispatch.ts`, `src/tickets.ts`, `src/notify.ts` | `pnpm test:dispatch`, `pnpm test:dispatch:ui` |
 
-Run `pnpm check` and `pnpm build` for TypeScript and UI changes. Run database suites sequentially. They use `studio_test` and retain fixtures between runs. Browser tests use Chrome and accept `CHROME_BIN`. The workbench speaks Simplified Chinese. Follow [DESIGN.md](DESIGN.md), preserve keyboard access and test narrow screens.
+Run `pnpm check` and `pnpm build` for TypeScript and UI changes. Run database suites sequentially. They use `studio_test` and retain fixtures between runs. Browser tests use Chrome and accept `CHROME_BIN`. The workbench supports English and Simplified Chinese. Keep English captions and accessible labels in the local catalog. Follow [DESIGN.md](DESIGN.md), preserve keyboard access and test narrow screens.
 
 ## Local boundaries
 

@@ -4,9 +4,9 @@
 
 ## See what ran
 
-![The enterprise runtime dashboard with worker capacity, recent calls and service targets](v0.37/runtime-en.png)
+![The enterprise runtime dashboard with worker capacity, recent calls and service targets](v0.38/runtime-en.png)
 
-*Local v0.37.0 demo with synthetic data and English translations of the Simplified Chinese interface.*
+*Captured directly from the English dashboard in v0.38.0 using synthetic tasks and local worker threads.*
 
 In **Workflows → Operations → Enterprise runtime**, open a recent trace or choose **View trace** on an implementation task. The first page of the overview refreshes every eight seconds while visible. Opening a trace pauses automatic refresh. The timeline groups retries by trace ID and shows individual attempts, wait times, module calls, model usage and failed stages. A Zhimai case uses its run ID across pauses, approvals, rule calls and recomputation batches. A reconciliation step carries the digest of the selected signed receipts. Studio measures its own calls and receipt checks. External runtimes can have additional internal work.
 

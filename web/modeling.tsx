@@ -159,7 +159,7 @@ function Intake({
         >
           <Lineage />
           <strong>拖入业务资料，或点击选择文件</strong>
-          <span>Excel、CSV、TSV、Word、PDF、PPTX、Markdown、TXT</span>
+          <span>Excel, CSV, TSV, Word, PDF, PPTX, Markdown, TXT</span>
           <span>最多 6 份，合计 8 MB。扫描件请先识别文字。</span>
         </button>
         {issue && <p role="alert">{issue}</p>}

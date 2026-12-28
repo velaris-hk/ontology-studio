@@ -1,3 +1,4 @@
+import { searchText } from './i18n/locale.ts'
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
@@ -14,7 +15,7 @@ export function usePage<T>(
   const { index, search } = cursor.scope === scope ? cursor : { index: 0, search: '' }
   const needle = search.trim().toLowerCase()
   const matching =
-    describe && needle ? items.filter((row) => describe(row).toLowerCase().includes(needle)) : items
+    describe && needle ? items.filter((row) => searchText(describe(row)).includes(needle)) : items
   const count = matching.length
   const pages = Math.ceil(count / size)
   const page = Math.max(0, Math.min(pages - 1, index))

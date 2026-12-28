@@ -1,3 +1,4 @@
+import { count, language, t } from './i18n/locale.ts'
 import { useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -75,6 +76,8 @@ export function Automate({
   const suggestion =
     d.offers.find((o) => question.includes(o.title)) ??
     d.offers.find((o) => o.tags.some((t) => question.includes(t)))
+  // Keep the local planner's original request until the user edits the example.
+  const [example, choose] = useState('')
   const sources = [
     ...(available.some((c) => c.key === 'native')
       ? [['核对双入口', '用原生工作流和 Agent 做双入口对账，核对当前规则、数据源、知识采纳与 Helix 装载。']]
@@ -85,7 +88,11 @@ export function Automate({
     ['从零建模', '设备包含编号、名称和累计工时，设备属于车间，检查字段完整性和关联覆盖率。'],
     ...d.packs
       .slice(0, 2)
-      .map((p) => [p.title + '试算', '使用' + p.title + '方案包的示例数据，试算规则，检查关联覆盖情况。']),
+      .map((p) => [
+        p.title + '试算',
+        '使用' + p.title + '方案包的示例数据，试算规则，检查关联覆盖情况。',
+        `Test rules and link coverage using sample data from ${t(p.title)}.`,
+      ]),
   ]
   const start = () =>
     wait(async () => {
@@ -131,8 +138,13 @@ export function Automate({
           <textarea
             aria-label="编排需求"
             maxLength={1500}
-            value={question}
-            onChange={(e) => ask(e.target.value)}
+            value={language() === 'en' && example && question === example
+              ? (sources.find(([, body]) => body === example)?.[2] ?? t(example))
+              : question}
+            onChange={(e) => {
+              choose('')
+              ask(e.target.value)
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && (question.trim() || files.length)) {
                 e.preventDefault()
@@ -201,7 +213,7 @@ export function Automate({
         </label>
         <div className="au-note">
           <ShieldCheck size={15} />
-          {ai ? '模型只接收需求文字、是否有附件和通用能力标识。' : '工作区内解析资料。'}发布前需要独立审核。
+          {ai ? '模型只接收需求文字、是否有附件和通用能力标识。' : '工作区内解析资料。'}{language() === 'en' && ' '}发布前需要独立审核。
         </div>
         {d.blank && (
           <label className="au-note au-model">
@@ -231,7 +243,7 @@ export function Automate({
           <h3>从示例开始</h3>
           <div>
             {sources.slice(0, 4).map(([title, body]) => (
-              <button key={title} onClick={() => ask(body)}>
+              <button key={title} onClick={() => { choose(body); ask(body) }}>
                 {title}
                 <ArrowRight size={14} />
               </button>
@@ -269,7 +281,7 @@ export function Impact({ value: p, entry }: { value: Planning; entry: Edition })
       <h3>
         {failed ? <TriangleAlert size={19} /> : <CheckCircle2 size={19} />}
         {failed ? '试跑未通过' : '变更影响'}
-        <small>试跑 {p.attempts} 次</small>
+        <small>{language() === 'en' ? count(p.attempts, 'test run') : `试跑 ${p.attempts} 次`}</small>
       </h3>
       <p>
         {p.engine} · 检索 {p.searched} 项 · 选用 {entry.graph.nodes.length} 个节点

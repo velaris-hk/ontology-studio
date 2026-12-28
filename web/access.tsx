@@ -1,3 +1,4 @@
+import { searchText } from './i18n/locale.ts'
 import { useEffect, useState } from 'react'
 import {
   Check,
@@ -128,7 +129,7 @@ export function AccessCenter({ d, changed, switchSpace }: Props) {
   const status = cfg.profiles.find(
     (t) => !t.menus.length || !t.entries.length || (t.scope === 'orders' && !t.orders.length),
   )
-  const filtered = directory.members.filter((m) => m.name.toLowerCase().includes(query.toLowerCase()))
+  const filtered = directory.members.filter((m) => searchText(m.name).includes(query.toLowerCase()))
   const title = (key: string) => cfg.profiles.find((t) => t.key === key)?.label ?? key
   const preview = (p: Profile) => (
     <div className="ac-preview">

@@ -1,3 +1,4 @@
+import { language, searchText } from './i18n/locale.ts'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Database, FileText, RefreshCw, Upload } from 'lucide-react'
 import type { Workbench } from '../src/foundry-workbench.ts'
@@ -169,7 +170,7 @@ export function FoundryWorkbench({
       </button>
     </div>
   )
-  const visible = (name: string) => name.toLowerCase().includes(filter.trim().toLowerCase())
+  const visible = (name: string) => searchText(name).includes(filter.trim().toLowerCase())
   return (
     <div className="fw" aria-busy={busy}>
       <div className="fw-top">
@@ -538,7 +539,7 @@ export function FoundryWorkbench({
         )}
         {b?.release && (
           <small>
-            当前发布于 {new Date(b.release.published_at).toLocaleString('zh-CN')} · {b.release.id.slice(0, 8)}
+            当前发布于 {new Date(b.release.published_at).toLocaleString(language())} · {b.release.id.slice(0, 8)}
           </small>
         )}
       </fieldset>

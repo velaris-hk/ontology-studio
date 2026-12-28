@@ -130,7 +130,7 @@ function Motif() {
 function Response({ m, view }: { m: FounderMessage; view?: FounderView }) {
   return (
     <article className="fa-turn">
-      <p className="fa-user">{m.question}</p>
+      <p className="fa-user" translate="no">{m.question}</p>
       <div className="fa-steps">
         {m.steps.map((step, i) => (
           <span key={i}>

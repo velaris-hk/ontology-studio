@@ -233,7 +233,7 @@ export function BindingBoard({
                 </button>
               )}
             </div>
-            <code className="rt-expr">{selected.expression}</code>
+            <code translate="no" className="rt-expr">{selected.expression}</code>
             {!b ? (
               <p className="rs-info">
                 {editable

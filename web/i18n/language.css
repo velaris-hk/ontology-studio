@@ -1,0 +1,64 @@
+/* The control announces its destination, including on narrow screens. */
+.app .language-switch,
+.loading .language-switch,
+dialog .language-switch,
+.fc .fc-actions button.language-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 48px;
+  min-height: 32px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.025em;
+  color: inherit;
+  border: 1px solid var(--line, #dbe1e9);
+  background: transparent;
+  border-radius: 8px;
+  flex: none;
+}
+.fc .fc-actions button.language-switch {
+  border-color: #425570;
+  color: #e7eef9;
+}
+.app button.language-switch:hover, dialog button.language-switch:hover {
+  background: #8393b920;
+}
+dialog header h2 + .language-switch {
+  margin-left: auto;
+}
+@media (max-width: 760px) {
+  .app .top { gap: 4px; padding-inline: 8px; }
+  .app .top .ws { min-width: 0; padding-inline: 5px; }
+  .app .top .ws strong { max-width: 21vw; }
+  .app .language-switch, dialog .language-switch, .fc .fc-actions button.language-switch {
+    min-width: 34px;
+    padding-inline: 5px;
+  }
+  .language-switch svg { display: none; }
+}
+:lang(en) .math summary::after, :lang(en) .rs-trace > summary:after { content: 'Expand'; }
+:lang(en) .math[open] summary::after, :lang(en) .rs-trace[open] > summary:after { content: 'Collapse'; }
+@media (max-width: 760px) {
+  :lang(en) .vc-table tbody tr td:nth-child(2)::before { content: 'Case'; }
+  :lang(en) .vc-table tbody tr td:nth-child(3)::before { content: 'Extracted'; }
+}
+html:lang(en) .app > nav button span { white-space: normal; line-height: 1.25; }
+html:lang(en) .fc-head { gap: 12px; }
+html:lang(en) .fc-brand strong { white-space: nowrap; }
+html:lang(en) .fc .au-tabs button { padding-inline: 9px; }
+@media (max-width: 1160px) {
+  html:lang(en) .fc .fc-head { flex-wrap: wrap; padding-block: 8px; }
+  html:lang(en) .fc .fc-select { order: 3; width: 100%; max-width: none; }
+  html:lang(en) .fc .fc-actions { margin-left: auto; }
+}
+@media (max-width: 760px) {
+  html:lang(en) .fc .au-tabs button { font-size: 12px; padding-inline: 3px; }
+  html:lang(en) .fc .au-tabs svg { display: none; }
+  html:lang(en) .fc .fc-head { gap: 6px; }
+}
+@media (max-width: 580px) {
+  .fc .fc-head:has(.fc-select) .fc-brand > div { display: none; }
+}

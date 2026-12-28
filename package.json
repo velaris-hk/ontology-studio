@@ -1,6 +1,6 @@
 {
   "name": "ontology-studio",
-  "version": "0.37.0",
+  "version": "0.38.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@9.15.4",
@@ -87,6 +87,8 @@
     "test:market:cases": "node tests/recovery-cases.mjs --market",
     "test:market:receipts": "node tests/recovery-verify.mjs --market && node tests/knowledge-readback.mjs --market && node tests/foundry-live.mjs",
     "test:flows": "python3 scripts/local.py flows-test",
+    "test:language": "node --test tests/language.test.ts",
+    "test:language:ui": "python3 scripts/local.py language-ui",
     "test:flows:ui": "python3 scripts/local.py flows-ui",
     "test:flows:pilot": "node tests/flows-pilot.mjs",
     "test:flows:cases": "node tests/recovery-cases.mjs --capabilities",

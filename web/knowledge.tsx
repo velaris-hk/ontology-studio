@@ -1,3 +1,4 @@
+import { language } from './i18n/locale.ts'
 import { useState } from 'react'
 import { ArrowRight, BookOpenCheck, ChevronDown, PenLine, Wand2 } from 'lucide-react'
 import {
@@ -61,7 +62,7 @@ function Article({ w, item, expanded = true }: { w: Control; item: Lesson; expan
           <small>
             {item.audience.map((a) => audiences[a]).join('、')}　·　
             {item.until
-              ? '有效至 ' + new Date(item.until).toLocaleDateString('zh-CN')
+              ? '有效至 ' + new Date(item.until).toLocaleDateString(language())
               : '确认后有效 ' + item.days + ' 天'}
           </small>
         </details>

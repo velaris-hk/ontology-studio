@@ -1,3 +1,4 @@
+import { language } from './i18n/locale.ts'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -38,7 +39,7 @@ type Preview = {
 }
 const time = (s: string | null) =>
   s
-    ? new Date(s).toLocaleString('zh-CN', {
+    ? new Date(s).toLocaleString(language(), {
         month: '2-digit',
         day: '2-digit',
         hour: '2-digit',

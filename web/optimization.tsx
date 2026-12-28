@@ -1,3 +1,4 @@
+import { askForConfirmation, language } from './i18n/locale.ts'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, RefreshCw } from 'lucide-react'
 import { targetNames } from '../examples/recovery.ts'
@@ -12,7 +13,7 @@ import './optimization.css'
 const money = (fen: number | null) =>
   fen === null
     ? '暂无数据'
-    : (fen < 0 ? '−' : '') + '¥' + (Math.abs(fen) / 100).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+    : (fen < 0 ? '−' : '') + '¥' + (Math.abs(fen) / 100).toLocaleString(language(), { maximumFractionDigits: 2 })
 const pct = (n: number, d: number) => (d ? ((100 * n) / d).toFixed(1) + '%' : '—')
 
 function Summary({ p, o }: { p: Period; o: Operations }) {
@@ -339,7 +340,7 @@ export function OptimizationCenter({ w }: { w: Control }) {
         <strong>企业收益</strong>
         <small>
           {o.source === 'synthetic' ? '演练数据 · ' : o.source === 'business' ? '签收数据 · ' : ''}
-          {new Date(o.asOf).toLocaleTimeString('zh-CN')} 更新
+          {new Date(o.asOf).toLocaleTimeString(language())} 更新
         </small>
         <select aria-label="收益统计期间" value={period} onChange={(e) => change(Number(e.target.value))}>
           <option value={7}>近 7 天</option>
@@ -351,7 +352,7 @@ export function OptimizationCenter({ w }: { w: Control }) {
           aria-label="刷新收益"
           disabled={w.busy}
           onClick={() => {
-            if (!safe() && !window.confirm('尚有内容未提交，确定重新读取案件记录吗？')) return
+            if (!safe() && !askForConfirmation('尚有内容未提交，确定重新读取案件记录吗？')) return
             void w.run({ action: 'status' }, true)
           }}
         >

@@ -1,3 +1,4 @@
+import { initializeLanguage, language, searchText, subscribe, t } from './i18n/locale.ts'
 import { PostTasks } from './objective-tasks.tsx'
 import { JobBell } from './jobs.tsx'
 import { workspaceOnly } from '../examples/workspace.ts'
@@ -8,7 +9,7 @@ import { AccessCenter } from './access.tsx'
 import { KeyRound, LogOut } from 'lucide-react'
 import { OrganizationCenter } from './organization.tsx'
 import { DispatchCenter } from './dispatch.tsx'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { OpsCenter } from './ops-center.tsx'
 import { FeedCenter } from './feed-center.tsx'
 import { createPortal } from 'react-dom'
@@ -51,8 +52,13 @@ import './workspace-theme.css'
 import './composition.css'
 import './automate.css'
 import './operations-hub.css'
+import './i18n/language.css'
+import { LanguageSwitch } from './i18n/language-switch.tsx'
+
+initializeLanguage()
 const firstPage = known(location.hash.slice(1)) ? location.hash.slice(1) : 'center'
 function App() {
+  useSyncExternalStore(subscribe, language)
   const [focusPlan, focus] = useState('')
   const [loginUrl, showLogin] = useState('')
   const [linkedAlert, linkAlert] = useState('')
@@ -106,7 +112,7 @@ function App() {
       const target = location.hash.slice(1) || 'center'
       if (!d || target === page) return
       if (!known(target) || !accessible(d, target) || pending.current || !leave()) {
-        history.replaceState(null, '', location.pathname + '#' + page)
+        history.replaceState(null, '', location.pathname + location.search + '#' + page)
         return
       }
       focus('')
@@ -122,7 +128,7 @@ function App() {
     const close = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
         expand(false)
-        document.querySelector<HTMLButtonElement>('[aria-label="导航菜单"]')?.focus()
+        document.querySelector<HTMLButtonElement>('.top .mobile')?.focus()
       }
     }
     window.addEventListener('keydown', close)
@@ -243,6 +249,7 @@ function App() {
   if (!d)
     return (
       <div className="loading">
+        <LanguageSwitch />
         <img width="38" src="/icon.svg" />
         {error || '正在打开业务工作台…'}
         {error && loginUrl && (
@@ -267,7 +274,7 @@ function App() {
   const items = d.objects.filter((o) =>
     example
       ? Object.values(sc.object_ids).includes(o.id)
-      : [o.code, o.title, o.kind, o.namespace].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+      : searchText(o.code, o.title, o.kind, o.namespace).includes(query.trim().toLowerCase()),
   )
   const current =
     items.find((o) => o.id === cur) ?? items.find((o) => o.id === sc?.object_ids.OrderLine) ?? items[0]
@@ -275,7 +282,7 @@ function App() {
   const go = (to: string, source = '') => {
     setClause(source)
     focus('')
-    history.replaceState(null, '', location.pathname + '#' + to)
+    history.replaceState(null, '', location.pathname + location.search + '#' + to)
     setPage(to)
     expand(false)
     problem('')
@@ -385,7 +392,7 @@ function App() {
         </div>
         <div className="ws">
           <Building2 size={16} />
-          <strong>{d.space.title}</strong>
+          <strong translate={d.space.id === 'studio' || d.pilot ? 'yes' : 'no'}>{d.space.title}</strong>
           <ChevronsUpDown size={15} />
           <select
             aria-label="切换工作区"
@@ -395,7 +402,7 @@ function App() {
             }}
           >
             {d.workspaces.map((w) => (
-              <option key={w.id} value={w.id}>
+              <option key={w.id} value={w.id} translate={w.id === 'studio' || w.id === 'haohu' ? 'yes' : 'no'}>
                 {w.title}
               </option>
             ))}
@@ -403,6 +410,7 @@ function App() {
           </select>
         </div>
         <div className="spacer" />
+        <LanguageSwitch />
         {owner && d.access.current.menus.includes('center') && (
           <JobBell
             key={space + d.access.subject}
@@ -439,7 +447,7 @@ function App() {
           <RefreshCw size={16} />
         </button>
         <div className="identity" title="本地演练身份">
-          <span className="avatar">{d.access.current.label[0]}</span>
+          <span className="avatar">{t(d.access.current.label)[0]}</span>
           <strong>{d.access.current.label}</strong>
           <ChevronDown size={14} />
           <select

@@ -1,3 +1,4 @@
+import { language, t as caption } from './i18n/locale.ts'
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as Pointer } from 'react'
 import {
   ArrowRight,
@@ -387,6 +388,11 @@ export function CanvasEditor({
   }
   const activeId = selectedLink?.key ?? attribute?.key ?? type?.key
   const activeLabel = selectedLink?.label ?? attribute?.label ?? type?.label
+  const publishedLabel = selectedLink
+    ? base.links.find((l) => l.key === selectedLink.key)?.label
+    : attribute
+      ? publishedType?.fields.find((f) => f.key === attribute.key)?.label
+      : publishedType?.label
   const currentTitle = selectedLink ? '关系' : attribute ? '属性' : '对象类型'
   const renameType = (t: Type, label: string) =>
     change((m) => {
@@ -527,7 +533,11 @@ export function CanvasEditor({
                         (peers.indexOf(l) - (peers.length - 1) / 2) * Math.min(29, 86 / peers.length),
                         [...points.values()],
                       )
-                      const labelWidth = Math.min(64, Math.max(36, l.label.length * 13 + 14))
+                      const captionText = caption(l.label)
+                      const limit = language() === 'en' ? 12 : 4
+                      const labelWidth = language() === 'en'
+                        ? Math.min(96, Math.max(44, captionText.length * 7 + 14))
+                        : Math.min(64, Math.max(36, l.label.length * 13 + 14))
                       const click = () => select({ kind: 'link', id: l.key })
                       return (
                         <g key={l.key} className={active ? 'cv-on' : ''} onClick={click}>
@@ -540,7 +550,7 @@ export function CanvasEditor({
                           <g transform={`translate(${x},${y})`} className="cv-edge">
                             <rect x={-labelWidth / 2} y="-11" width={labelWidth} height="22" rx="5" />
                             <text textAnchor="middle" y="4.5">
-                              {l.label.length > 4 ? l.label.slice(0, 3) + '…' : l.label}
+                              {captionText.length > limit ? captionText.slice(0, limit - 1) + '…' : captionText}
                             </text>
                             <title>{title(l.from) + ' → ' + title(l.to) + ' · ' + l.label}</title>
                           </g>
@@ -575,7 +585,7 @@ export function CanvasEditor({
                             aria-label="节点名称"
                             autoFocus
                             maxLength={120}
-                            value={t.label}
+                            value={d.pilot && t.label === publishedType?.label ? caption(t.label) : t.label}
                             onChange={(e) => renameType(t, e.target.value)}
                             onBlur={() => {
                               beginEdit('')
@@ -622,8 +632,8 @@ export function CanvasEditor({
                         {owner && (
                           <button
                             className="cv-port"
-                            title={'从' + t.label + '连线'}
-                            aria-label={'从' + t.label + '连线'}
+                            title={language() === 'en' ? 'Connect from ' + t.label : '从' + t.label + '连线'}
+                            aria-label={language() === 'en' ? 'Connect from ' + t.label : '从' + t.label + '连线'}
                             onPointerDown={(e) => {
                               e.currentTarget.setPointerCapture(e.pointerId)
                               startLink(t.key)
@@ -696,7 +706,7 @@ export function CanvasEditor({
                   显示名称
                   <input
                     maxLength={120}
-                    value={activeLabel}
+                    value={d.pilot && activeLabel && activeLabel === publishedLabel ? caption(activeLabel) : activeLabel}
                     onBlur={groupEnd}
                     onChange={(e) => {
                       const label = e.target.value

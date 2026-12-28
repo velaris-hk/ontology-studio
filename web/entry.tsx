@@ -1,3 +1,4 @@
+import { language } from './i18n/locale.ts'
 import { useState } from 'react'
 import {
   ArrowUpRight,
@@ -397,7 +398,9 @@ export function Sources({
           <p>
             {isDemo
               ? '皓湖演练使用合成订单。以下字段取自已发布模型，可下载模板准备数据。预检会回滚，提交后还需人工审核。请只用合成数据。'
-              : `按当前工作区「${d.space.title}」已发布模型 v${d.space.model_rev} 动态生成 UTF-8 CSV 模板。预检在独立事务内校验并回滚，提交后由审核员复核生效。`}
+              : language() === 'en'
+                ? `Use the published model (v${d.space.model_rev}) in this workspace to create a UTF-8 CSV template. Previewing saves no changes. Imports require review.`
+                : `按当前工作区「${d.space.title}」已发布模型 v${d.space.model_rev} 动态生成 UTF-8 CSV 模板。预检在独立事务内校验并回滚，提交后由审核员复核生效。`}
           </p>
         </div>
       </div>
@@ -425,8 +428,8 @@ export function Sources({
                     {t.fields.map((f) => (
                       <span key={f.key} title={f.key}>
                         {f.label}
-                        {f.type === 'money' ? '（分）' : ''}
-                        {f.required ? '' : '（选填）'}
+                        {f.type === 'money' ? (language() === 'en' ? ' (fen)' : '（分）') : ''}
+                        {f.required ? '' : language() === 'en' ? ' (optional)' : '（选填）'}
                       </span>
                     ))}
                   </div>
@@ -469,8 +472,8 @@ export function Sources({
                   {t.fields.map((f) => (
                     <span key={f.key} title={f.key}>
                       {f.label}
-                      {f.type === 'money' ? '（分）' : ''}
-                      {f.required ? '' : '（选填）'}
+                      {f.type === 'money' ? (language() === 'en' ? ' (fen)' : '（分）') : ''}
+                      {f.required ? '' : language() === 'en' ? ' (optional)' : '（选填）'}
                     </span>
                   ))}
                 </div>

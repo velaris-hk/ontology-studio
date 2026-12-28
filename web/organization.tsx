@@ -85,7 +85,7 @@ export function OrganizationCenter({
         <div>
           <h1>组织与权限</h1>
           <p>
-            {source?.name ?? d.space.title}　
+            {source?.name ?? d.space.title}{' · '}
             {row ? '目录 V' + row.revision + ' · 同步于 ' + stamp(row.synced_at) : '尚未同步'}
           </p>
         </div>

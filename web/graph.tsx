@@ -1,3 +1,4 @@
+import { language, t as caption } from './i18n/locale.ts'
 import { useEffect, useRef, useState } from 'react'
 import {
   Plus,
@@ -61,7 +62,8 @@ export function Graph({ d, items, selected, select, example }: ViewProps) {
       dx && dy
         ? `M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}`
         : `M${x1},${y1} L${x2},${y2}`
-    const label = model.links.find((r) => r.key === l.relation)?.label ?? l.relation
+    const label = caption(model.links.find((r) => r.key === l.relation)?.label ?? l.relation)
+    const maxLabel = language() === 'en' ? 11 : 5
     const active = selected?.id === l.from_id || selected?.id === l.to_id
     const midX = (x1 + x2) / 2,
       midY = (y1 + y2) / 2
@@ -71,7 +73,7 @@ export function Graph({ d, items, selected, select, example }: ViewProps) {
         <path d={line} markerEnd={active ? 'url(#wire-active)' : 'url(#wire-idle)'} />
         {active && <circle className="signal" r="3" style={{ offsetPath: 'path("' + line + '")' }} />}
         <text x={midX} y={midY + (narrow && dx && !dy ? -7 : 4)} textAnchor="middle">
-          {label.length > 5 ? label.slice(0, 4) + '…' : label}
+          {label.length > maxLabel ? label.slice(0, maxLabel - 1) + '…' : label}
         </text>
       </g>
     )

@@ -1,3 +1,4 @@
+import { askForConfirmation } from './i18n/locale.ts'
 import type { Data } from './data.ts'
 import { useState } from 'react'
 import { ArrowDown, Plus, Save, Trash2 } from 'lucide-react'
@@ -133,7 +134,7 @@ export function PolicyEditor({
     const external = channels.some(
       (c) => !c.demo && [cfg, ...cfg.stages].some((l) => l.channels.includes(c.id)),
     )
-    if (cfg.enabled && external && !confirm('此策略会在匹配外部来源时实际发送通知。确认发布吗？')) return
+    if (cfg.enabled && external && !askForConfirmation('此策略会在匹配外部来源时实际发送通知。确认发布吗？')) return
     if (await save('policy', { config: cfg, previous: baseVersion }, '已发布新版本，现有工单沿用原策略')) {
       baseline(baseVersion + 1)
       edit(false)

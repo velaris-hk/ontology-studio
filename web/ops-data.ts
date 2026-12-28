@@ -1,3 +1,4 @@
+import { language } from './i18n/locale.ts'
 import type { Kind } from '../examples/feeds.ts'
 import { api } from './data.ts'
 
@@ -98,7 +99,7 @@ export const request = (space: string, verb: string, input: object = {}) =>
   api('/api/ops/' + verb, space, input)
 export const time = (v: string | null, day = false) =>
   v
-    ? new Date(v).toLocaleString('zh-CN', {
+    ? new Date(v).toLocaleString(language(), {
         ...(day ? { month: '2-digit', day: '2-digit' } : {}),
         hour: '2-digit',
         minute: '2-digit',

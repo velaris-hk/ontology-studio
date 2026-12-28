@@ -1,3 +1,4 @@
+import { language } from './i18n/locale.ts'
 import { useState, useEffect, useRef } from 'react'
 import {
   Bell,
@@ -29,7 +30,7 @@ const status = {
   done: '已完成',
   superseded: '已替代',
 }
-const time = (date: string) => new Date(date).toLocaleTimeString('zh-CN', { hour12: false })
+const time = (date: string) => new Date(date).toLocaleTimeString(language(), { hour12: false })
 const update = 'studio-jobs'
 export function JobBell({ space, open }: { space: string; open: (id: string) => boolean }) {
   const [settings, configure] = useState(false)

@@ -1,3 +1,4 @@
+import { searchText } from './i18n/locale.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Orbit,
@@ -82,16 +83,10 @@ export function WorkspaceNav({ d, page, openPage, narrow, toggle, busy }: NavPro
     .map((g) => ({
       title: g.title,
       pages: g.pages.filter((k) =>
-        (
-          g.title +
-          label(k) +
-          (k === 'inbox' ? '' : menus[k as Menu]) +
-          (k === 'center' ? 'AI 配置中心' : '') +
-          (k === 'runs' ? menus.runs : '') +
-          k
-        )
-          .toLowerCase()
-          .includes(needle),
+        searchText(
+          g.title, label(k), k === 'inbox' ? '' : menus[k as Menu],
+          k === 'center' ? 'AI 配置中心' : '', k,
+        ).includes(needle),
       ),
     }))
     .filter((g) => g.pages.length)

@@ -1,3 +1,4 @@
+import { askForConfirmation, language } from './i18n/locale.ts'
 import type { Brief } from '../examples/optimization.ts'
 import type { TrialScope } from '../examples/knowledge-trial.ts'
 import { RolloutForm, ScopeNote, TrialView } from './knowledge-trial.tsx'
@@ -12,7 +13,7 @@ import './governance.css'
 import { Comparison, useReplay } from './knowledge-impact.tsx'
 
 const percent = (n: number, base: number) => (base ? Math.round((n / base) * 1000) / 10 + '%' : '暂无样本')
-const date = (iso: string) => new Date(iso).toLocaleDateString('zh-CN')
+const date = (iso: string) => new Date(iso).toLocaleDateString(language())
 function Summary({ m }: { m: Metrics }) {
   const responses = m.adopted + m.declined
   return (
@@ -450,7 +451,7 @@ export function GovernancePanel({ w }: { w: Control }) {
           onClick={() => {
             if (
               view.current?.querySelector('.kn-edit, .kn-article input') &&
-              !window.confirm('当前修改尚未提交，确定放弃并重新分析吗？')
+              !askForConfirmation('当前修改尚未提交，确定放弃并重新分析吗？')
             )
               return
             void w.ask('知识治理')

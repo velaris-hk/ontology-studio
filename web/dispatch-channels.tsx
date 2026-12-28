@@ -1,3 +1,4 @@
+import { askForConfirmation } from './i18n/locale.ts'
 import { useState } from 'react'
 import { Mail, MessagesSquare, Webhook, Send, Plus } from 'lucide-react'
 import { channelNames, displayMessage, type ChannelKind } from '../examples/dispatch.ts'
@@ -150,7 +151,7 @@ export function Channels({ board, busy, save, edit }: Controls) {
                 <button
                   disabled={busy || !c.enabled}
                   onClick={() => {
-                    if (c.demo || confirm('确认向「' + c.title + '」实际发送测试通知吗？'))
+                    if (c.demo || askForConfirmation('确认向「' + c.title + '」实际发送测试通知吗？'))
                       void save('test', { id: c.id }, '已加入队列，可在投递日志查看回执')
                   }}
                 >
@@ -231,7 +232,7 @@ export function DeliveryLog({ board, save, busy }: Controls) {
               <button
                 disabled={busy || !c.enabled}
                 onClick={() => {
-                  if (c.demo || confirm('消息可能已送达。确认再次发送到「' + c.title + '」吗？'))
+                  if (c.demo || askForConfirmation('消息可能已送达。确认再次发送到「' + c.title + '」吗？'))
                     void save('retry', { id: r.id }, '已重新排队')
                 }}
               >

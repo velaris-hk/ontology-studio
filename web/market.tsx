@@ -1,3 +1,4 @@
+import { searchText } from './i18n/locale.ts'
 import { useEffect, useState } from 'react'
 import {
   Boxes,
@@ -49,7 +50,7 @@ export function Market({ space, owner, wait, sync, say, initial, develop }: Prop
       const [v] = group
       if (
         !group.some((t) =>
-          [t.title, t.family, t.author, ...t.tags].join(' ').toLowerCase().includes(search.toLowerCase()),
+          searchText(t.title, t.family, t.author, ...t.tags).includes(search.toLowerCase()),
         )
       )
         return false

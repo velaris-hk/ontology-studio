@@ -1,3 +1,4 @@
+import { count, language } from './i18n/locale.ts'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Check, ChevronRight, RefreshCw, ArrowRight, Clock3, Inbox } from 'lucide-react'
 import { dispatchEntries, dispatchRoles, causes, moments } from '../examples/dispatch.ts'
@@ -132,7 +133,8 @@ function Queue({
           </select>
         </div>
         <p>
-          {actor.post ? '仅显示分派给本岗位的原生工单' : '同一来源按办理入口分别建单'} · 共 {tickets.length} 张
+          {actor.post ? '仅显示分派给本岗位的原生工单' : '同一来源按办理入口分别建单'} ·{' '}
+          {language() === 'en' ? count(tickets.length, 'ticket') : `共 ${tickets.length} 张`}
         </p>
       </div>
       {stale && (

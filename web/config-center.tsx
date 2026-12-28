@@ -1,3 +1,4 @@
+import { count, language, t as localize } from './i18n/locale.ts'
 import { Launch } from './launch.tsx'
 import { goalQuestion } from '../examples/objectives.ts'
 import { GoalLink } from './objectives.tsx'
@@ -256,7 +257,7 @@ function PlanDetails({ p, intent: v }: { p: Plan; intent: Intent }) {
                   {rule && (
                     <code>
                       {rule.before && rule.before !== rule.expression ? rule.before + ' → ' : ''}
-                      {rule.expression}
+                      <span translate="no">{rule.expression}</span>
                     </code>
                   )}
                 </div>
@@ -265,7 +266,7 @@ function PlanDetails({ p, intent: v }: { p: Plan; intent: Intent }) {
             {v.rules.map((t) => (
               <details key={t.step}>
                 <summary>
-                  {t.label} · {t.expression}
+                  {t.label} · <span translate="no">{t.expression}</span>
                 </summary>
                 {t.samples?.map((m, i) => (
                   <p key={i}>
@@ -393,7 +394,9 @@ export function ConfigurationCenter({
   const [modeling, setModeling] = useState<boolean>()
   const [reading, showReading] = useState<Reading>()
   const textarea = useRef<HTMLTextAreaElement>(null)
+  const [example, chooseExample] = useState('')
   const prompt = (value: string) => {
+    chooseExample(value)
     edit(value)
     textarea.current?.focus()
   }
@@ -511,7 +514,7 @@ export function ConfigurationCenter({
         showReading(undefined)
         const next = await call('discover', extra)
         setLoaded(next)
-        if (!text.trim() && next.files.length) edit(autoPrompt)
+        if (!text.trim() && next.files.length) prompt(autoPrompt)
         return
       }
       const background =
@@ -637,9 +640,12 @@ export function ConfigurationCenter({
                         : '描述要维护的对象、关系与资料，或设定一项目标…'
           }
           maxLength={chatting ? 2000 : 2500}
-          value={text}
+          value={text === example ? localize(text) : text}
           disabled={!!busy}
-          onChange={(e) => edit(e.target.value)}
+          onChange={(e) => {
+            chooseExample('')
+            edit(e.target.value)
+          }}
         />
         <div className="cc-line">
           {!inGoals && (
@@ -723,7 +729,9 @@ export function ConfigurationCenter({
           {(p || jobId || !owner) && <h1>业务工作台</h1>}
           <p>
             {counts
-              ? d.space.title + '　·　' + counts.types + ' 类对象　' + counts.rules + ' 条规则'
+              ? language() === 'en'
+                ? d.space.title + '　·　' + count(counts.types, 'object type') + '　' + count(counts.rules, 'rule')
+                : d.space.title + '　·　' + counts.types + ' 类对象　' + counts.rules + ' 条规则'
               : '正在读取当前配置'}
           </p>
         </div>
@@ -977,7 +985,7 @@ export function ConfigurationCenter({
                   <button disabled={!!busy} key={q.id} onClick={() => move(q.id)}>
                     <span>{name(q)}</span>
                     <time>
-                      {new Date(q.changed_at).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })}
+                      {new Date(q.changed_at).toLocaleDateString(language(), { month: 'short', day: 'numeric' })}
                     </time>
                     <strong data-stage={q.stage}>{stages[q.stage]}</strong>
                     <ChevronRight size={16} />
