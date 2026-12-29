@@ -53,6 +53,7 @@ import './composition.css'
 import './automate.css'
 import './operations-hub.css'
 import './i18n/language.css'
+import { StudioLogin } from './studio-login.tsx'
 import { LanguageSwitch } from './i18n/language-switch.tsx'
 
 initializeLanguage()
@@ -61,6 +62,7 @@ function App() {
   useSyncExternalStore(subscribe, language)
   const [focusPlan, focus] = useState('')
   const [loginUrl, showLogin] = useState('')
+  const [loginMode, setLoginMode] = useState<'pending' | 'direct' | 'other' | 'failed'>('pending')
   const [linkedAlert, linkAlert] = useState('')
   const [d, set] = useState<Data>(),
     [requested, setPage] = useState(firstPage),
@@ -93,11 +95,15 @@ function App() {
     void fetch('/api/health')
       .then((r) => r.json())
       .then((v) => {
-        if (/^http:\/\/127\.0\.0\.1:\d+$/.test(v.login) ||
-          (v.local === false && typeof v.login === 'string' && v.login.startsWith('https://') && new URL(v.login).origin === v.login))
-          showLogin(v.login)
+        if (v.local === false && v.passwordLogin) {
+          setLoginMode('direct')
+          return
+        }
+        if (v.local !== true) throw Error()
+        if (/^http:\/\/127\.0\.0\.1:\d+$/.test(v.login)) showLogin(v.login)
+        setLoginMode('other')
       })
-      .catch(() => {})
+      .catch(() => setLoginMode('failed'))
     window.addEventListener('studio-lock', lockSession)
     return () => window.removeEventListener('studio-lock', lockSession)
   }, [])
@@ -253,22 +259,20 @@ function App() {
       working(false)
     }
   }
+  if (!d && error && loginMode === 'direct') return <StudioLogin />
   if (!d)
     return (
       <div className="loading">
         <LanguageSwitch />
         <img width="38" src="/icon.svg" />
-        {error || '正在打开业务工作台…'}
+        {loginMode === 'failed' ? '无法连接工作台' : loginMode === 'other' && error ? error : '正在打开业务工作台…'}
+        {loginMode === 'failed' && <button onClick={() => location.reload()}>重试</button>}
         {error && loginUrl && (
-          <a
-            href={loginUrl.startsWith('https://') ? loginUrl + '/studio.html' : loginUrl}
-            target={loginUrl.startsWith('https://') ? '_self' : '_blank'}
-            rel="noreferrer"
-          >
+          <a href={loginUrl} target="_blank" rel="noreferrer">
             在智脉登录
           </a>
         )}
-        {error && !loginUrl.startsWith('https://') && (
+        {error && loginMode === 'other' && (
           <button className="primary" onClick={() => void signin()}>
             <KeyRound size={16} />
             重新登录工作台

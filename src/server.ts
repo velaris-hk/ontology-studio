@@ -72,6 +72,7 @@ import { authorize, listRuns, processRun, service } from './runs.ts'
 import { application, disable as disableApp, list as listApps, register as registerApp } from './apps.ts'
 import { importCsv, previewCsv } from './csv.ts'
 import { startSpace } from './starter.ts'
+import { createPasswordLogin, PasswordLoginError } from './jeecg-password.mjs'
 import { managed, exchangeHeaders, checkSelection, verify } from '../integrations/jeecg/identity.ts'
 import { assertInstallation, home as managedHome, prepareWorkspace } from '../integrations/jeecg/workspace.ts'
 
@@ -80,6 +81,7 @@ const port = Number(process.env.PORT ?? 39850)
 const base = 'http://127.0.0.1:' + port
 const db = pool(),
   c = connection()
+const passwordLogin = managed && createPasswordLogin(managed.backend, managed.tenant)
 const browserOrigin = process.env.STUDIO_CLOUD_ORIGIN ?? base
 if (!managed && (process.env.STUDIO_CLOUD_ORIGIN || process.env.STUDIO_CLOUD_STACK_ID)) {
   ensure(
@@ -153,7 +155,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
   res.setHeader('Referrer-Policy', 'no-referrer')
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; form-action 'self'",
+    "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; form-action 'self'" +
+      (managed ? "; img-src 'self' data:" : ''),
   )
   const send = (data: unknown, code = 200) => {
     res.writeHead(code, { 'content-type': 'application/json;charset=utf-8' })
@@ -164,21 +167,46 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url || '/', base),
       path = url.pathname,
       read = req.method === 'GET'
-    if (managed && path === '/organization/session') {
-      const proof = exchangeHeaders(managed, req, res)
-      if (proof === null) {
-        res.writeHead(204)
-        res.end()
-        return
+    const direct = path === '/organization/login' || path === '/organization/captcha'
+    if (managed && passwordLogin && (direct || path === '/organization/session')) {
+      let proof: string
+      if (direct) {
+        ensure(
+          req.method === 'POST' && req.headers.origin === managed.origin &&
+            (!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin') &&
+            !url.search && !req.headers['x-access-token'] && !req.headers.authorization,
+          '需要同源请求',
+          403,
+        )
+        const input = await body(req, 8192)
+        if (path === '/organization/captcha') {
+          ensure(Object.keys(input).length === 0, '请重新获取验证码', 400)
+          send(await passwordLogin.captcha())
+          return
+        }
+        proof = await passwordLogin.login(input)
+      } else {
+        const exchanged = exchangeHeaders(managed, req, res)
+        if (exchanged === null) {
+          res.writeHead(204)
+          res.end()
+          return
+        }
+        checkSelection(managed, await body(req, 1024))
+        proof = exchanged
       }
-      checkSelection(managed, await body(req, 1024))
       signout(req, res)
-      const identity = await verify(managed, proof)
-      await prepareWorkspace(db, identity)
-      const spaces = await spacesFor(db, identity)
-      ensure(spaces.length, '当前账号未分配组织空间', 403)
-      const initial = spaces.find((item) => item.id === home)?.id ?? spaces[0].id
-      await authenticate(db, c, initial, req, res, true, true, { identity, token: proof })
+      try {
+        const identity = await verify(managed, proof)
+        await prepareWorkspace(db, identity)
+        const spaces = await spacesFor(db, identity)
+        ensure(spaces.length, '当前账号未分配组织空间', 403)
+        const initial = spaces.find((item) => item.id === home)?.id ?? spaces[0].id
+        await authenticate(db, c, initial, req, res, true, true, { identity, token: proof, direct })
+      } catch (error) {
+        if (direct) await passwordLogin.revoke(proof)
+        throw error
+      }
       send({ ok: true })
       return
     }
@@ -196,7 +224,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (read && path === '/api/health') {
-      send({ ok: true, local: !managed, plugin: !!c, login: managed?.login ?? (browserOrigin === base ? c?.origin : undefined) })
+      send({ ok: true, local: !managed, plugin: !!c, passwordLogin: !!passwordLogin, login: browserOrigin === base ? c?.origin : undefined })
       return
     }
     if (path === '/v1/market/sandbox') {
@@ -236,12 +264,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     currentSpace = s
     if (!internal && !client) {
       if (!read && path === '/api/access/signout') {
-        signout(req, res)
+        const token = signout(req, res)
+        if (token && passwordLogin) await passwordLogin.revoke(token)
         send({ signedOut: true })
         return
       }
       if (!read && path === '/api/access/signin') {
-        ensure(!managed, '请从组织管理进入本体工作台', 401)
+        ensure(!managed, '请登录本体工作台', 401)
         const spaces = await spacesFor(db, await principal(c, req.headers.cookie, req.headers))
         ensure(spaces.length, '当前账号未分配组织空间', 403)
         signout(req, res)
@@ -739,7 +768,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       }),
     )
   } catch (err) {
-    if (err instanceof Problem) {
+    if (err instanceof PasswordLoginError) {
+      send({ error: err.message }, err.status)
+    } else if (err instanceof Problem) {
       if (!active && currentSpace && [401, 403, 503].includes(err.status))
         res.setHeader('X-Studio-Session', 'locked')
       if (active && err.status === 403)

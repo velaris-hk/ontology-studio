@@ -1,0 +1,22 @@
+.studio-login {
+  display: grid; height: 100dvh; overflow: auto; place-items: center; background: var(--bg);
+  color: var(--ink); padding: 24px 0;
+}
+.studio-login form {
+  display: grid; gap: 18px; width: min(92vw, 442px); padding: clamp(24px, 6vw, 44px);
+  border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-sm);
+}
+.studio-login-brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 16px; }
+.studio-login .language-switch { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+.studio-login h1 { font-size: 26px; margin: 8px 0 4px; line-height: 1.3; }
+.studio-login label { display: grid; gap: 7px; min-width: 0; font-size: 14px; font-weight: 550; }
+.studio-login input, .studio-login .studio-challenge button, .studio-login button[type=submit] {
+  border: 1px solid var(--line-strong); height: 46px; border-radius: 9px; padding: 0 12px; width: 100%; min-width: 0; font-size: 16px;
+}
+.studio-login input { background: var(--surface); font-weight: 400; }
+.studio-login .studio-challenge { display: grid; align-items: end; grid-template-columns: minmax(0,1fr) min(42%,122px); gap: 12px; }
+.studio-login .studio-challenge button { padding: 0; overflow: hidden; }
+.studio-challenge img { width: 100%; height: 100%; object-fit: contain; }
+.studio-login [role=alert] { color: var(--err-fg); }
+.studio-login button[type=submit] { background: #131f35; color: white; border: 0; margin-top: 5px; justify-content: center; }
+.studio-login button[type=submit]:enabled:hover { background: #263956; }

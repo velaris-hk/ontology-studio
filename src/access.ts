@@ -88,6 +88,8 @@ export type Access = {
 const sessions = new Map<string, Session>()
 // Keep the upstream token outside all serializable access records and job payloads.
 const credentials = new WeakMap<Session, string>()
+// Only a directly signed-in Studio session owns its upstream login.
+const directSignins = new WeakSet<Session>()
 const cookieName = managed ? '__Host-studio' : 'studio'
 const setCookie = (res: ServerResponse, value: string) =>
   res.setHeader(
@@ -106,8 +108,10 @@ export function initialWorkspace(req: IncomingMessage) {
   return managed ? sessions.get(cookieId(req))?.selected.keys().next().value : undefined
 }
 export function signout(req: IncomingMessage, res: ServerResponse) {
+  const session = sessions.get(cookieId(req))
   sessions.delete(cookieId(req))
   setCookie(res, 'out')
+  return session && directSignins.has(session) ? credentials.get(session) : undefined
 }
 
 export async function principal(
@@ -119,7 +123,7 @@ export async function principal(
     const key = sessionKey(raw)
     const session = sessions.get(key)
     const token = session && credentials.get(session)
-    ensure(session && token, '请从组织管理进入本体工作台', 401)
+    ensure(session && token, '请登录本体工作台', 401)
     try {
       const current = await verify(managed, token)
       ensure(current.issuer === session.issuer && current.user.key === session.subject &&
@@ -323,7 +327,7 @@ export async function authenticate(
   res: ServerResponse,
   initial: boolean,
   explicit = false,
-  exchange?: { identity: Identity; token: string },
+  exchange?: { identity: Identity; token: string; direct?: boolean },
 ): Promise<Access> {
   const id = cookieId(req)
   ensure(explicit || id !== 'out', '已退出工作台，请重新登录', 401)
@@ -357,8 +361,9 @@ export async function authenticate(
     if (sessions.size >= 500) sessions.delete(sessions.keys().next().value!)
     await activity(db, s, i, profiles[0].key, '登录')
     if (managed) {
-      ensure(exchange, '请从组织管理进入本体工作台', 401)
+      ensure(exchange, '请登录本体工作台', 401)
       credentials.set(session, exchange.token)
+      if (exchange.direct) directSignins.add(session)
       sessions.delete(id)
     }
     sessions.set(token, session)
