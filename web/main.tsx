@@ -260,7 +260,11 @@ function App() {
         <img width="38" src="/icon.svg" />
         {error || '正在打开业务工作台…'}
         {error && loginUrl && (
-          <a href={loginUrl} target="_blank" rel="noreferrer">
+          <a
+            href={loginUrl.startsWith('https://') ? loginUrl + '/studio.html' : loginUrl}
+            target={loginUrl.startsWith('https://') ? '_self' : '_blank'}
+            rel="noreferrer"
+          >
             在智脉登录
           </a>
         )}
@@ -447,7 +451,7 @@ function App() {
         <span className={'connected' + (linked ? ' online' : '')}>
           {linked
             ? '智脉已连接'
-            : d.access.mode === 'cloud_tenant'
+            : d.access.mode === 'cloud_tenant' || d.access.mode === 'session'
               ? '智脉云端登录'
               : integration
                 ? '智脉连接待核对'
@@ -467,12 +471,16 @@ function App() {
         >
           <RefreshCw size={16} />
         </button>
-        <div className="identity" title="本地演练身份">
+        <div className="identity" title={d.access.mode === 'demo' ? '本地演练身份' : d.access.label}>
           <span className="avatar">{t(d.access.current.label)[0]}</span>
-          <strong>{d.access.current.label}</strong>
-          <ChevronDown size={14} />
+          <strong>
+            {d.access.mode === 'session' && `${d.access.label} · `}
+            {d.access.current.label}
+          </strong>
+          {d.access.choices.length > 1 && <ChevronDown size={14} />}
           <select
-            aria-label="切换演练身份"
+            disabled={d.access.choices.length <= 1}
+            aria-label={d.access.mode === 'demo' ? '切换演练身份' : d.access.label}
             value={d.access.current.key}
             onChange={(e) => {
               if (!leave()) return
