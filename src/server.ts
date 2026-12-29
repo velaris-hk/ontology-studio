@@ -18,6 +18,7 @@ import {
   accessCommand,
   activity,
   authenticate,
+  initialWorkspace,
   bootstrapSpace,
   principal,
   signout,
@@ -71,14 +72,16 @@ import { authorize, listRuns, processRun, service } from './runs.ts'
 import { application, disable as disableApp, list as listApps, register as registerApp } from './apps.ts'
 import { importCsv, previewCsv } from './csv.ts'
 import { startSpace } from './starter.ts'
+import { managed, exchangeHeaders, checkSelection, verify } from '../integrations/jeecg/identity.ts'
+import { assertInstallation, home as managedHome, prepareWorkspace } from '../integrations/jeecg/workspace.ts'
 
-ensure(process.env.LOCAL_STUDIO === '1', '仅支持本机开发模式，请使用 scripts/local.py')
+ensure(managed || process.env.LOCAL_STUDIO === '1', '仅支持本机开发模式，请使用 scripts/local.py')
 const port = Number(process.env.PORT ?? 39850)
 const base = 'http://127.0.0.1:' + port
 const db = pool(),
   c = connection()
 const browserOrigin = process.env.STUDIO_CLOUD_ORIGIN ?? base
-if (process.env.STUDIO_CLOUD_ORIGIN || process.env.STUDIO_CLOUD_STACK_ID) {
+if (!managed && (process.env.STUDIO_CLOUD_ORIGIN || process.env.STUDIO_CLOUD_STACK_ID)) {
   ensure(
     c &&
       process.env.STUDIO_CLOUD_STACK_ID?.trim() &&
@@ -87,8 +90,9 @@ if (process.env.STUDIO_CLOUD_ORIGIN || process.env.STUDIO_CLOUD_STACK_ID) {
     '请核对云端网关域名、租户及智脉绑定',
   )
 }
+if (managed) await assertInstallation(db, managed.issuer)
 await migrate(db)
-const home = await startSpace(db, !!c)
+const home = managed ? managedHome : await startSpace(db, !!c)
 await recoverJobs(db)
 const timer = schedule(db)
 const dispatchTimer = scheduleDispatch(db, c)
@@ -160,8 +164,30 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url || '/', base),
       path = url.pathname,
       read = req.method === 'GET'
+    if (managed && path === '/organization/session') {
+      const proof = exchangeHeaders(managed, req, res)
+      if (proof === null) {
+        res.writeHead(204)
+        res.end()
+        return
+      }
+      checkSelection(managed, await body(req, 1024))
+      signout(req, res)
+      const identity = await verify(managed, proof)
+      await prepareWorkspace(db, identity)
+      const spaces = await spacesFor(db, identity)
+      ensure(spaces.length, '当前账号未分配组织空间', 403)
+      const initial = spaces.find((item) => item.id === home)?.id ?? spaces[0].id
+      await authenticate(db, c, initial, req, res, true, true, { identity, token: proof })
+      send({ ok: true })
+      return
+    }
+    // Only the empty shell may be reached by navigation from the directory.
+    const entry = managed && read && path === '/' && req.headers['sec-fetch-mode'] === 'navigate'
+    if (managed && path.startsWith('/v1/'))
+      ensure(req.headers.authorization === 'Bearer ' + token, '未开放外部调用', 403)
     ensure(!req.headers.origin || req.headers.origin === browserOrigin, '请求来源无效', 403)
-    ensure(!['cross-site', 'same-site'].includes(String(req.headers['sec-fetch-site'])), '不接受跨站访问', 403)
+    ensure(entry || !['cross-site', 'same-site'].includes(String(req.headers['sec-fetch-site'])), '不接受跨站访问', 403)
     if (read && Object.hasOwn(assets, path)) {
       const [name, mime] = assets[path]
       const file = await readFile(new URL('../dist/' + name, import.meta.url))
@@ -170,7 +196,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (read && path === '/api/health') {
-      send({ ok: true, local: true, plugin: !!c, login: browserOrigin === base ? c?.origin : undefined })
+      send({ ok: true, local: !managed, plugin: !!c, login: managed?.login ?? (browserOrigin === base ? c?.origin : undefined) })
       return
     }
     if (path === '/v1/market/sandbox') {
@@ -206,7 +232,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       '需要同源请求',
       403,
     )
-    const s = sid.parse(url.searchParams.get('space') ?? home)
+    const s = sid.parse(url.searchParams.get('space') ?? initialWorkspace(req) ?? home)
     currentSpace = s
     if (!internal && !client) {
       if (!read && path === '/api/access/signout') {
@@ -215,6 +241,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
         return
       }
       if (!read && path === '/api/access/signin') {
+        ensure(!managed, '请从组织管理进入本体工作台', 401)
         const spaces = await spacesFor(db, await principal(c, req.headers.cookie, req.headers))
         ensure(spaces.length, '当前账号未分配组织空间', 403)
         signout(req, res)
@@ -551,6 +578,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
       return
     }
     if (path.startsWith('/api/org/')) {
+      if (managed) {
+        ensure(user.view.current.key === 'owner' && path === '/api/org/overview', '请到 JeecgBoot 管理组织和成员', 403)
+        send({ connected: true, managed: managed.login, live: user.identity.directory })
+        return
+      }
       send(await organization(db, s, a, s === pilotSpace ? c : null, path.slice('/api/org/'.length), x))
       return
     }

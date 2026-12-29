@@ -1,3 +1,4 @@
+import { managed } from '../integrations/jeecg/identity.ts'
 import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
@@ -137,6 +138,7 @@ export async function syncDirectory(
   c: Connection | null,
   scheduled = false,
 ) {
+  ensure(!managed, '请到 JeecgBoot 管理组织和成员', 403)
   const company = companyKey(c)
   const [prior] = await db`select revision,company,synced_at from org_directory where space=${s}`
   ensure(
@@ -193,6 +195,7 @@ export async function organization(
   input: unknown,
   transaction?: DB,
 ) {
+  ensure(!managed, '请到 JeecgBoot 管理组织和成员', 403)
   ensure(!transaction || verb === 'publish', '事务仅支持发布组织方案')
   ensure(a.role === 'owner' && !a.post, '仅建模管理员可管理组织与权限', 403)
   ensure(!c || s === pilotSpace, '组织与工作区不匹配', 403)

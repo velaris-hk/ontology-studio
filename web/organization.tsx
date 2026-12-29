@@ -7,6 +7,8 @@ import { Structure, Users, Assignments } from './organization-editor.tsx'
 import { stamp } from './dispatch-data.ts'
 import './organization.css'
 export type OrgBoard = {
+  managed?: string
+  live?: Directory
   connected: boolean
   version: number
   config: Organization | null
@@ -78,6 +80,29 @@ export function OrganizationCenter({
       { config: cfg, previous: board?.version, revision: row?.revision, reason: note },
       '方案已发布。新案件和新工单采用此次分派，权限限制立即生效。',
     )
+  if (board?.managed && board.live) {
+    const { members, name, tree } = board.live
+    const names = new Map(tree.map((unit) => [unit.key, unit.name]))
+    return (
+      <div className="og">
+        <div className="og-between">
+          <h1>{name}</h1>
+          <a href={board.managed} target="_blank" rel="noreferrer">在 JeecgBoot 管理组织</a>
+        </div>
+        <p>部门和成员由组织管理端维护。工作区权限在访问策略中分配。</p>
+        <div className="og-card">
+          <h2>部门</h2>
+          <ul>{tree.map((unit) => <li key={unit.key}>
+            {unit.parent && names.get(unit.parent) + ' / '}{unit.name}
+          </li>)}</ul>
+          <h2>成员</h2>
+          <ul>{members.map((m) => <li key={m.key}>
+            {m.name} {m.departments?.map((key) => names.get(key)).join(' / ')}
+          </li>)}</ul>
+        </div>
+      </div>
+    )
+  }
   const sync = board?.connected ? '从智脉同步' : '载入示例组织'
   return (
     <div className="og">

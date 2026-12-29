@@ -93,7 +93,9 @@ function App() {
     void fetch('/api/health')
       .then((r) => r.json())
       .then((v) => {
-        if (/^http:\/\/127\.0\.0\.1:\d+$/.test(v.login)) showLogin(v.login)
+        if (/^http:\/\/127\.0\.0\.1:\d+$/.test(v.login) ||
+          (v.local === false && typeof v.login === 'string' && v.login.startsWith('https://') && new URL(v.login).origin === v.login))
+          showLogin(v.login)
       })
       .catch(() => {})
     window.addEventListener('studio-lock', lockSession)
@@ -163,6 +165,11 @@ function App() {
     }
   }
   useEffect(() => {
+    // A fresh organization exchange can belong to a different user in the same tab.
+    if (new URLSearchParams(location.search).get('org-entry') === '1') {
+      sessionStorage.removeItem('workspace')
+      history.replaceState(null, '', location.pathname + location.hash)
+    }
     void reload(
       ['runs', 'bindings', 'ops', 'dispatch', 'feeds'].includes(firstPage)
         ? ''
@@ -257,7 +264,7 @@ function App() {
             在智脉登录
           </a>
         )}
-        {error && (
+        {error && !loginUrl.startsWith('https://') && (
           <button className="primary" onClick={() => void signin()}>
             <KeyRound size={16} />
             重新登录工作台

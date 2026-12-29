@@ -1,3 +1,4 @@
+import { managed, verify, type Identity } from '../integrations/jeecg/identity.ts'
 import { pilotSpace } from '../integrations/zhimai/pilot.ts'
 import { delegated, type Owner } from './job-grants.ts'
 import { capabilities, toolNames, type Tool } from '../examples/workspace.ts'
@@ -85,16 +86,25 @@ export type Access = {
   spaces: { id: string; title: string }[]
 }
 const sessions = new Map<string, Session>()
+// Keep the upstream token outside all serializable access records and job payloads.
+const credentials = new WeakMap<Session, string>()
+const cookieName = managed ? '__Host-studio' : 'studio'
 const setCookie = (res: ServerResponse, value: string) =>
   res.setHeader(
     'Set-Cookie',
-    'studio=' +
+    cookieName + '=' +
       value +
       '; HttpOnly; SameSite=Strict; Path=/' +
       (process.env.STUDIO_CLOUD_ORIGIN ? '; Secure' : ''),
   )
-export const cookieId = (req: IncomingMessage) =>
-  req.headers.cookie?.match(/(?:^|;\s*)studio=([^;]+)/)?.[1] ?? ''
+function sessionKey(raw?: string) {
+  const cookies = (raw ?? '').split(';').map((s) => s.trim()).filter((s) => s.startsWith(cookieName + '='))
+  return cookies.length === 1 ? cookies[0].slice(cookieName.length + 1) : ''
+}
+export const cookieId = (req: IncomingMessage) => sessionKey(req.headers.cookie)
+export function initialWorkspace(req: IncomingMessage) {
+  return managed ? sessions.get(cookieId(req))?.selected.keys().next().value : undefined
+}
 export function signout(req: IncomingMessage, res: ServerResponse) {
   sessions.delete(cookieId(req))
   setCookie(res, 'out')
@@ -105,6 +115,21 @@ export async function principal(
   raw?: string,
   headers?: IncomingMessage['headers'],
 ): Promise<Principal> {
+  if (managed) {
+    const key = sessionKey(raw)
+    const session = sessions.get(key)
+    const token = session && credentials.get(session)
+    ensure(session && token, '请从组织管理进入本体工作台', 401)
+    try {
+      const current = await verify(managed, token)
+      ensure(current.issuer === session.issuer && current.user.key === session.subject &&
+        sessions.get(key) === session, '组织账号已变更', 401)
+      return current
+    } catch (error) {
+      if (error instanceof Problem && [401, 403].includes(error.status)) sessions.delete(key)
+      throw error
+    }
+  }
   if (!c) {
     const directory = demoDirectory()
     return { directory, user: directory.members[0], issuer: 'demo', mode: 'demo' }
@@ -298,18 +323,21 @@ export async function authenticate(
   res: ServerResponse,
   initial: boolean,
   explicit = false,
+  exchange?: { identity: Identity; token: string },
 ): Promise<Access> {
   const id = cookieId(req)
   ensure(explicit || id !== 'out', '已退出工作台，请重新登录', 401)
   let session = explicit ? undefined : sessions.get(id)
   ensure(session || initial, '会话已过期，请重新登录', 401)
-  const i = await principal(c, req.headers.cookie, req.headers)
+  ensure(!exchange || (managed && explicit && exchange.identity.issuer === managed.issuer), '登录方式不匹配', 403)
+  const i = exchange?.identity ?? await principal(c, req.headers.cookie, req.headers)
   if (session && (session.subject !== i.user.key || session.issuer !== i.issuer)) {
     signout(req, res)
     throw new Problem(401, '智脉账号已变更，请重新登录')
   }
   const list = await workspaces(db, i)
   const active = list.find((x) => x.id === s)
+  if (managed && session && !list.length) signout(req, res)
   ensure(active, '此组织不可访问', 403)
   const { profiles, policy, version } = active
   ensure(policy.login !== 'confirm' || explicit || session?.confirmed, '请确认使用当前账号进入工作台', 401)
@@ -327,12 +355,19 @@ export async function authenticate(
       confirmed: explicit,
     }
     if (sessions.size >= 500) sessions.delete(sessions.keys().next().value!)
+    await activity(db, s, i, profiles[0].key, '登录')
+    if (managed) {
+      ensure(exchange, '请从组织管理进入本体工作台', 401)
+      credentials.set(session, exchange.token)
+      sessions.delete(id)
+    }
     sessions.set(token, session)
     setCookie(res, token)
-    await activity(db, s, i, profiles[0].key, '登录')
   }
   const current = profiles.find((t) => t.key === (session!.selected.get(s) ?? profiles[0].key))
+  if (managed && !current) signout(req, res)
   ensure(current, '当前映射已被撤销，请重新登录', 403)
+  if (managed && !exchange) ensure(sessions.get(id) === session, '请重新登录组织账号', 401)
   if (req.headers['x-studio-passive'] !== '1') session.last = Date.now()
   session.selected.set(s, current.key)
   const view: AccessView = {

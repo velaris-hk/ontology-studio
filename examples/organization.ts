@@ -12,6 +12,7 @@ export type Member = {
   local: boolean
   roles: string[]
   permissions: string[]
+  departments?: string[]
 }
 export type Position = {
   key: string
