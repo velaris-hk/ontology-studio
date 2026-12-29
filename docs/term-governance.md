@@ -28,6 +28,8 @@ Use headers such as **Business term**, **English name**, **Chinese name**, **Ali
 
 For file extraction, install the pinned local readers with `pnpm modeling:setup` using Python 3.12+ and uv. On Apple Silicon, `pnpm modeling:setup --mlx` also installs the optional local Qwen3 model. Verify an existing installation with `pnpm modeling:setup --verify` or add `--mlx` to check the weights. Model setup requires downloads. Discovery does not call a hosted provider. The normal assistant may use a provider if configured separately.
 
+When the Python readers are installed but `oa-convert` is absent, term discovery reads DOCX body paragraphs and table text directly from the validated Word document. It skips embedded files, page headers, hidden runs and deleted text. It omits a whole table if its conditional styles can hide content. A broken style chain stops extraction. Existing converter errors still stop the scan. Other rich document formats and the full modeling pipeline still require the native tools. Run `.local/engine/bin/python -B -s tests/term_documents.py` to check this path offline.
+
 The first pass accepts six files totaling 8 MiB, up to 500 segments, rows or headers combined, and up to 120,000 characters. Each batch keeps up to 80 candidates. The optional model assists with the first four entries. For other new terms, select **Draft definitions** beside a candidate. Studio checks the source phrase and language of the suggestion. Check its meaning yourself. When inference is off or the output is unusable, the scanner keeps source terms and existing definitions. Fill in missing names and definitions before submission.
 
 ## Safety and interpretation

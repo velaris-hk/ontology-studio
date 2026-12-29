@@ -6,7 +6,8 @@ import sys
 from pathlib import Path
 
 from inference import generate_json
-from readers import Invalid, matrices, paragraphs, validate_file
+from term_docx import lines as docx_lines
+from readers import OA, Invalid, matrices, paragraphs, validate_file
 
 NAMES = {
     "术语", "术语名称", "业务术语", "中文名", "中文名称", "英文名", "英文名称",
@@ -22,6 +23,15 @@ DEFINITIONS = {
     "定义", "中文定义", "英文定义", "业务定义", "术语定义", "字段说明",
     "definition", "chinese definition", "english definition", "business definition",
 }
+
+
+def document_lines(path):
+    if path.suffix != ".docx" or (OA / "oa-convert").exists():
+        for _, text in paragraphs(path):
+            yield text
+        return
+
+    yield from docx_lines(path)
 
 
 def read(files, history):
@@ -45,11 +55,11 @@ def read(files, history):
         path = Path(file["path"])
         validate_file(path)
         if path.suffix not in (".xls", ".xlsx", ".csv", ".tsv"):
-            parts = paragraphs(path)
-            if not parts:
+            count = 0
+            for count, text in enumerate(document_lines(path), 1):
+                add(dict(kind="document", file=i, line=count), text)
+            if not count:
                 raise Invalid("制度没有可读文字，请先进行文字识别")
-            for j, (_, text) in enumerate(parts, 1):
-                add(dict(kind="document", file=i, line=j), text)
             continue
         for tab, (_, rows, _) in enumerate(matrices(path, file["name"]), 1):
             if len(rows) > 3001 or any(len(r) > 48 for r in rows):

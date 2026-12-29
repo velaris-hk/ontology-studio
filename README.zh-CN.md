@@ -124,6 +124,17 @@ pnpm test:autonomy:ui
 
 按需运行 [`pnpm modeling:setup`](scripts/modeling/setup.py) 和 [`pnpm proofs:setup`](scripts/proofs/setup.py) 安装资料解析与凭证识别工具。图片和 PDF 识别使用 macOS Vision 和 PDFKit。仓库不包含模型权重、主机配置或客户数据。
 
+Vision 无法执行时，[本机识别组件](scripts/proofs/printed.h) 可核对清晰、两列排版的印刷凭证，支持轻微倾斜。中文参考本机可用的华文黑体、苹方和冬青黑体字形，数字及英文字母参考多个字号的 Menlo、Courier 和 Helvetica。小字号、明显倾斜、手写或其他字体的材料可能需要人工复核。无法确认的单元格会标记为待复核，置信度为零。整页没有有效行时停止读取。验真仍须通过字段、签发台账和业务条件核对。
+
+更新组件后重新执行 `pnpm proofs:setup`。以下命令可单独验证 CPU 识别，再检查常规凭证与策略流程。
+
+```sh
+clang -O2 -fobjc-arc -framework CoreText -framework Foundation -framework CoreGraphics tests/printed-reader.m -o .local/bin/printed-test
+.local/bin/printed-test
+pnpm test:vouchers
+pnpm test:policy
+```
+
 ## 许可
 
 项目自研代码目前没有单独的开源许可证。各组件的许可见[商业化与第三方许可](docs/商业化与第三方许可.md)。

@@ -124,6 +124,17 @@ pnpm test:autonomy:ui
 
 For rich documents and receipt recognition, run [`pnpm modeling:setup`](scripts/modeling/setup.py) and [`pnpm proofs:setup`](scripts/proofs/setup.py) as needed. Image and PDF recognition use macOS Vision and PDFKit. The repository excludes model weights, host configuration and customer data.
 
+When Vision cannot run, the [offline reader](scripts/proofs/printed.h) can recognize clear, two-column printed receipts with minor skew. It compares Chinese text with the installed STHeiti, PingFang and Hiragino Sans GB fonts and uses multiple sizes of Menlo, Courier and Helvetica for Latin characters. Small print, pronounced skew, handwriting or different typefaces may need manual review. The reader flags ambiguous cells with zero confidence and rejects pages with no usable row. Verification still requires matching fields, issuance records and business checks.
+
+After changing the reader, rebuild with `pnpm proofs:setup`. These checks exercise both the CPU path and the regular verification flow.
+
+```sh
+clang -O2 -fobjc-arc -framework CoreText -framework Foundation -framework CoreGraphics tests/printed-reader.m -o .local/bin/printed-test
+.local/bin/printed-test
+pnpm test:vouchers
+pnpm test:policy
+```
+
 ## Licensing
 
 The original project code has no separate open-source license at this time. See the [third-party notices in Chinese](docs/%E5%95%86%E4%B8%9A%E5%8C%96%E4%B8%8E%E7%AC%AC%E4%B8%89%E6%96%B9%E8%AE%B8%E5%8F%AF.md) for the individual components.

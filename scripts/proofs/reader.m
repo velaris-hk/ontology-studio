@@ -5,6 +5,7 @@
 #import <ImageIO/ImageIO.h>
 
 static void requireValid(BOOL ok) { if (!ok) exit(1); }
+#import "printed.h"
 typedef VNRecognizedTextObservation Box;
 static void recognize(CGImageRef image, int page, CGImagePropertyOrientation orientation, NSMutableArray *lines) {
     requireValid(image != NULL);
@@ -13,7 +14,11 @@ static void recognize(CGImageRef image, int page, CGImagePropertyOrientation ori
     req.recognitionLanguages = @[@"zh-Hans", @"en-US"];
     req.usesLanguageCorrection = NO;
     VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithCGImage:image orientation:orientation options:@{}];
-    requireValid([handler performRequests:@[req] error:NULL]);
+    if (![handler performRequests:@[req] error:NULL]) {
+        requireValid(orientation == kCGImagePropertyOrientationUp);
+        readPrinted(image, page, lines);
+        return;
+    }
     NSArray *boxes = [req.results sortedArrayUsingComparator:^NSComparisonResult(Box *a, Box *b){
         return [@(CGRectGetMidY(b.boundingBox)) compare:@(CGRectGetMidY(a.boundingBox))];
     }];
@@ -51,7 +56,7 @@ int main(int argc, const char *argv[]) {
             requireValid(!doc.isEncrypted && doc.pageCount && doc.pageCount<=6);
             if (argc==3) {
                 int index=atoi(argv[2])-1;
-                requireValid(index>=0 && index<doc.pageCount);
+                requireValid(index>=0 && (NSUInteger)index<doc.pageCount);
                 PDFPage *page=[doc pageAtIndex:index];
                 CGSize b=[page boundsForBox:kPDFDisplayBoxMediaBox].size;
                 requireValid(MIN(b.width,b.height)>0 && MAX(b.width,b.height)<12000);
@@ -65,7 +70,7 @@ int main(int argc, const char *argv[]) {
                 [[NSFileHandle fileHandleWithStandardOutput] writeData:png];
                 return 0;
             }
-            for (int i=0; i<doc.pageCount; i++) @autoreleasepool {
+            for (NSUInteger i=0; i<doc.pageCount; i++) @autoreleasepool {
                 PDFPage *p=[doc pageAtIndex:i];
                 CGSize b=[p boundsForBox:kPDFDisplayBoxMediaBox].size;
                 requireValid(b.width>0 && b.height>0 && MAX(b.width,b.height)<12000);

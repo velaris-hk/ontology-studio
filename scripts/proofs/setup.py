@@ -12,9 +12,9 @@ if not python.exists():
 subprocess.run([python, "-I", "-c", "import openpyxl, defusedxml"], check=True)
 out = root / ".local/bin/proof-reader"
 out.parent.mkdir(parents=True, exist_ok=True)
-frameworks = ["Foundation", "Cocoa", "PDFKit", "Vision", "ImageIO", "CoreGraphics"]
+frameworks = ["Foundation", "Cocoa", "PDFKit", "Vision", "CoreText", "ImageIO", "CoreGraphics"]
 subprocess.run(
-    ["clang", "-fobjc-arc", *[arg for name in frameworks for arg in ("-framework", name)],
+    ["clang", "-O2", "-fobjc-arc", *[arg for name in frameworks for arg in ("-framework", name)],
      root / "scripts/proofs/reader.m", "-o", out],
     check=True,
 )
