@@ -122,7 +122,7 @@ pnpm test:flows:ui
 pnpm test:autonomy:ui
 ```
 
-按需运行 [`pnpm modeling:setup`](scripts/modeling/setup.py) 和 [`pnpm proofs:setup`](scripts/proofs/setup.py) 安装资料解析与凭证识别工具。图片和 PDF 识别使用 macOS Vision 和 PDFKit。仓库不包含模型权重、主机配置或客户数据。
+按需运行 [`pnpm modeling:setup`](scripts/modeling/setup.py) 和 [`pnpm proofs:setup`](scripts/proofs/setup.py) 安装资料解析与凭证识别工具。macOS 使用本机 Vision 和 PDFKit；Linux 使用本机 CPU RapidOCR（随安装包提供 ONNX 识别权重）与 Poppler 提取、渲染 PDF，先安装 poppler-utils 和 util-linux 再执行 proofs:setup。不依赖外部模型 API，不传输凭证。页数、像素限制、实际置信度和原有签发核对均保留；无法识别、未登记或冲突的资料仍会拦截。仓库不包含模型权重、主机配置或客户数据。
 
 Vision 无法执行时，[本机识别组件](scripts/proofs/printed.h) 可核对清晰、两列排版的印刷凭证，支持轻微倾斜。中文参考本机可用的华文黑体、苹方和冬青黑体字形，数字及英文字母参考多个字号的 Menlo、Courier 和 Helvetica。小字号、明显倾斜、手写或其他字体的材料可能需要人工复核。无法确认的单元格会标记为待复核，置信度为零。整页没有有效行时停止读取。验真仍须通过字段、签发台账和业务条件核对。
 

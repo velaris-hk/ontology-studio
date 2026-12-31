@@ -122,7 +122,7 @@ pnpm test:flows:ui
 pnpm test:autonomy:ui
 ```
 
-For rich documents and receipt recognition, run [`pnpm modeling:setup`](scripts/modeling/setup.py) and [`pnpm proofs:setup`](scripts/proofs/setup.py) as needed. Image and PDF recognition use macOS Vision and PDFKit. The repository excludes model weights, host configuration and customer data.
+For rich documents and receipt recognition, run [`pnpm modeling:setup`](scripts/modeling/setup.py) and [`pnpm proofs:setup`](scripts/proofs/setup.py) as needed. On macOS, image and PDF recognition use Vision and PDFKit. Linux uses local CPU RapidOCR (bundled ONNX recognition weights) and Poppler for PDF extraction and rendering; install the operating-system packages poppler-utils and util-linux before running proofs:setup. OCR needs no external model API. The Linux reader preserves the existing page/pixel bounds, measured confidence and issuance checks; unreadable, unregistered or conflicting evidence is still rejected. The repository excludes model weights, host configuration and customer data.
 
 When Vision cannot run, the [offline reader](scripts/proofs/printed.h) can recognize clear, two-column printed receipts with minor skew. It compares Chinese text with the installed STHeiti, PingFang and Hiragino Sans GB fonts and uses multiple sizes of Menlo, Courier and Helvetica for Latin characters. Small print, pronounced skew, handwriting or different typefaces may need manual review. The reader flags ambiguous cells with zero confidence and rejects pages with no usable row. Verification still requires matching fields, issuance records and business checks.
 

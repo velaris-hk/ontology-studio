@@ -3,7 +3,7 @@ import { fork, type ChildProcess } from 'node:child_process'
 import { pool, migrate } from './db.ts'
 import { ensure } from './shared.ts'
 import { defaults } from './runtime-metrics.ts'
-import { sandboxMode } from '../modules/sandbox.ts'
+import { sandboxReadiness } from '../modules/sandbox.ts'
 
 const scope = process.env.STUDIO_WORKER_SPACE
 const capacity = Number(process.env.STUDIO_TASK_SLOTS ?? 3)
@@ -13,7 +13,7 @@ ensure(scope === undefined || /^[a-zA-Z0-9_-]{1,96}$/.test(scope), '请核对执
 ensure(Number.isInteger(capacity) && capacity >= 1 && capacity <= 16, '执行位数量无效')
 ensure(Number.isInteger(limit) && limit >= 1 && limit <= 16, '执行器上限无效')
 ensure(Number.isInteger(cool) && cool >= 5 && cool <= 3600, '缩容等待时间无效')
-ensure(sandboxMode() !== 'blocked', '请配置固定镜像')
+ensure((await sandboxReadiness()).ready, '容器运行环境或固定镜像不可用；独立执行器尚未启动', 503)
 const db = pool()
 await migrate(db)
 const children = new Set<ChildProcess>(),

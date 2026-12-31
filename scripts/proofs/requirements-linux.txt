@@ -1,0 +1,14 @@
+# Pinned local OCR stack; model files ship inside the RapidOCR wheel.
+rapidocr-onnxruntime==1.4.4
+onnxruntime==1.32.0
+opencv-python==5.1.0.95
+numpy==2.6.0
+pillow==12.3.0
+PyYAML==6.0.5
+Shapely==2.2.0
+flatbuffers==26.12.11
+packaging==26.4
+protobuf==7.37.1
+pyclipper==1.4.0
+six==1.17.0
+tqdm==4.70.2

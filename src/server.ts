@@ -73,6 +73,7 @@ import { application, disable as disableApp, list as listApps, register as regis
 import { importCsv, previewCsv } from './csv.ts'
 import { startSpace } from './starter.ts'
 import { createPasswordLogin, PasswordLoginError } from './jeecg-password.mjs'
+import { receiveRd, rdAuthorized } from './rd-bridge.ts'
 import { managed, exchangeHeaders, checkSelection, verify } from '../integrations/jeecg/identity.ts'
 import { assertInstallation, home as managedHome, prepareWorkspace } from '../integrations/jeecg/workspace.ts'
 
@@ -212,6 +213,17 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse) {
     }
     // Only the empty shell may be reached by navigation from the directory.
     const entry = managed && read && path === '/' && req.headers['sec-fetch-mode'] === 'navigate'
+    // Separate, opt-in machine receipt ingress. No browser cookie, arbitrary workspace,
+    // model instruction, or caller-supplied origin is accepted.
+    if (path === '/v1/rd/receipt') {
+      ensure(managed && process.env.STUDIO_RD_PROJECT && process.env.STUDIO_RD_SPACE &&
+        req.method === 'POST' && !req.headers.origin && !req.headers.cookie &&
+        rdAuthorized(req.headers.authorization, process.env.STUDIO_RD_SECRET), '研发接入未配置或未授权', 403)
+      const scope = {space: sid.parse(process.env.STUDIO_RD_SPACE), company: managed.company,
+        issuer: managed.issuer, project: z.uuid().parse(process.env.STUDIO_RD_PROJECT)}
+      send(await receiveRd(db, scope, await body(req, 24000)))
+      return
+    }
     if (managed && path.startsWith('/v1/'))
       ensure(req.headers.authorization === 'Bearer ' + token, '未开放外部调用', 403)
     ensure(!req.headers.origin || req.headers.origin === browserOrigin, '请求来源无效', 403)

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { sandboxMode } from '../modules/sandbox.ts'
+import { sandboxMode, sandboxReadiness } from '../modules/sandbox.ts'
 import type { Access } from './access.ts'
 import { audit, type DB, type Pool } from './db.ts'
 import { ensure, text } from './shared.ts'
@@ -68,6 +68,7 @@ export type RuntimeStatus = {
   stale: boolean
   reason: string
   sandbox: string
+  sandboxReady: boolean
   workers: number
   inconsistent: number
   slots: number
@@ -125,7 +126,9 @@ async function report(db: DB, s: string, issuer: string, rules: ServiceRules, of
   if (metrics.total && metrics.ok * 100 < metrics.total * rules.success) alerts.push('任务成功率未达标')
   if (rules.dailyYuan && Number(metrics.micros) >= rules.dailyYuan * 1000000)
     alerts.push('已达到 24 小时费用提醒线')
-  if (sandboxMode() === 'blocked') alerts.push('未固定沙箱镜像，已阻止本机指标执行')
+  const sandbox = await sandboxReadiness()
+  if (sandbox.mode === 'blocked') alerts.push('未固定沙箱镜像，已阻止本机指标执行')
+  else if (!sandbox.ready) alerts.push('容器运行环境或固定镜像不可用，已阻止容器指标执行')
   return {
     ...pool,
     lane,
@@ -134,7 +137,8 @@ async function report(db: DB, s: string, issuer: string, rules: ServiceRules, of
     traces: rows.slice(0, 12),
     more: rows.length > 12,
     detail,
-    sandbox: sandboxMode(),
+    sandbox: sandbox.mode,
+    sandboxReady: sandbox.ready,
   }
 }
 

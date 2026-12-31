@@ -9,6 +9,23 @@ export function sandboxMode() {
   return /^(?:[a-z0-9][a-z0-9./:_-]{0,190}@)?sha256:[a-f0-9]{64}$/.test(image ?? '') ? 'container' : 'blocked'
 }
 
+// A pinned identifier alone does not establish a usable engine. Inspect the
+// preloaded image without pulling it or starting a container. No fallback.
+export async function sandboxReadiness(timeout = 1500) {
+  const mode = sandboxMode()
+  if (mode === 'thread') return { mode, ready: true } as const
+  if (mode === 'blocked') return { mode, ready: false, reason: 'fixed-image-required' } as const
+  try {
+    const result = await promisify(execFile)('docker', [
+      'image', 'inspect', '--format', '{{.Id}}', process.env.STUDIO_SANDBOX_IMAGE!,
+    ], { timeout, maxBuffer: 4096 })
+    const ready = /^sha256:[a-f0-9]{64}$/.test(result.stdout.trim())
+    return { mode, ready, ...(ready ? {} : { reason: 'runtime-or-image-unavailable' }) } as const
+  } catch {
+    return { mode, ready: false, reason: 'runtime-or-image-unavailable' } as const
+  }
+}
+
 // The service operator selects a preloaded image. Nothing from the partner manifest becomes a CLI option.
 export function sandboxFlags(name: string) {
   return [
@@ -33,6 +50,11 @@ export function sandboxFlags(name: string) {
 
 export async function inContainer(input: object, timeout: number) {
   ensure(sandboxMode() === 'container', '容器沙箱未配置固定镜像', 503)
+  const started = Date.now()
+  const ready = await sandboxReadiness(Math.max(1, Math.min(1500, timeout)))
+  ensure(ready.ready, '容器运行环境或固定镜像不可用；本次执行已阻止', 503)
+  const remaining = timeout - (Date.now() - started)
+  ensure(remaining > 0, '容器执行超时', 503)
   const data = JSON.stringify(input)
   ensure(Buffer.byteLength(data) <= 3200000, '沙箱输入超过上限', 413)
   const name = 'studio-counter-' + randomUUID()
@@ -45,7 +67,7 @@ export async function inContainer(input: object, timeout: number) {
       const fail = () => reject(new Error('isolated container failed'))
       let bytes = 0
       const output: Buffer[] = []
-      timer = setTimeout(fail, timeout)
+      timer = setTimeout(fail, remaining)
       child.once('error', fail)
       child.stdin.on('error', fail)
       child.stdout.on('data', (chunk: Buffer) => {

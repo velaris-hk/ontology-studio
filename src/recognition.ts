@@ -43,6 +43,14 @@ const decoded = z
   .max(1800)
 export type Lines = z.infer<typeof decoded>
 let readers = 0
+const proofReader = (args: string[]) =>
+  process.platform === 'linux'
+    ? { exe: '.local/engine/bin/python', args: ['-I', 'scripts/proofs/reader_linux.py', ...args] }
+    : { exe: '.local/bin/proof-reader', args }
+const readerEnv = () => ({
+  PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8', HOME: process.cwd() + '/.local',
+  OMP_NUM_THREADS: '1', OPENBLAS_NUM_THREADS: '1', MKL_NUM_THREADS: '1',
+})
 export async function readVoucher(name: string, bytes: Buffer): Promise<Lines> {
   const kind = fileType(name, bytes),
     sheet = kind === 'xlsx'
@@ -50,17 +58,18 @@ export async function readVoucher(name: string, bytes: Buffer): Promise<Lines> {
   readers++
   try {
     return await new Promise((resolve, reject) => {
-      const worker = execFile(
-        sheet ? '.local/engine/bin/python' : '.local/bin/proof-reader',
-        sheet ? ['-I', 'scripts/proofs/sheet.py'] : [kind],
+      const command = sheet
+        ? { exe: '.local/engine/bin/python', args: ['-I', 'scripts/proofs/sheet.py'] }
+        : proofReader([kind])
+      const worker = execFile(command.exe, command.args,
         {
-          timeout: 20000,
+          timeout: process.platform === 'linux' && kind === 'pdf' ? 60000 : 20000,
           killSignal: 'SIGKILL',
           maxBuffer: 512000,
-          env: { PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8', HOME: process.cwd() + '/.local' },
+          env: readerEnv(),
         },
         (error, out) => {
-          if (error?.code === 'ENOENT')
+          if (error?.code === 'ENOENT' || (process.platform === 'linux' && !sheet && error?.code === 3))
             return reject(new Problem(503, '本机缺少凭证识别组件，请先运行 pnpm proofs:setup'))
           try {
             if (error) throw error
@@ -89,18 +98,19 @@ export async function renderPDF(bytes: Buffer, page: number) {
   readers++
   try {
     return await new Promise<Buffer>((resolve, reject) => {
-      const reader = execFile(
-        '.local/bin/proof-reader',
-        ['pdf', String(page)],
+      const command = proofReader(['pdf', String(page)])
+      const reader = execFile(command.exe, command.args,
         {
           timeout: 10000,
           killSignal: 'SIGKILL',
           encoding: 'buffer',
           maxBuffer: 10_000_000,
-          env: { PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8', HOME: process.cwd() + '/.local' },
+          env: readerEnv(),
         },
         (error, result) => {
-          if (error || !result.length) reject(new Problem(422, '无法预览该页，请下载原件核对'))
+          if (error?.code === 'ENOENT' || (process.platform === 'linux' && error?.code === 3))
+            reject(new Problem(503, '本机缺少凭证识别组件，请先运行 pnpm proofs:setup'))
+          else if (error || !result.length) reject(new Problem(422, '无法预览该页，请下载原件核对'))
           else resolve(result)
         },
       )
